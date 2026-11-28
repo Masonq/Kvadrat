@@ -87,6 +87,9 @@ def parse_text(text: str, default_city: str | None = None, default_deal: str | N
             out["deal"] = "daily"
 
     m = re.search(NUM + r"\s*(?:m2|m²|kv\.?\s*m|kvm|kvadrat|kv\b|metara|sq\.?\s*m|sqm|kvadratn)", f)
+    if not m:
+        # "45м + 40м терраса", "площадь 45 м": bare metres, but not distances ("500 м до метро")
+        m = re.search(r"(?:ploscad\w*\s*:?\s*)?\b(\d{2,3})\s*m\b(?!\s*(?:do|ot|od|from|to|peske|pesk|hod))", f)
     if m:
         v = _num(m.group(1))
         if 12 <= v <= 600:
@@ -105,7 +108,7 @@ def parse_text(text: str, default_city: str | None = None, default_deal: str | N
             out["rooms"] = float(m.group(1).replace(",", "."))
 
     # floor "3/5", "3 sprat", "этаж 3 из 5"
-    m = re.search(r"\b(\d{1,2})\s*/\s*(\d{1,2})\s*(?:sprat|etaz|floor|sp\b)?", f)
+    m = re.search(r"\b(\d{1,2})\s*(?:-?j\s*)?(?:etaz\w*|sprat\w*|floor)?\s*(?:iz|od|of|/)\s*(\d{1,2})\b", f)
     if m and int(m.group(1)) <= int(m.group(2)) <= 40:
         out["floor"], out["total_floors"] = int(m.group(1)), int(m.group(2))
     else:

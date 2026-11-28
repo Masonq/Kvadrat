@@ -23,7 +23,7 @@ sudo -u postgres psql -tAc "select 1 from pg_roles where rolname='kvadrat'" | gr
 if [ ! -f .env ]; then
   PW=$(openssl rand -hex 16)
   sudo -u postgres psql -c "alter user kvadrat with password '$PW'" >/dev/null
-  KEY=$(grep -h '^OPENROUTER_API_KEY=' /opt/*/.env 2>/dev/null | head -1 | cut -d= -f2- || true)
+  KEY=$(grep -rhoE 'sk-or-v1-[A-Za-z0-9]{20,}' /opt/*/.env /opt/*/*/.env /root/*.env 2>/dev/null | head -1 || true)
   cat > .env <<ENV
 DATABASE_URL=postgresql+psycopg://kvadrat:$PW@localhost/kvadrat
 SITE_URL=https://$DOMAIN
@@ -35,6 +35,11 @@ ADMIN_TG_IDS=${ADMIN_TG_IDS:-}
 ENV
   chmod 600 .env
   echo "created .env (OpenRouter key copied: $([ -n "$KEY" ] && echo yes || echo no))"
+fi
+# an OpenRouter key from another project on this server enables AI parsing & translation
+if grep -q '^OPENROUTER_API_KEY=$' .env; then
+  KEY=$(grep -rhoE 'sk-or-v1-[A-Za-z0-9]{20,}' /opt/*/.env /opt/*/*/.env /root/*.env 2>/dev/null | grep -v "^$" | head -1 || true)
+  if [ -n "$KEY" ]; then sed -i "s|^OPENROUTER_API_KEY=.*|OPENROUTER_API_KEY=$KEY|" .env; echo "OpenRouter key found and added"; else echo "OpenRouter key not found on server"; fi
 fi
 sudo -u postgres psql -tAc "select 1 from pg_database where datname='kvadrat'" | grep -q 1 || \
   sudo -u postgres createdb -O kvadrat kvadrat

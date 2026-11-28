@@ -7,7 +7,7 @@ import { CardSkeleton, ListingCard } from '../components/ListingCard'
 import { FilterPanel, useCount } from '../components/FilterPanel'
 import { MapView } from '../components/MapView'
 import { Seg, Sheet } from '../components/ui'
-import { fmt } from '../i18n'
+import { fmt, plural } from '../i18n'
 import { num } from '../format'
 import { useReveal } from '../motion'
 
@@ -23,7 +23,7 @@ export function pushHistory(qs: string) {
 }
 
 export default function Search() {
-  const { t, user, login, loginPending, toast, setCity } = useStore()
+  const { t, lang, user, login, loginPending, toast, setCity } = useStore()
   const loc = useLocation()
   const nav = useNavigate()
   const { f, sort } = useMemo(() => queryToFilters(loc.search), [loc.search])
@@ -135,7 +135,7 @@ export default function Search() {
         {showList && !mobileMap && (
           <main className="results">
             <div className="results-head">
-              <h2 className="tnum">{total == null ? t.loading : fmt(t.results, num(total))}</h2>
+              <h2 className="tnum">{total == null ? t.loading : `${num(total)} ${plural(lang, total, t.pl.apts)}`}</h2>
               <div className="toolbar">
                 <div className="select">
                   <select value={sort} onChange={(e) => apply(f, e.target.value)} aria-label={t.sort}>

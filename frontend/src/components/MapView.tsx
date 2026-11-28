@@ -74,7 +74,7 @@ export function MapView({ f, onPolygon, interactive = true, single }: {
           m.addLayer({ id: 'one-halo', type: 'circle', source: 'one', paint: { 'circle-radius': 22, 'circle-color': '#8b7bff', 'circle-opacity': 0.25 } })
           m.addLayer({ id: 'one', type: 'circle', source: 'one', paint: { 'circle-radius': 8, 'circle-color': '#fff', 'circle-stroke-color': '#8b7bff', 'circle-stroke-width': 4 } })
         } else {
-          m.addLayer({ id: 'one-area', type: 'circle', source: 'one', paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 12, 30, 16, 480], 'circle-color': '#8b7bff', 'circle-opacity': 0.18, 'circle-stroke-color': '#b3a8ff', 'circle-stroke-width': 1.5 } })
+          m.addLayer({ id: 'one-area', type: 'circle', source: 'one', paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 12, 12, 14.5, 60, 17, 340], 'circle-color': '#8b7bff', 'circle-opacity': 0.18, 'circle-stroke-color': '#b3a8ff', 'circle-stroke-width': 1.5 } })
         }
         setLoaded(true)
         return

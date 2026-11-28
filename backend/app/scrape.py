@@ -228,6 +228,46 @@ def crawl_telegram(http: Http, stats: dict):
                 srcdb.last_error = str(e)[:500]
 
 
+def reparse_tg(limit: int, stats: dict):
+    """Fill facts missing on Telegram listings: rules v2 always, AI when a key is configured."""
+    RULES_V = 2
+    done = 0
+    with session_scope() as s:
+        rows = s.scalars(select(Listing).where(Listing.source == "tg", Listing.active.is_(True))
+                         .order_by(Listing.id.desc()).limit(3000)).all()
+        todo = [x for x in rows if (x.raw or {}).get("rv", 0) < RULES_V or (ai.enabled() and not (x.raw or {}).get("ai"))]
+        for x in todo[:limit]:
+            raw = dict(x.raw or {})
+            data = parse_text(x.description or "", x.city, x.deal)
+            if ai.enabled() and not raw.get("ai"):
+                got = ai.parse_post(x.description or "")
+                raw["ai"] = 1 if got else 0
+                if got and got.get("kind") in ("request", "other"):
+                    x.active = False
+                if got:
+                    data.update({k: v for k, v in got.items() if v is not None})
+            for k in ("m2", "rooms", "floor", "total_floors", "furnished", "pets", "elevator", "parking", "terrace", "ac",
+                      "deposit", "advertiser"):
+                v = data.get(k)
+                if v is not None and getattr(x, k) is None:
+                    try:
+                        setattr(x, k, float(v) if k in ("m2", "rooms", "deposit") else (int(v) if k in ("floor", "total_floors") else v))
+                    except (TypeError, ValueError):
+                        pass
+            if not x.district and data.get("district"):
+                x.district = match_district(str(data["district"]), x.city) or None
+            if data.get("title") and raw.get("ai"):
+                x.title = str(data["title"])[:300]
+            elif not raw.get("ai"):
+                x.title = make_title({"rooms": x.rooms, "m2": x.m2, "district": x.district})
+            raw["rv"] = RULES_V
+            x.raw = raw
+            pipeline._price_m2(x)
+            pipeline.set_search_text(x)
+            done += 1
+    stats["reparsed_tg"] = done
+
+
 # ----------------------------------------------------------------- jobs
 
 def post_process(http: Http, stats: dict):
@@ -260,6 +300,7 @@ def job(name: str, arg: str | None = None):
         if name == "tick":
             crawl_sites(http, False, stats)
             crawl_telegram(http, stats)
+            reparse_tg(60, stats)
             fetch_details(http, 400, stats)
             post_process(http, stats)
         elif name == "full":

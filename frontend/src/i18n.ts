@@ -14,6 +14,7 @@ const sr = {
   f_notify: 'Odmah u Telegram', f_notify_sub: 'Novi stan stiže za par minuta',
   popular: 'Popularni kvartovi', popular_city: { beograd: 'Beograda', 'novi-sad': 'Novog Sada' },
   live_now: 'stanova upravo sada', new_today: 'novih za 24 sata', sources: 'izvora',
+  pl: { live: ['stan upravo sada', 'stana upravo sada', 'stanova upravo sada'], today: ['nov za 24 sata', 'nova za 24 sata', 'novih za 24 sata'], src: ['izvor', 'izvora', 'izvora'], ads: ['oglas', 'oglasa', 'oglasa'], apts: ['stan', 'stana', 'stanova'] } as Record<string, [string, string, string]>,
   fresh: 'Sveže', fresh_sub: 'Upravo objavljeno', below: 'Ispod tržišta', below_sub: 'Jeftinije od proseka kvarta',
   see_all: 'Pogledaj sve', show_n: 'Prikaži {} oglasa', nothing: 'Nema oglasa po ovim filterima',
   nothing_sub: 'Probajte da proširite cenu ili kvartove', reset: 'Resetuj',
@@ -85,6 +86,7 @@ const ru: Dict = {
   f_notify: 'Сразу в Telegram', f_notify_sub: 'Новая квартира приходит за минуты',
   popular: 'Популярные районы', popular_city: { beograd: 'Белграда', 'novi-sad': 'Нови-Сада' },
   live_now: 'квартир прямо сейчас', new_today: 'новых за сутки', sources: 'источников',
+  pl: { live: ['квартира прямо сейчас', 'квартиры прямо сейчас', 'квартир прямо сейчас'], today: ['новая за сутки', 'новые за сутки', 'новых за сутки'], src: ['источник', 'источника', 'источников'], ads: ['объявление', 'объявления', 'объявлений'], apts: ['квартира', 'квартиры', 'квартир'] },
   fresh: 'Свежее', fresh_sub: 'Только что опубликовано', below: 'Ниже рынка', below_sub: 'Дешевле средней цены района',
   see_all: 'Смотреть все', show_n: 'Показать {} объявлений', nothing: 'Нет объявлений по этим фильтрам',
   nothing_sub: 'Попробуйте расширить цену или районы', reset: 'Сбросить',
@@ -154,6 +156,7 @@ const en: Dict = {
   f_notify: 'Straight to Telegram', f_notify_sub: 'New apartments arrive in minutes',
   popular: 'Popular districts', popular_city: { beograd: 'of Belgrade', 'novi-sad': 'of Novi Sad' },
   live_now: 'apartments right now', new_today: 'new in 24 hours', sources: 'sources',
+  pl: { live: ['apartment right now', 'apartments right now', 'apartments right now'], today: ['new in 24 hours', 'new in 24 hours', 'new in 24 hours'], src: ['source', 'sources', 'sources'], ads: ['listing', 'listings', 'listings'], apts: ['apartment', 'apartments', 'apartments'] },
   fresh: 'Fresh', fresh_sub: 'Just published', below: 'Below market', below_sub: 'Cheaper than the district median',
   see_all: 'See all', show_n: 'Show {} listings', nothing: 'No listings match these filters',
   nothing_sub: 'Try widening the price or districts', reset: 'Reset',
@@ -226,4 +229,13 @@ export function detectLang(): Lang {
 export function fmt(s: string, ...args: (string | number)[]) {
   let i = 0
   return s.replace(/\{\}/g, () => String(args[i++] ?? ''))
+}
+
+/** Slavic plural rule (also fine for English: one vs other). */
+export function plural(lang: Lang, n: number, forms: [string, string, string]) {
+  if (lang === 'en') return n === 1 ? forms[0] : forms[2]
+  const m10 = n % 10, m100 = n % 100
+  if (m10 === 1 && m100 !== 11) return forms[0]
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return forms[1]
+  return forms[2]
 }

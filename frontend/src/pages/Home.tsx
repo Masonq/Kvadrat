@@ -10,7 +10,7 @@ import { DropChip } from '../components/ui'
 import { Footer } from '../components/Chrome'
 import { ROOM_OPTS } from '../components/FilterPanel'
 import { num, priceParts, roomsShort } from '../format'
-import { fmt } from '../i18n'
+import { fmt, plural } from '../i18n'
 import hero from '../assets/img/hero.webp'
 import heroM from '../assets/img/hero-m.webp'
 import { districtImages } from '../images'
@@ -25,7 +25,7 @@ const PRICE_STEPS: Record<Deal, number[]> = {
 }
 
 export default function Home() {
-  const { t, city, setCity } = useStore()
+  const { t, lang, city, setCity } = useStore()
   const nav = useNavigate()
   const [deal, setDeal] = useState<Deal>('rent')
   const [rooms, setRooms] = useState<number[]>([])
@@ -203,7 +203,7 @@ export default function Home() {
                   <div className="dcard-meta">
                     <div>
                       <h3>{d.name}</h3>
-                      <p className="tnum">{d.count} {t.listings}{d.median_m2 ? ` · ${num(d.median_m2)} ${t.per_m2}` : d.median_price ? ` · € ${num(d.median_price)}` : ''}</p>
+                      <p className="tnum">{d.count} {plural(lang, d.count, t.pl.ads)}{d.median_m2 ? ` · ${num(d.median_m2)} ${t.per_m2}` : d.median_price ? ` · € ${num(d.median_price)}` : ''}</p>
                     </div>
                     <span className="round-arrow"><IconArrowUpRight size={18} /></span>
                   </div>
@@ -218,9 +218,9 @@ export default function Home() {
       <section className="section">
         <div className="wrap">
           <div className="stats" data-reveal>
-            <div className="stat"><Counter value={data?.total || 0} className="tnum" /><span>{t.live_now}</span></div>
-            <div className="stat"><Counter value={data?.today || 0} className="tnum" /><span>{t.new_today}</span></div>
-            <div className="stat"><Counter value={data?.sources || 0} className="tnum" /><span>{t.sources}</span></div>
+            <div className="stat"><Counter value={data?.total || 0} className="tnum" /><span>{plural(lang, data?.total || 0, t.pl.live)}</span></div>
+            <div className="stat"><Counter value={data?.today || 0} className="tnum" /><span>{plural(lang, data?.today || 0, t.pl.today)}</span></div>
+            <div className="stat"><Counter value={data?.sources || 0} className="tnum" /><span>{plural(lang, data?.sources || 0, t.pl.src)}</span></div>
           </div>
         </div>
         <div className="marquee" aria-hidden>

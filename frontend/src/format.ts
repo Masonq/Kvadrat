@@ -43,8 +43,11 @@ export function placeLine(c: Pick<Card, 'district' | 'area'>) {
 }
 
 export const SOURCE_NAMES: Record<string, string> = { '4zida': '4zida.rs', cityexpert: 'CityExpert', tg: 'Telegram' }
-export const sourceName = (c: { source: string; source_name: string | null }) =>
-  c.source === 'tg' ? (c.source_name || 'Telegram') : SOURCE_NAMES[c.source] || c.source
+/** Short source name for buttons ("Telegram", "4zida.rs"). */
+export const sourceName = (c: { source: string; source_name?: string | null }) => SOURCE_NAMES[c.source] || c.source
+/** Full source name for details (Telegram channel title). */
+export const sourceFull = (c: { source: string; source_name: string | null }) =>
+  c.source === 'tg' && c.source_name ? `Telegram · ${c.source_name}` : sourceName(c)
 
 /** Clean localized title built from facts (source titles are long and inconsistent). */
 export function titleOf(c: Pick<Card, 'rooms' | 'm2' | 'title'>, t: Dict) {

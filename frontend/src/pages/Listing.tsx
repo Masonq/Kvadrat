@@ -6,7 +6,7 @@ import {
 } from '@tabler/icons-react'
 import { api, type Detail } from '../api'
 import { useStore } from '../store'
-import { ago, floorLabel, num, priceParts, roomsLabel, sourceName, titleOf } from '../format'
+import { ago, floorLabel, num, priceParts, roomsLabel, sourceFull, sourceName, titleOf } from '../format'
 import { fmt } from '../i18n'
 import { ListingCard } from '../components/ListingCard'
 import { MapView } from '../components/MapView'
@@ -139,7 +139,7 @@ export default function Listing() {
     [t.furnished, d.furnished ? t[`furn_${d.furnished as 'yes'}`] : null],
     [t.elevator, yn(d.elevator)], [t.terrace, yn(d.terrace)], [t.parking, yn(d.parking)], [t.ac, yn(d.ac)],
     [t.pets, d.deal !== 'sale' ? yn(d.pets) : null], [t.heating, d.heating ? t.heat[d.heating] || d.heating : null], [t.deposit, d.deposit ? `€ ${num(d.deposit)}` : null],
-    [t.source, src], [t.posted, ago(d.posted_at, t)],
+    [t.source, sourceFull(d)], [t.posted, ago(d.posted_at, t)],
   ].filter(([, v]) => v) as [string, string][]
   const pos = delta == null ? 50 : Math.max(4, Math.min(96, 50 + delta * 1.6))
 
@@ -264,7 +264,7 @@ export default function Listing() {
                 <div className="also">
                   {d.also_on.map((o, i) => (
                     <a key={i} href={o.url} target="_blank" rel="noreferrer" onClick={(e) => { e.preventDefault(); openExternal(o.url) }}>
-                      <span>{sourceName(o)}</span><span className="tnum muted">€ {num(o.price)} <IconArrowUpRight size={14} /></span>
+                      <span>{sourceFull(o)}</span><span className="tnum muted">€ {num(o.price)} <IconArrowUpRight size={14} /></span>
                     </a>
                   ))}
                 </div>
