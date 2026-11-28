@@ -1,0 +1,8 @@
+[Unit]
+Description=Kvadrat full crawl (all listings, removes gone ones)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kvadrat/backend
+ExecStart=/opt/kvadrat/.venv/bin/python -m app.scrape full
+TimeoutStartSec=6h

@@ -1,0 +1,8 @@
+[Unit]
+Description=Kvadrat collector (new listings, Telegram, details, notifications)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kvadrat/backend
+ExecStart=/opt/kvadrat/.venv/bin/python -m app.scrape tick
+TimeoutStartSec=50min

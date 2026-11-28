@@ -1,0 +1,160 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Listing(Base):
+    __tablename__ = "listings"
+    __table_args__ = (
+        UniqueConstraint("source", "source_id", name="uq_source"),
+        Index("ix_feed", "city", "deal", "active", "is_canonical", "posted_at"),
+        Index("ix_geo", "lat", "lng"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(24))          # 4zida | cityexpert | tg
+    source_id: Mapped[str] = mapped_column(String(80))
+    source_name: Mapped[str | None] = mapped_column(String(120))  # channel title etc.
+    url: Mapped[str] = mapped_column(Text)
+
+    deal: Mapped[str] = mapped_column(String(8))              # sale | rent | daily
+    city: Mapped[str] = mapped_column(String(16))             # beograd | novi-sad
+    district: Mapped[str | None] = mapped_column(String(64))  # opština
+    area: Mapped[str | None] = mapped_column(String(96))      # naselje
+    address: Mapped[str | None] = mapped_column(String(200))
+    lat: Mapped[float | None] = mapped_column(Float)
+    lng: Mapped[float | None] = mapped_column(Float)
+    geo_exact: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    price: Mapped[float | None] = mapped_column(Float)        # EUR (per month / per night / total)
+    m2: Mapped[float | None] = mapped_column(Float)
+    price_m2: Mapped[float | None] = mapped_column(Float)
+    rooms: Mapped[float | None] = mapped_column(Float)        # 0.5 = garsonjera
+    floor: Mapped[int | None] = mapped_column(Integer)        # 0 = prizemlje
+    total_floors: Mapped[int | None] = mapped_column(Integer)
+    furnished: Mapped[str | None] = mapped_column(String(8))  # yes | semi | no
+    pets: Mapped[bool | None] = mapped_column(Boolean)
+    elevator: Mapped[bool | None] = mapped_column(Boolean)
+    parking: Mapped[bool | None] = mapped_column(Boolean)
+    terrace: Mapped[bool | None] = mapped_column(Boolean)
+    ac: Mapped[bool | None] = mapped_column(Boolean)
+    heating: Mapped[str | None] = mapped_column(String(24))
+    deposit: Mapped[float | None] = mapped_column(Float)
+    advertiser: Mapped[str | None] = mapped_column(String(8))  # owner | agency
+
+    title: Mapped[str | None] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    lang: Mapped[str | None] = mapped_column(String(4))
+    translations: Mapped[dict] = mapped_column(JSONB, default=dict)
+    photos: Mapped[list] = mapped_column(JSONB, default=list)
+    phash: Mapped[str | None] = mapped_column(String(32))
+
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    hidden_reason: Mapped[str | None] = mapped_column(String(40))
+
+    group_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    is_canonical: Mapped[bool] = mapped_column(Boolean, default=True)
+    dup_count: Mapped[int] = mapped_column(Integer, default=0)
+    price_history: Mapped[list] = mapped_column(JSONB, default=list)
+    market_delta: Mapped[float | None] = mapped_column(Float)  # % vs district median
+    notified: Mapped[bool] = mapped_column(Boolean, default=False)
+    detail_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    dedup_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    detail_tries: Mapped[int] = mapped_column(Integer, default=0)
+    raw: Mapped[dict] = mapped_column(JSONB, default=dict)
+    search_text: Mapped[str | None] = mapped_column(Text)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tg_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    name: Mapped[str | None] = mapped_column(String(120))
+    username: Mapped[str | None] = mapped_column(String(64))
+    lang: Mapped[str] = mapped_column(String(4), default="sr")
+    bot_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AuthSession(Base):
+    __tablename__ = "sessions"
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LoginCode(Base):
+    __tablename__ = "login_codes"
+    code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SavedSearch(Base):
+    __tablename__ = "saved_searches"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    filters: Mapped[dict] = mapped_column(JSONB, default=dict)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sent_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SentNotice(Base):
+    __tablename__ = "sent_notices"
+    __table_args__ = (UniqueConstraint("search_id", "group_key", name="uq_sent"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    search_id: Mapped[int] = mapped_column(ForeignKey("saved_searches.id", ondelete="CASCADE"))
+    group_key: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Favorite(Base):
+    __tablename__ = "favorites"
+    __table_args__ = (UniqueConstraint("user_id", "listing_id", name="uq_fav"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Source(Base):
+    """Telegram channels/chats that are read for listings."""
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    handle: Mapped[str] = mapped_column(String(64), unique=True)
+    title: Mapped[str | None] = mapped_column(String(160))
+    city: Mapped[str | None] = mapped_column(String(16))   # default city if post doesn't say
+    deal: Mapped[str | None] = mapped_column(String(8))    # default deal if post doesn't say
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_post_id: Mapped[int] = mapped_column(Integer, default=0)
+    taken: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)
+    last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class RunLog(Base):
+    __tablename__ = "run_logs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job: Mapped[str] = mapped_column(String(32))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stats: Mapped[dict] = mapped_column(JSONB, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)

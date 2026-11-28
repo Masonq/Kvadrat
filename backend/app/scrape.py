@@ -1,0 +1,300 @@
+"""Collector entry point.
+
+  python -m app.scrape tick       every 10 min: new ads from sites + Telegram, details, duplicates, market, notify
+  python -m app.scrape full       nightly: crawl everything, deactivate removed ads
+  python -m app.scrape details N  backfill details for N listings
+  python -m app.scrape tg         Telegram only
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import logging
+import sys
+import traceback
+from datetime import timedelta
+
+from sqlalchemy import func, select
+
+from . import ai, notify, pipeline
+from .config import REPORTS_DIR
+from .db import Base, engine, session_scope
+from .geo import match_district
+from .models import Listing, RunLog, Source, now
+from .scrapers import Http, cityexpert, fourzida, telegram
+from .textparse import make_title, parse_text
+
+log = logging.getLogger("scrape")
+CITIES = ("beograd", "novi-sad")
+SITE_SCRAPERS = {"4zida": fourzida, "cityexpert": cityexpert}
+
+DEFAULT_SOURCES = [
+    # handle, default city, default deal  (public channels readable via t.me/s/)
+    ("beograd_stan", "beograd", "rent"),
+    ("flattorentbelgrade", "beograd", "rent"),
+    ("aqua_rs", "beograd", "rent"),
+    ("beograd_arenda", "beograd", "rent"),
+    ("nekretnine_srbija", None, None),
+    ("belgrade_property", "beograd", None),
+    ("novi_sad_rent", "novi-sad", "rent"),
+    ("serbia_realty", None, None),
+]
+
+
+MIGRATIONS = [
+    "ALTER TABLE listings ADD COLUMN IF NOT EXISTS search_text TEXT",
+]
+
+
+def init_db():
+    Base.metadata.create_all(engine)
+    with engine.begin() as c:
+        for m in MIGRATIONS:
+            c.exec_driver_sql(m)
+    with session_scope() as s:
+        for x in s.scalars(select(Listing).where(Listing.search_text.is_(None)).limit(50000)):
+            pipeline.set_search_text(x)
+    with session_scope() as s:
+        have = set(s.scalars(select(Source.handle)))
+        for h, c, d in DEFAULT_SOURCES:
+            if h not in have:
+                s.add(Source(handle=h, city=c, deal=d))
+
+
+# ----------------------------------------------------------------- sites
+
+def crawl_sites(http: Http, full: bool, stats: dict):
+    started = now()
+    for name, mod in SITE_SCRAPERS.items():
+        for city in CITIES:
+            for deal in ("rent", "daily", "sale"):
+                key = f"{name}:{city}:{deal}"
+                st = stats.setdefault(key, {"seen": 0, "new": 0})
+                known_pages = [0]
+
+                def stop(batch, _name=name):
+                    if full:
+                        return False
+                    with session_scope() as s:
+                        ids = [str(b["source_id"]) for b in batch]
+                        n = s.scalar(select(func.count()).where(Listing.source == _name, Listing.source_id.in_(ids))) or 0
+                    known_pages[0] = known_pages[0] + 1 if n >= len(batch) else 0
+                    return known_pages[0] >= 2
+
+                pages = 2000 if full else 15
+                batch_items = []
+                try:
+                    for item in mod.crawl(http, city, deal, pages, stop):
+                        batch_items.append(item)
+                        if len(batch_items) >= 60:
+                            _save(batch_items, st)
+                            batch_items = []
+                    _save(batch_items, st)
+                except Exception as e:
+                    st["error"] = str(e)[:300]
+                    log.exception("crawl %s", key)
+                    continue
+                if full and st["seen"] > 20:
+                    with session_scope() as s:
+                        st["gone"] = pipeline.mark_unseen_inactive(s, name, city, deal, started)
+
+
+def _save(items, st):
+    if not items:
+        return
+    with session_scope() as s:
+        for d in items:
+            _, created = pipeline.upsert(s, d)
+            st["seen"] += 1
+            st["new"] += int(created)
+
+
+def fetch_details(http: Http, limit: int, stats: dict):
+    done = gone = 0
+    with session_scope() as s:
+        ids = s.scalars(select(Listing.id).where(Listing.detail_done.is_(False), Listing.active.is_(True),
+                                                 Listing.detail_tries < 4)
+                        .order_by(Listing.posted_at.desc()).limit(limit)).all()
+    for lid in ids:
+        with session_scope() as s:
+            x = s.get(Listing, lid)
+            mod = SITE_SCRAPERS.get(x.source)
+            if not mod:
+                x.detail_done = True
+                continue
+            det = mod.detail(http, x.source_id)
+            if det is None:
+                x.detail_tries = (x.detail_tries or 0) + 1
+                continue
+            pipeline.apply_detail(x, det)
+            done += 1
+            gone += int(bool(det.get("gone")))
+    stats["details"] = {"done": done, "gone": gone, "queued": len(ids)}
+
+
+# ----------------------------------------------------------------- telegram
+
+def ingest_post(s, http: Http, src: Source, title: str, p: dict) -> str:
+    text = p["text"] or ""
+    if len(text) < 40:
+        return "short"
+    rules = parse_text(text, src.city, src.deal)
+    if rules.get("is_request"):
+        return "request"
+    data = dict(rules)
+    if ai.enabled():
+        got = ai.parse_post(text)
+        if got:
+            if got.get("kind") in ("request", "other"):
+                return got["kind"]
+            for k, v in got.items():
+                if v is not None and k not in ("kind",):
+                    data[k] = v
+            if got.get("city") == "other":
+                return "other_city"
+    if data.get("city") not in CITIES:
+        data["city"] = rules.get("city") or src.city
+    if data.get("city") not in CITIES:
+        return "no_city"
+    if data.get("deal") not in ("sale", "rent", "daily"):
+        data["deal"] = src.deal or "rent"
+    if data.get("district"):
+        data["district"] = match_district(data["district"], data["city"]) or rules.get("district")
+    for k in ("price", "m2", "deposit"):
+        try:
+            data[k] = float(data[k]) if data.get(k) is not None else None
+        except (TypeError, ValueError):
+            data[k] = None
+    try:
+        data["rooms"] = float(data["rooms"]) if data.get("rooms") is not None else None
+    except (TypeError, ValueError):
+        data["rooms"] = None
+    if not p["photos"]:
+        return "no_photo"
+    photos = telegram.store_photos(http, f"{src.handle}/{p['id']}", p["photos"])
+    if not photos:
+        return "no_photo"
+    d = {
+        "source": "tg", "source_id": f"{src.handle}/{p['id']}", "source_name": title or src.handle,
+        "url": p["url"], "deal": data["deal"], "city": data["city"], "district": data.get("district"),
+        "address": data.get("address"), "price": data.get("price"), "m2": data.get("m2"), "rooms": data.get("rooms"),
+        "floor": data.get("floor"), "total_floors": data.get("total_floors"), "furnished": data.get("furnished"),
+        "pets": data.get("pets"), "elevator": data.get("elevator"), "parking": data.get("parking"),
+        "terrace": data.get("terrace"), "ac": data.get("ac"), "deposit": data.get("deposit"),
+        "advertiser": data.get("advertiser"),
+        "title": data.get("title") or make_title(data), "description": text, "lang": data.get("lang") or rules["lang"],
+        "photos": photos, "posted_at": p["posted_at"], "needs_detail": False,
+    }
+    pipeline.upsert(s, d)
+    return "ok"
+
+
+def crawl_telegram(http: Http, stats: dict):
+    with session_scope() as s:
+        sources = s.scalars(select(Source).where(Source.active.is_(True))).all()
+    for src in sources:
+        st = stats.setdefault(f"tg:{src.handle}", {})
+        try:
+            first = src.last_post_id == 0
+            title, posts = telegram.recent_posts(http, src.handle, src.last_post_id, max_pages=30 if first else 12,
+                                                   min_date=now() - timedelta(days=30))
+            with session_scope() as s:
+                srcdb = s.get(Source, src.id)
+                srcdb.title = title
+                srcdb.last_run = now()
+                srcdb.last_error = None
+                for p in posts:
+                    if p["posted_at"] and p["posted_at"] < now() - timedelta(days=30):
+                        srcdb.last_post_id = max(srcdb.last_post_id, p["id"])
+                        continue
+                    with s.begin_nested():
+                        res = ingest_post(s, http, srcdb, title, p)
+                    st[res] = st.get(res, 0) + 1
+                    if res == "ok":
+                        srcdb.taken += 1
+                    else:
+                        srcdb.skipped += 1
+                    srcdb.last_post_id = max(srcdb.last_post_id, p["id"])
+        except Exception as e:
+            log.exception("tg %s", src.handle)
+            st["error"] = str(e)[:300]
+            with session_scope() as s:
+                srcdb = s.get(Source, src.id)
+                srcdb.last_error = str(e)[:500]
+
+
+# ----------------------------------------------------------------- jobs
+
+def post_process(http: Http, stats: dict):
+    with session_scope() as s:
+        stats["merged"] = pipeline.dedup_pending(s, http, limit=1500)
+    with session_scope() as s:
+        stats["expired_tg"] = pipeline.deactivate_stale(s)
+        pipeline.recompute_market(s)
+    with session_scope() as s:
+        stats["notify"] = notify.run(s)
+
+
+def job(name: str, arg: str | None = None):
+    init_db()
+    lock = open("/tmp/kvadrat-scrape.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("already running")
+        return
+    http = Http()
+    stats: dict = {}
+    with session_scope() as s:
+        rl = RunLog(job=name)
+        s.add(rl)
+        s.flush()
+        rid = rl.id
+    err = None
+    try:
+        if name == "tick":
+            crawl_sites(http, False, stats)
+            crawl_telegram(http, stats)
+            fetch_details(http, 400, stats)
+            post_process(http, stats)
+        elif name == "full":
+            crawl_sites(http, True, stats)
+            fetch_details(http, 1500, stats)
+            post_process(http, stats)
+        elif name == "details":
+            fetch_details(http, int(arg or 500), stats)
+            post_process(http, stats)
+        elif name == "tg":
+            crawl_telegram(http, stats)
+            post_process(http, stats)
+        elif name == "post":
+            post_process(http, stats)
+        else:
+            raise SystemExit(__doc__)
+    except Exception:
+        err = traceback.format_exc()
+        log.error(err)
+    with session_scope() as s:
+        rl = s.get(RunLog, rid)
+        rl.finished_at = now()
+        rl.stats = stats
+        rl.error = err
+    write_report(name, stats, err)
+
+
+def write_report(name: str, stats: dict, err: str | None):
+    REPORTS_DIR.mkdir(exist_ok=True)
+    with session_scope() as s:
+        rows = s.execute(select(Listing.source, Listing.city, Listing.deal, func.count())
+                         .where(Listing.active.is_(True), Listing.is_canonical.is_(True), Listing.hidden_reason.is_(None))
+                         .group_by(Listing.source, Listing.city, Listing.deal)).all()
+        hidden = s.execute(select(Listing.hidden_reason, func.count()).where(Listing.hidden_reason.is_not(None))
+                           .group_by(Listing.hidden_reason)).all()
+    rep = {"job": name, "at": now().isoformat(), "stats": stats, "error": err,
+           "live": {f"{a}:{b}:{c}": n for a, b, c, n in rows}, "hidden": dict(hidden)}
+    (REPORTS_DIR / f"scrape-{name}.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1, default=str))
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    job(sys.argv[1] if len(sys.argv) > 1 else "tick", sys.argv[2] if len(sys.argv) > 2 else None)

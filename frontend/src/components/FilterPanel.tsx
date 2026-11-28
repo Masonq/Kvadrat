@@ -1,0 +1,131 @@
+import { useEffect, useMemo, useState } from 'react'
+import { api, type City, type Deal, type Filters } from '../api'
+import { useStore } from '../store'
+import { roomsShort } from '../format'
+import { Check, Seg } from './ui'
+
+export const ROOM_OPTS = [0.5, 1, 1.5, 2, 2.5, 3, 4]
+
+export interface Meta {
+  districts: Record<string, { name: string; lat: number; lng: number }[]>
+  counts: Record<string, Record<string, Record<string, number>>>
+  bot: string
+}
+
+let metaCache: Promise<Meta> | null = null
+export const loadMeta = () => (metaCache ??= api<Meta>('/api/meta').catch((e) => { metaCache = null; throw e }))
+
+export function useMeta() {
+  const [meta, setMeta] = useState<Meta | null>(null)
+  useEffect(() => { loadMeta().then(setMeta).catch(() => {}) }, [])
+  return meta
+}
+
+/** Live result count for a filter set (debounced). */
+export function useCount(f: Filters) {
+  const [n, setN] = useState<number | null>(null)
+  const key = JSON.stringify(f)
+  useEffect(() => {
+    const ac = new AbortController()
+    const tm = setTimeout(() => {
+      api<{ total: number }>('/api/count', { body: { filters: f }, signal: ac.signal }).then((r) => setN(r.total)).catch(() => {})
+    }, 250)
+    return () => { clearTimeout(tm); ac.abort() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return n
+}
+
+export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: (f: Filters) => void; showDealCity?: boolean }) {
+  const { t } = useStore()
+  const meta = useMeta()
+  const upd = (p: Partial<Filters>) => set({ ...f, ...p })
+  const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
+  const [allD, setAllD] = useState(false)
+
+  const districts = useMemo(() => {
+    const list = meta?.districts[f.city] || []
+    const counts = meta?.counts[f.city]?.[f.deal] || {}
+    return list.map((d) => ({ ...d, n: counts[d.name] || 0 })).sort((a, b) => b.n - a.n)
+  }, [meta, f.city, f.deal])
+  const shownD = allD ? districts : districts.slice(0, 8)
+
+  const pricePh = f.deal === 'sale' ? ['50 000', '300 000'] : f.deal === 'daily' ? ['20', '150'] : ['300', '1 500']
+
+  return (
+    <div>
+      {showDealCity && (
+        <div className="fgroup" style={{ display: 'grid', gap: 10 }}>
+          <Seg id="fp-deal" value={f.deal} onChange={(v: Deal) => upd({ deal: v, price_min: null, price_max: null })}
+            options={[{ v: 'rent', label: t.deal_rent }, { v: 'daily', label: t.deal_daily }, { v: 'sale', label: t.deal_sale }]} />
+          <Seg id="fp-city" value={f.city} onChange={(v: City) => upd({ city: v, districts: [], polygon: [] })}
+            options={[{ v: 'beograd', label: t.city_beograd }, { v: 'novi-sad', label: t.city_novi_sad }]} />
+        </div>
+      )}
+      <div className="fgroup">
+        <span className="flabel">{t.price_any}{f.deal === 'rent' ? ` ${t.per_rent}` : f.deal === 'daily' ? ` ${t.per_daily}` : ''}</span>
+        <div className="range">
+          <input className="input tnum" inputMode="numeric" placeholder={`${t.min} ${pricePh[0]}`} value={f.price_min ?? ''}
+            onChange={(e) => upd({ price_min: e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null })} />
+          <input className="input tnum" inputMode="numeric" placeholder={`${t.max} ${pricePh[1]}`} value={f.price_max ?? ''}
+            onChange={(e) => upd({ price_max: e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null })} />
+        </div>
+      </div>
+      <div className="fgroup">
+        <span className="flabel">{t.rooms}</span>
+        <div className="chips-wrap">
+          {ROOM_OPTS.map((r) => (
+            <button key={r} type="button" className={`chip ${f.rooms.includes(r) ? 'on' : ''}`} onClick={() => upd({ rooms: toggle(f.rooms, r) })}>
+              {roomsShort(r, t)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="fgroup">
+        <span className="flabel">{t.area_m2}</span>
+        <div className="range">
+          <input className="input tnum" inputMode="numeric" placeholder={`${t.min} 30`} value={f.m2_min ?? ''}
+            onChange={(e) => upd({ m2_min: e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null })} />
+          <input className="input tnum" inputMode="numeric" placeholder={`${t.max} 120`} value={f.m2_max ?? ''}
+            onChange={(e) => upd({ m2_max: e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null })} />
+        </div>
+      </div>
+      <div className="fgroup">
+        <span className="flabel">{t.districts}</span>
+        <div className="district-list" data-lenis-prevent>
+          {shownD.map((d) => (
+            <Check key={d.name} on={f.districts.includes(d.name)} onChange={() => upd({ districts: toggle(f.districts, d.name) })}
+              right={<em className="tnum">{d.n || ''}</em>}>
+              {d.name}
+            </Check>
+          ))}
+        </div>
+        {districts.length > 8 && (
+          <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setAllD((v) => !v)}>
+            {allD ? '−' : `+ ${districts.length - 8}`}
+          </button>
+        )}
+      </div>
+      {f.deal !== 'sale' && (
+        <div className="fgroup">
+          <span className="flabel">{t.furnished}</span>
+          <div className="chips-wrap">
+            {(['yes', 'semi', 'no'] as const).map((v) => (
+              <button key={v} type="button" className={`chip ${f.furnished.includes(v) ? 'on' : ''}`} onClick={() => upd({ furnished: toggle(f.furnished, v) })}>
+                {t[`furn_${v}`]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="fgroup" style={{ borderBottom: 0 }}>
+        <Check on={!!f.owner} onChange={(v) => upd({ owner: v })}>{t.owner_only}</Check>
+        <Check on={!!f.below_market} onChange={(v) => upd({ below_market: v })}>{t.below_only}</Check>
+        {f.deal !== 'sale' && <Check on={!!f.pets} onChange={(v) => upd({ pets: v })}>{t.pets}</Check>}
+        <Check on={!!f.exact_geo} onChange={(v) => upd({ exact_geo: v })}>{t.exact_geo}</Check>
+        <Check on={!!f.not_first} onChange={(v) => upd({ not_first: v })}>{t.not_first}</Check>
+        <Check on={!!f.not_last} onChange={(v) => upd({ not_last: v })}>{t.not_last}</Check>
+      </div>
+    </div>
+  )
+}

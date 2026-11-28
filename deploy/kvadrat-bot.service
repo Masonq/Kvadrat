@@ -1,0 +1,12 @@
+[Unit]
+Description=Kvadrat Telegram bot
+After=network.target postgresql.service
+
+[Service]
+WorkingDirectory=/opt/kvadrat/backend
+ExecStart=/opt/kvadrat/.venv/bin/python -m app.bot
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
