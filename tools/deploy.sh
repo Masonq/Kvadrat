@@ -27,11 +27,11 @@ if [ ! -f .env ]; then
   cat > .env <<ENV
 DATABASE_URL=postgresql+psycopg://kvadrat:$PW@localhost/kvadrat
 SITE_URL=https://$DOMAIN
-BOT_TOKEN=
-BOT_USERNAME=
+BOT_TOKEN=${BOT_TOKEN:-}
+BOT_USERNAME=${BOT_USERNAME:-}
 OPENROUTER_API_KEY=$KEY
 AI_MODEL=google/gemini-2.5-flash
-ADMIN_TG_IDS=
+ADMIN_TG_IDS=${ADMIN_TG_IDS:-}
 ENV
   chmod 600 .env
   echo "created .env (OpenRouter key copied: $([ -n "$KEY" ] && echo yes || echo no))"
