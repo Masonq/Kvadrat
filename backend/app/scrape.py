@@ -41,16 +41,21 @@ DEFAULT_SOURCES = [
 ]
 
 
+# (table, column, type) — added only when missing, so a running collector never blocks a deploy
 MIGRATIONS = [
-    "ALTER TABLE listings ADD COLUMN IF NOT EXISTS search_text TEXT",
+    ("listings", "search_text", "TEXT"),
 ]
 
 
 def init_db():
     Base.metadata.create_all(engine)
     with engine.begin() as c:
-        for m in MIGRATIONS:
-            c.exec_driver_sql(m)
+        for table, col, typ in MIGRATIONS:
+            have = c.exec_driver_sql(
+                "SELECT 1 FROM information_schema.columns WHERE table_name=%s AND column_name=%s", (table, col)).first()
+            if not have:
+                c.exec_driver_sql("SET LOCAL lock_timeout = '20s'")
+                c.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     with session_scope() as s:
         for x in s.scalars(select(Listing).where(Listing.search_text.is_(None)).limit(50000)):
             pipeline.set_search_text(x)
