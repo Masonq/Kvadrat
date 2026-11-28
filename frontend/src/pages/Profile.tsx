@@ -68,7 +68,7 @@ export default function Profile() {
 
   const History = (
     <div className="pcard">
-      {hist.length === 0 && <p className="muted">—</p>}
+      {hist.length === 0 && <p className="muted" style={{ fontSize: 14 }}>{t.history_empty}</p>}
       {hist.map((qs) => (
         <Link key={qs} to={`/search?${qs}`} className="prow">
           <IconHistory size={20} className="dim" />

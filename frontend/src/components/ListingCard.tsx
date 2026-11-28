@@ -29,14 +29,15 @@ function ListingCardBase({ c, compact }: { c: Card; compact?: boolean }) {
   return (
     <Link to={`/l/${c.id}`} className={`lcard ${c.active === false ? 'gone' : ''}`}>
       <div className="lcard-media"
-        onMouseMove={(e) => {
-          // desktop: scrub through photos by moving the cursor across the image (Avito-style)
-          if (photos.length < 2 || !ref.current) return
+        onPointerMove={(e) => {
+          // desktop only: scrub through photos by moving the cursor across the image (Avito-style).
+          // iOS fires synthetic mouse events on tap, so touch/pen pointers are ignored.
+          if (e.pointerType !== 'mouse' || photos.length < 2 || !ref.current) return
           const r = e.currentTarget.getBoundingClientRect()
           const i = Math.min(photos.length - 1, Math.floor(((e.clientX - r.left) / r.width) * photos.length))
           if (i !== slide) { ref.current.scrollTo({ left: i * ref.current.clientWidth }); setSlide(i) }
         }}
-        onMouseLeave={() => { if (ref.current && slide) { ref.current.scrollTo({ left: 0 }); setSlide(0) } }}>
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse' && ref.current && slide) { ref.current.scrollTo({ left: 0 }); setSlide(0) } }}>
         <div className="lcard-slides" ref={ref}
           onScroll={(e) => { const el = e.currentTarget; setSlide(Math.round(el.scrollLeft / el.clientWidth)) }}>
           {photos.map((p, i) => (

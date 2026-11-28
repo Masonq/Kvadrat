@@ -34,8 +34,11 @@ export function ago(iso: string | null, t: Dict) {
   return fmt(t.ago_d, Math.round(s / 86400))
 }
 
-export function placeLine(c: Card) {
-  const parts = [c.district, c.area && c.area !== c.district ? c.area : null].filter(Boolean)
+export function placeLine(c: Pick<Card, 'district' | 'area'>) {
+  // sites often repeat the district inside the area name ("Crveni Krst Zvezdara") — strip it
+  let area = c.area || ''
+  if (c.district && area) area = area.replace(new RegExp(`\\s*${c.district}\\s*`, 'i'), ' ').replace(/\s{2,}/g, ' ').trim()
+  const parts = [c.district, area && area !== c.district ? area : null].filter(Boolean)
   return parts.join(' · ')
 }
 
