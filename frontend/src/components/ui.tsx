@@ -8,7 +8,7 @@ export function Logo() {
     <span className="logo">
       <svg viewBox="0 0 26 26" fill="none" aria-hidden>
         <path d="M3 3h20v20h-9.5V12.5H3z" fill="#fff" />
-        <rect x="3" y="16" width="7" height="7" rx="1.6" fill="#8b7bff" />
+        <rect x="3" y="16" width="7" height="7" rx="1.6" fill="#ff2d55" />
       </svg>
       kvadrat
     </span>

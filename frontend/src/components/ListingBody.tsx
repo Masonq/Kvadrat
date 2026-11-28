@@ -1,0 +1,195 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  IconArrowUpRight, IconBuilding, IconHeart, IconHeartFilled, IconLanguage, IconMapPin, IconRuler2, IconShare3, IconStairs,
+  IconTrendingDown, IconTrendingUp, IconArmchair,
+} from '@tabler/icons-react'
+import { api, type Detail } from '../api'
+import { useStore } from '../store'
+import { ago, floorLabel, num, placeLine, priceParts, roomsLabel, sourceFull, sourceName, titleOf } from '../format'
+import { fmt } from '../i18n'
+import { openExternal } from '../tg'
+import { MapView } from './MapView'
+
+const cache = new Map<number, Detail>()
+
+export function useDetail(id: number | null) {
+  const { lang } = useStore()
+  const [d, setD] = useState<Detail | null>(id ? cache.get(id) || null : null)
+  const [err, setErr] = useState(false)
+  useEffect(() => {
+    if (!id) { setD(null); return }
+    setErr(false)
+    const hit = cache.get(id)
+    setD(hit || null)
+    if (hit) return
+    const ac = new AbortController()
+    api<Detail>(`/api/listings/${id}?lang=${lang}`, { signal: ac.signal })
+      .then((x) => { cache.set(id, x); setD(x) })
+      .catch((e) => { if (e.name !== 'AbortError') setErr(true) })
+    return () => ac.abort()
+  }, [id, lang])
+  return { d, err }
+}
+
+export function shareListing(id: number, title: string, toast: (s: string) => void, copied: string) {
+  const url = `${location.origin}/l/${id}`
+  if (navigator.share) navigator.share({ url, title }).catch(() => {})
+  else navigator.clipboard?.writeText(url).then(() => toast(copied)).catch(() => {})
+}
+
+function Spark({ h }: { h: { t: string; p: number }[] }) {
+  const pts = h.filter((x) => x.p)
+  if (pts.length < 2) return null
+  const xs = pts.map((x) => new Date(x.t).getTime())
+  const ys = pts.map((x) => x.p)
+  const [x0, x1] = [Math.min(...xs), Math.max(...xs) + 1]
+  const [y0, y1] = [Math.min(...ys) * 0.97, Math.max(...ys) * 1.03]
+  const W = 600, H = 80
+  const P = pts.map((p, i) => [((xs[i] - x0) / (x1 - x0)) * W, H - ((p.p - y0) / (y1 - y0)) * H])
+  const d = P.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ') + ` L${W},${P[P.length - 1][1]}`
+  return (
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+      <defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ff2d55" stopOpacity=".35" /><stop offset="1" stopColor="#ff2d55" stopOpacity="0" /></linearGradient></defs>
+      <path d={`${d} L${W},${H} L0,${H} Z`} fill="url(#sg)" />
+      <path d={d} fill="none" stroke="#ff6b88" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+/** Everything about one apartment below its photos. Used in the feed sheet, the desktop side panel and /l/:id. */
+export function ListingBody({ d, showMap = true }: { d: Detail; showMap?: boolean }) {
+  const { t, lang, favs, toggleFav, toast } = useStore()
+  const [tr, setTr] = useState(d.translation || null)
+  const [showTr, setShowTr] = useState(!!d.translation)
+  const [trLoading, setTrLoading] = useState(false)
+  const [more, setMore] = useState(false)
+  useEffect(() => { setTr(d.translation || null); setShowTr(!!d.translation); setMore(false) }, [d.id, d.translation])
+
+  const { main, per } = priceParts(d.price, d.deal, t)
+  const fav = favs.has(d.id)
+  const delta = d.market_delta
+  const desc = showTr && tr ? tr.description : d.description
+  const yn = (v: boolean | null) => (v == null ? null : v ? t.yes : t.no)
+  const facts = [
+    { i: IconStairs, v: floorLabel(d, t) },
+    { i: IconArmchair, v: d.furnished ? t[`furn_${d.furnished as 'yes'}`] : null },
+    { i: IconRuler2, v: d.price_m2 ? `${num(d.price_m2)} ${t.per_m2}` : null },
+    { i: IconBuilding, v: d.advertiser === 'owner' ? t.owner : d.advertiser === 'agency' ? t.agency : null },
+  ].filter((f) => f.v)
+  const specs = [
+    [t.elevator, yn(d.elevator)], [t.terrace, yn(d.terrace)], [t.parking, yn(d.parking)], [t.ac, yn(d.ac)],
+    [t.pets, d.deal !== 'sale' ? yn(d.pets) : null], [t.heating, d.heating ? t.heat[d.heating] || d.heating : null],
+    [t.deposit, d.deposit ? `€ ${num(d.deposit)}` : null], [t.source, sourceFull(d)], [t.posted, ago(d.posted_at, t)],
+  ].filter(([, v]) => v) as [string, string][]
+  const pos = delta == null ? 50 : Math.max(4, Math.min(96, 50 + delta * 1.6))
+
+  const translate = async () => {
+    if (tr) { setShowTr((v) => !v); return }
+    setTrLoading(true)
+    try {
+      const r = await api<{ title: string; description: string }>(`/api/listings/${d.id}/translate?lang=${lang}`, { method: 'POST' })
+      setTr(r); setShowTr(true)
+    } catch { toast(t.error) }
+    setTrLoading(false)
+  }
+
+  return (
+    <div className="lb">
+      {!d.active && <div className="lb-gone">{t.gone}</div>}
+      <div className="lb-price tnum">{main}<small>{per}</small></div>
+      <h1 className="lb-title">{titleOf(d, t)}</h1>
+      <div className="lb-place"><IconMapPin size={16} />{[placeLine(d), d.address].filter(Boolean).join(', ') || '—'}<span className="dim"> · {ago(d.posted_at, t)}</span></div>
+
+      {facts.length > 0 && (
+        <div className="lb-facts">
+          {facts.map((f, i) => <span key={i}><f.i size={17} stroke={1.7} />{f.v}</span>)}
+        </div>
+      )}
+
+      {delta != null && (
+        <div className="lb-market">
+          <div className="lb-market-h">
+            {delta <= -3 ? <IconTrendingDown size={18} color="var(--good)" /> : delta >= 3 ? <IconTrendingUp size={18} color="var(--bad)" /> : null}
+            <b>{delta <= -3 ? fmt(t.below_pct, Math.abs(Math.round(delta))) : delta >= 3 ? fmt(t.above_pct, Math.round(delta)) : t.market_ok}</b>
+            {d.price_m2 ? <span className="tnum">{num(d.price_m2)} {t.per_m2}</span> : null}
+          </div>
+          <div className="market-bar"><i style={{ left: `${pos}%` }} /></div>
+          {d.district_median_m2 && <div className="market-legend"><span>{t.district_median} · {d.district}</span><span className="tnum">{num(d.district_median_m2)} {t.per_m2}</span></div>}
+        </div>
+      )}
+
+      <div className="lb-actions">
+        <button className="btn btn-accent" onClick={() => openExternal(d.url)}>{fmt(t.open_source, sourceName(d))}<IconArrowUpRight size={17} /></button>
+        <button className={`icon-btn ${fav ? 'on' : ''}`} onClick={() => toggleFav(d.id)} aria-label={t.favorites}>{fav ? <IconHeartFilled size={20} /> : <IconHeart size={20} />}</button>
+        <button className="icon-btn" onClick={() => shareListing(d.id, titleOf(d, t), toast, t.copied)} aria-label={t.share}><IconShare3 size={20} /></button>
+      </div>
+      <p className="lb-hint">{t.contact_hint}</p>
+
+      {d.description && (
+        <section className="lb-sec">
+          <h2>{t.description}
+            {(d.can_translate || tr) && (
+              <button className="lb-link" onClick={translate} disabled={trLoading}><IconLanguage size={16} />{trLoading ? t.translating : showTr ? t.original : t.translate}</button>
+            )}
+          </h2>
+          <p className={`lb-desc ${!more && (desc?.length || 0) > 420 ? 'clamp' : ''}`}>{desc}</p>
+          {!more && (desc?.length || 0) > 420 && <button className="lb-link" onClick={() => setMore(true)}>{t.show_more}</button>}
+        </section>
+      )}
+
+      {specs.length > 0 && (
+        <section className="lb-sec">
+          <h2>{t.specs}</h2>
+          <div className="lb-specs">{specs.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div>
+        </section>
+      )}
+
+      {showMap && d.lat && d.lng && (
+        <section className="lb-sec">
+          <h2>{t.on_map}</h2>
+          <div className="lb-map">
+            <MapView f={{ deal: d.deal, city: d.city, districts: [], rooms: [], furnished: [], polygon: [] }} single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact }} accent="#ff2d55" />
+          </div>
+          {!d.geo_exact && <p className="lb-hint left">{t.approx_geo}</p>}
+        </section>
+      )}
+
+      {d.price_history.length >= 2 && (
+        <section className="lb-sec">
+          <h2>{t.price_history}</h2>
+          <Spark h={d.price_history} />
+          <div className="market-legend tnum"><span>€ {num(d.price_history[0].p)}</span><span>€ {num(d.price!)}</span></div>
+        </section>
+      )}
+
+      {d.also_on.length > 0 && (
+        <section className="lb-sec">
+          <h2>{t.also_on}</h2>
+          <div className="also">
+            {d.also_on.map((o, i) => (
+              <a key={i} href={o.url} onClick={(e) => { e.preventDefault(); openExternal(o.url) }}>
+                <span>{sourceFull(o)}</span><span className="tnum muted">€ {num(o.price)} <IconArrowUpRight size={14} /></span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {d.similar.length > 0 && (
+        <section className="lb-sec">
+          <h2>{t.similar}</h2>
+          <div className="lb-similar">
+            {d.similar.map((s) => (
+              <Link key={s.id} to={`/l/${s.id}`} className="lb-sim">
+                {s.photos[0] && <img src={s.photos[0]} alt="" referrerPolicy="no-referrer" loading="lazy" />}
+                <b className="tnum">{priceParts(s.price, s.deal, t).main}</b>
+                <span>{[roomsLabel(s.rooms, t), s.m2 ? `${s.m2} ${t.m2}` : null].filter(Boolean).join(' · ')}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
