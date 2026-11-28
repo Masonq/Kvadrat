@@ -6,6 +6,8 @@ import Lenis from 'lenis'
 import { isTg } from './tg'
 
 gsap.registerPlugin(ScrollTrigger)
+// iOS/Android show and hide the address bar while scrolling; that resize must not re-layout every trigger
+ScrollTrigger.config({ ignoreMobileResize: true })
 export { gsap, ScrollTrigger }
 
 let lenis: Lenis | null = null

@@ -46,24 +46,29 @@ export default function Home() {
     nav(`/search?${filtersToQuery(f)}${view ? `&view=${view}` : ''}`)
   }
 
-  // hero parallax + exit
+  // hero: intro animation everywhere; scroll-linked parallax only on desktop.
+  // On phones the scroll runs on a separate thread and the address bar resizes the viewport,
+  // so per-frame transforms from JS lag behind the finger and make the photo jitter.
   useLayoutEffect(() => {
     if (reduced()) return
     const ctx = gsap.context(() => {
-      gsap.fromTo('.hero-media', { scale: 1.12 }, { scale: 1, duration: 2.2, ease: 'expo.out' })
-      gsap.to('.hero-media', { yPercent: 16, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } })
-      gsap.to('.hero-content', { y: -90, opacity: 0, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom 30%', scrub: true } })
+      gsap.fromTo('.hero-media', { scale: 1.12 }, { scale: 1, duration: 2.2, ease: 'expo.out', clearProps: 'transform' })
       gsap.from('.hero h1 .line > span', { yPercent: 115, rotate: 3, duration: 1.3, ease: 'expo.out', stagger: 0.1, delay: 0.1 })
       gsap.from('.hero-anim', { y: 26, opacity: 0, duration: 1.1, ease: 'expo.out', stagger: 0.08, delay: 0.45 })
     }, root)
-    return () => ctx.revert()
+    const mm = gsap.matchMedia()
+    mm.add('(hover: hover) and (pointer: fine)', () => {
+      gsap.to('.hero-media', { yPercent: 16, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } })
+      gsap.to('.hero-content', { y: -90, opacity: 0, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom 30%', scrub: true } })
+    })
+    return () => { ctx.revert(); mm.revert() }
   }, [])
 
   // pinned horizontal districts (desktop)
   useLayoutEffect(() => {
     if (!data || reduced()) return
     const mm = gsap.matchMedia()
-    mm.add('(min-width: 861px)', () => {
+    mm.add('(min-width: 861px) and (hover: hover)', () => {
       gsap.to('.float-wrap', { yPercent: -120, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } })
       const track = document.querySelector<HTMLElement>('.districts-track')
       const pin = document.querySelector<HTMLElement>('.districts-section')
@@ -78,11 +83,13 @@ export default function Home() {
         gsap.fromTo(im, { xPercent: -6 }, { xPercent: 6, ease: 'none', scrollTrigger: { trigger: pin, start: 'top top', end: () => `+=${dist()}`, scrub: true } })
       })
     })
-    // stacked cards: previous card shrinks as the next one slides over it
-    const cards = gsap.utils.toArray<HTMLElement>('.stack-card')
-    cards.forEach((c, i) => {
-      if (i === cards.length - 1) return
-      gsap.to(c, { scale: 0.92, opacity: 0.45, ease: 'none', scrollTrigger: { trigger: cards[i + 1], start: 'top 85%', end: 'top 25%', scrub: true } })
+    // stacked cards: previous card shrinks as the next one slides over it (desktop; phones keep plain sticky stacking)
+    mm.add('(hover: hover) and (pointer: fine)', () => {
+      const cards = gsap.utils.toArray<HTMLElement>('.stack-card')
+      cards.forEach((c, i) => {
+        if (i === cards.length - 1) return
+        gsap.to(c, { scale: 0.92, opacity: 0.45, ease: 'none', scrollTrigger: { trigger: cards[i + 1], start: 'top 85%', end: 'top 25%', scrub: true } })
+      })
     })
     requestAnimationFrame(() => ScrollTrigger.refresh())
     return () => mm.revert()
