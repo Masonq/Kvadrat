@@ -12,7 +12,10 @@ import { Link } from 'react-router-dom'
 import { HeartBtn } from './ListingCard'
 import { ago, priceParts, roomsLabel } from '../format'
 
-const STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+const STYLES = {
+  dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  light: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+}
 const FONT = ['Montserrat SemiBold', 'Open Sans Bold', 'Noto Sans Regular']
 const CENTER: Record<string, [number, number]> = { beograd: [20.4489, 44.8076], 'novi-sad': [19.8335, 45.2551] }
 
@@ -36,11 +39,15 @@ function pillImage(fill: string, stroke: string) {
   return { width: w * s, height: h * s, data: new Uint8Array(g.getImageData(0, 0, w * s, h * s).data.buffer) }
 }
 
-export function MapView({ f, onPolygon, interactive = true, single }: {
+export function MapView({ f, onPolygon, interactive = true, single, theme = 'dark', accent = '#8b7bff', onSelect, controls = true }: {
   f: Filters
   onPolygon?: (p: [number, number][]) => void
   interactive?: boolean
   single?: { lat: number; lng: number; exact: boolean }
+  theme?: 'dark' | 'light'
+  accent?: string
+  onSelect?: (c: Card | null) => void
+  controls?: boolean
 }) {
   const { t } = useStore()
   const box = useRef<HTMLDivElement>(null)
@@ -55,16 +62,16 @@ export function MapView({ f, onPolygon, interactive = true, single }: {
   useEffect(() => {
     if (!box.current) return
     const m = new maplibregl.Map({
-      container: box.current, style: STYLE,
+      container: box.current, style: STYLES[theme],
       center: single ? [single.lng, single.lat] : CENTER[f.city], zoom: single ? 14.5 : 11.6,
       attributionControl: { compact: true }, interactive, dragRotate: false, pitchWithRotate: false,
     })
     m.touchZoomRotate.disableRotation()
-    if (interactive) m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
+    if (interactive && controls) m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
     m.on('load', () => {
-      m.addImage('pill', pillImage('#ffffff', 'rgba(0,0,0,0.25)'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
+      m.addImage('pill', pillImage('#ffffff', theme === 'light' ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.25)'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
       m.addImage('pill-good', pillImage('#3ddc97', 'rgba(0,0,0,0.25)'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
-      m.addImage('pill-sel', pillImage('#8b7bff', '#ffffff'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
+      m.addImage('pill-sel', pillImage(accent, '#ffffff'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
       m.addSource('poly', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       m.addLayer({ id: 'poly-fill', type: 'fill', source: 'poly', paint: { 'fill-color': '#8b7bff', 'fill-opacity': 0.12 } })
       m.addLayer({ id: 'poly-line', type: 'line', source: 'poly', paint: { 'line-color': '#b3a8ff', 'line-width': 2, 'line-dasharray': [2, 1.5] } })
@@ -81,7 +88,7 @@ export function MapView({ f, onPolygon, interactive = true, single }: {
       }
       m.addSource('pts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 44, clusterMaxZoom: 14 })
       m.addLayer({ id: 'cl', type: 'circle', source: 'pts', filter: ['has', 'point_count'],
-        paint: { 'circle-color': 'rgba(139,123,255,0.9)', 'circle-stroke-color': 'rgba(139,123,255,0.3)', 'circle-stroke-width': 8,
+        paint: { 'circle-color': accent, 'circle-opacity': 0.92, 'circle-stroke-color': accent, 'circle-stroke-opacity': 0.28, 'circle-stroke-width': 8,
           'circle-radius': ['step', ['get', 'point_count'], 16, 20, 20, 100, 25, 500, 31] } })
       m.addLayer({ id: 'cl-n', type: 'symbol', source: 'pts', filter: ['has', 'point_count'],
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13 }, paint: { 'text-color': '#fff' } })
@@ -103,10 +110,11 @@ export function MapView({ f, onPolygon, interactive = true, single }: {
         const id = e.features![0].properties!.id as number
         m.setFilter('pt-sel', ['==', ['get', 'id'], id])
         const r = await api<{ items: Card[] }>('/api/listings/batch', { body: { ids: [id] } })
-        setSel(r.items[0] || null)
+        if (onSelect) onSelect(r.items[0] || null)
+        else setSel(r.items[0] || null)
       })
       m.on('click', (e: MapMouseEvent) => {
-        if (!m.queryRenderedFeatures(e.point, { layers: ['pt', 'cl'] }).length) { setSel(null); m.setFilter('pt-sel', ['==', ['get', 'id'], -1]) }
+        if (!m.queryRenderedFeatures(e.point, { layers: ['pt', 'cl'] }).length) { setSel(null); onSelect?.(null); m.setFilter('pt-sel', ['==', ['get', 'id'], -1]) }
       })
       for (const l of ['pt', 'cl']) {
         m.on('mouseenter', l, () => { m.getCanvas().style.cursor = 'pointer' })

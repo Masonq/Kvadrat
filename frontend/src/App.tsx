@@ -13,6 +13,13 @@ const Favorites = lazy(() => import('./pages/Favorites'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Districts = lazy(() => import('./pages/Info').then((m) => ({ default: m.Districts })))
 const Faq = lazy(() => import('./pages/Info').then((m) => ({ default: m.Faq })))
+const VIndex = lazy(() => import('./pages/v/Index'))
+const V1 = lazy(() => import('./pages/v/V1'))
+const V2 = lazy(() => import('./pages/v/V2'))
+const V3 = lazy(() => import('./pages/v/V3'))
+const V4 = lazy(() => import('./pages/v/V4'))
+const V5 = lazy(() => import('./pages/v/V5'))
+const V6 = lazy(() => import('./pages/v/V6'))
 const Admin = lazy(() => import('./pages/Info').then((m) => ({ default: m.Admin })))
 
 function Shell() {
@@ -42,6 +49,13 @@ function Shell() {
           <Route path="/districts" element={<Districts />} />
           <Route path="/faq" element={<Faq />} />
           <Route path="/admin" element={<Admin />} />
+          <Route path="/v" element={<VIndex />} />
+          <Route path="/v/1" element={<V1 />} />
+          <Route path="/v/2" element={<V2 />} />
+          <Route path="/v/3" element={<V3 />} />
+          <Route path="/v/4" element={<V4 />} />
+          <Route path="/v/5" element={<V5 />} />
+          <Route path="/v/6" element={<V6 />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </Suspense>
