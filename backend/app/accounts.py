@@ -206,18 +206,34 @@ def geo_search(q: str, city: str = "beograd"):
     if hit and time.time() - hit[0] < 86400:
         return {"items": hit[1]}
     lat, lng = CENTER.get(city, CENTER["beograd"])
-    r = httpx.get("https://nominatim.openstreetmap.org/search", headers=UA, timeout=10, params={
-        "q": f"{q}, {'Beograd' if city == 'beograd' else 'Novi Sad'}", "format": "jsonv2", "limit": 6,
-        "countrycodes": "rs", "addressdetails": 1, "accept-language": "sr-Latn",
-        "viewbox": f"{lng - .35},{lat + .25},{lng + .35},{lat - .25}", "bounded": 1})
-    items = []
-    if r.status_code == 200:
+    items: list[dict] = []
+    # the urban core first (same street names repeat in Obrenovac, Mladenovac, Petrovaradin…), then the wider city
+    for dx, dy in ((.14, .10), (.35, .25)):
+        r = httpx.get("https://nominatim.openstreetmap.org/search", headers=UA, timeout=10, params={
+            "q": f"{q}, {'Beograd' if city == 'beograd' else 'Novi Sad'}", "format": "jsonv2", "limit": 10,
+            "countrycodes": "rs", "addressdetails": 1, "accept-language": "sr-Latn",
+            "viewbox": f"{lng - dx},{lat + dy},{lng + dx},{lat - dy}", "bounded": 1})
+        if r.status_code != 200:
+            break
+        seen = set()
         for it in r.json():
             a = it.get("address") or {}
             street = " ".join(filter(None, [a.get("road") or a.get("pedestrian") or it.get("name"), a.get("house_number")]))
-            sub = a.get("suburb") or a.get("city_district") or a.get("neighbourhood") or ""
-            items.append({"label": street or it.get("display_name", "").split(",")[0], "sub": sub,
-                          "lat": float(it["lat"]), "lng": float(it["lon"]), "exact": bool(a.get("house_number"))})
+            town = a.get("town") or a.get("village") or ""
+            sub = ", ".join(filter(None, [a.get("suburb") or a.get("city_district") or a.get("neighbourhood"), town]))
+            la, lo = float(it["lat"]), float(it["lon"])
+            label = street or it.get("display_name", "").split(",")[0]
+            if (label, sub) in seen:
+                continue
+            seen.add((label, sub))
+            items.append({"label": label, "sub": sub, "lat": la, "lng": lo, "exact": bool(a.get("house_number")),
+                          "_d": (la - lat) ** 2 + ((lo - lng) * 0.71) ** 2})
+        if items:
+            break
+    items.sort(key=lambda x: x["_d"])
+    for it in items:
+        it.pop("_d", None)
+    items = items[:6]
     _geo_cache[key] = (time.time(), items)
     return {"items": items}
 

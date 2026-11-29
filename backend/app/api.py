@@ -605,3 +605,30 @@ async def not_found(request: Request, exc):
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": "not found"}, status_code=404)
     return HTMLResponse(_index_html(), headers={"Cache-Control": "no-cache"})
+
+
+# ----------------------------------------------------------------- SEO
+
+@app.get("/robots.txt")
+def robots():
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /my\nDisallow: /post\nSitemap: {SITE_URL}/sitemap.xml\n")
+
+
+_sm_cache: list = [0.0, ""]
+
+
+@app.get("/sitemap.xml")
+def sitemap(db: Session = Depends(get_db)):
+    from fastapi.responses import Response
+    if time.time() - _sm_cache[0] > 3600:
+        ids = db.execute(select(Listing.id, Listing.last_seen).where(Listing.active.is_(True), Listing.is_canonical.is_(True),
+                                                                     Listing.hidden_reason.is_(None))
+                         .order_by(desc(Listing.id)).limit(40000)).all()
+        slugs = db.scalars(select(User.slug).where(User.slug.is_not(None), User.banned.is_not(True))).all()
+        urls = [f"<url><loc>{SITE_URL}/</loc><changefreq>hourly</changefreq></url>"]
+        urls += [f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/map", "/districts", "/faq", "/terms", "/privacy")]
+        urls += [f"<url><loc>{SITE_URL}/a/{s}</loc></url>" for s in slugs]
+        urls += [f"<url><loc>{SITE_URL}/l/{i}</loc>" + (f"<lastmod>{d.date().isoformat()}</lastmod>" if d else "") + "</url>" for i, d in ids]
+        _sm_cache[:] = [time.time(), '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"]
+    return Response(_sm_cache[1], media_type="application/xml")
