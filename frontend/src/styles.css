@@ -773,3 +773,22 @@ body.sheet-open .feed { pointer-events: none; }
   .sdock-btn { width: 42px; height: 42px; }
   .sdock-deals button { height: 42px; padding: 0 12px; font-size: 13.5px; }
 }
+
+/* districts as chips */
+.flabel-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.flabel-row .flabel { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+.flabel-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; }
+.flabel-reset { font-size: 13px; font-weight: 600; color: var(--accent); }
+.dchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dchip { display: inline-flex; align-items: center; gap: 0; height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line-2); background: rgba(255,255,255,.03); font-size: 14px; font-weight: 600; color: var(--text); transition: background .2s, color .2s, border-color .2s, padding .25s var(--ease); -webkit-tap-highlight-color: transparent; }
+.dchip em { margin-left: 7px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--dim); transition: color .2s; }
+.dchip-ic { display: inline-grid; place-items: center; width: 0; overflow: hidden; opacity: 0; transition: width .25s var(--ease), opacity .2s, margin .25s var(--ease); }
+.dchip.on { background: #fff; border-color: #fff; color: #0a0a0f; padding-left: 11px; }
+.dchip.on .dchip-ic { width: 16px; margin-right: 5px; opacity: 1; }
+.dchip.on em { color: rgba(10,10,15,.5); }
+.dchip.zero { opacity: .45; }
+.dchip.more { border-style: dashed; color: var(--muted); gap: 4px; }
+.dchip:active { scale: .95; }
+@media (hover: hover) { .dchip:not(.on):hover { background: rgba(255,255,255,.07); } }
+/* maps on phones: pinch-zoom instead of +/- buttons that collide with docks */
+@media (max-width: 860px) { .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; } }

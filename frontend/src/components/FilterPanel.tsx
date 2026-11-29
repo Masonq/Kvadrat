@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
+import { fmt } from '../i18n'
 import { roomsShort } from '../format'
+import { IconCheck, IconChevronDown } from '@tabler/icons-react'
 import { Check, Seg } from './ui'
 
 export const ROOM_OPTS = [0.5, 1, 1.5, 2, 2.5, 3, 4]
@@ -48,7 +50,7 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
     const counts = meta?.counts[f.city]?.[f.deal] || {}
     return list.map((d) => ({ ...d, n: counts[d.name] || 0 })).sort((a, b) => b.n - a.n)
   }, [meta, f.city, f.deal])
-  const shownD = allD ? districts : districts.slice(0, 8)
+  const shownD = allD ? districts : districts.slice(0, 10).concat(districts.slice(10).filter((d) => f.districts.includes(d.name)))
 
   const pricePh = f.deal === 'sale' ? ['50 000', '300 000'] : f.deal === 'daily' ? ['20', '150'] : ['300', '1 500']
 
@@ -91,20 +93,27 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
         </div>
       </div>
       <div className="fgroup">
-        <span className="flabel">{t.districts}</span>
-        <div className="district-list" data-lenis-prevent>
-          {shownD.map((d) => (
-            <Check key={d.name} on={f.districts.includes(d.name)} onChange={() => upd({ districts: toggle(f.districts, d.name) })}
-              right={<em className="tnum">{d.n || ''}</em>}>
-              {d.name}
-            </Check>
-          ))}
+        <div className="flabel-row">
+          <span className="flabel">{t.districts}{f.districts.length > 0 && <b className="flabel-n">{f.districts.length}</b>}</span>
+          {f.districts.length > 0 && <button type="button" className="flabel-reset" onClick={() => upd({ districts: [] })}>{t.clear}</button>}
         </div>
-        {districts.length > 8 && (
-          <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setAllD((v) => !v)}>
-            {allD ? '−' : `+ ${districts.length - 8}`}
-          </button>
-        )}
+        <div className="dchips">
+          {shownD.map((d) => {
+            const on = f.districts.includes(d.name)
+            return (
+              <button type="button" key={d.name} className={`dchip ${on ? 'on' : ''} ${d.n ? '' : 'zero'}`} onClick={() => upd({ districts: toggle(f.districts, d.name) })}>
+                <span className="dchip-ic"><IconCheck size={14} stroke={3} /></span>
+                {d.name}
+                {d.n > 0 && <em className="tnum">{d.n}</em>}
+              </button>
+            )
+          })}
+          {districts.length > 10 && (
+            <button type="button" className="dchip more" onClick={() => setAllD((v) => !v)}>
+              {allD ? t.d_less : fmt(t.d_more, districts.length - 10)}<IconChevronDown size={15} style={{ transition: 'transform .3s', transform: allD ? 'rotate(180deg)' : '' }} />
+            </button>
+          )}
+        </div>
       </div>
       {f.deal !== 'sale' && (
         <div className="fgroup">
