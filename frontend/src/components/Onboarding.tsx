@@ -67,10 +67,16 @@ type Step = {
   pass?: boolean
 }
 
-const vh = () => window.visualViewport?.height ?? window.innerHeight
+const vh = () => window.innerHeight
 
-/** Photo area of the active reel: between the progress bars and the price block. */
+/** Photo area of the active reel, measured once per tour so the hole and the tooltip never jump while swiping. */
+let photoCache: R | null = null
 function photoRect(): R | null {
+  if (photoCache) return photoCache
+  photoCache = measurePhoto()
+  return photoCache
+}
+function measurePhoto(): R | null {
   const reel = document.querySelector('.reel.on') as HTMLElement | null
   if (!reel) return null
   const rb = reel.getBoundingClientRect()
@@ -122,6 +128,7 @@ const STEPS: Step[] = [
 ]
 
 function Tour({ onDone }: { onDone: () => void }) {
+  useState(() => { photoCache = null; return 0 })
   const [i, setI] = useState(0)
   const [r, setR] = useState<R | null>(null)
   const [hidden, setHidden] = useState(false)
@@ -141,12 +148,11 @@ function Tour({ onDone }: { onDone: () => void }) {
     const upd = () => { const x = st.target(); if (x) setR(x) }
     upd()
     const t1 = setTimeout(upd, 250), t2 = setTimeout(upd, 700)
-    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(upd) }
+    let w0 = window.innerWidth
+    // only re-measure on real layout changes (rotation), not when the iOS toolbar collapses mid-swipe
+    const on = () => { if (window.innerWidth === w0) return; w0 = window.innerWidth; photoCache = null; cancelAnimationFrame(raf); raf = requestAnimationFrame(upd) }
     window.addEventListener('resize', on)
-    window.visualViewport?.addEventListener('resize', on)
-    const feed = document.querySelector('.feed')
-    feed?.addEventListener('scroll', on, { passive: true })
-    return () => { clearTimeout(t1); clearTimeout(t2); cancelAnimationFrame(raf); window.removeEventListener('resize', on); window.visualViewport?.removeEventListener('resize', on); feed?.removeEventListener('scroll', on) }
+    return () => { clearTimeout(t1); clearTimeout(t2); cancelAnimationFrame(raf); window.removeEventListener('resize', on); }
   }, [st])
 
   // each step may advance only once, and never after it has been left (scroll fires many events, timers may be pending)
