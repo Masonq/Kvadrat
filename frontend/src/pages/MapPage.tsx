@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
-import { emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
+import { activeFilterCount, emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { MapView } from '../components/MapView'
-import { Logo } from '../components/ui'
+import { Logo, Sheet } from '../components/ui'
+import { IconAdjustmentsHorizontal } from '@tabler/icons-react'
+import { fmt } from '../i18n'
 import { DeskNav } from '../components/Chrome'
-import { useCount } from '../components/FilterPanel'
+import { FilterPanel, useCount } from '../components/FilterPanel'
 import { num } from '../format'
 
 /** Full-screen map with the same filters as the feed. */
@@ -24,6 +26,10 @@ export default function MapPage() {
   const [f, setF] = useState<Filters>(read)
   useEffect(() => { setF(read()) }, [city]) // eslint-disable-line react-hooks/exhaustive-deps
   const n = useCount(f)
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState<Filters>(f)
+  const dn = useCount(open ? draft : f)
+  const nF = activeFilterCount(f)
   const apply = (nf: Filters) => {
     try { localStorage.setItem('kv_feed', filtersToQuery(nf)) } catch { /* */ }
     setF(nf)
@@ -41,9 +47,21 @@ export default function MapPage() {
               </button>
             ))}
           </div>
+          <button className="feed-filter map-page-filter" onClick={() => { setDraft(f); setOpen(true) }} aria-label={t.filters}>
+            <IconAdjustmentsHorizontal size={22} />{nF > 0 && <i>{nF}</i>}
+          </button>
           {n != null && <button className="map-page-count tnum" onClick={() => nav(`/?${filtersToQuery(f)}`)}>{num(n)} → {t.nav_feed}</button>}
         </div>
       </div>
+      <Sheet open={open} onClose={() => setOpen(false)} title={t.filters}
+        footer={<>
+          <button className="btn btn-ghost" style={{ flex: 'none' }} onClick={() => setDraft(emptyFilters(draft.deal, draft.city))}>{t.clear}</button>
+          <button className="btn btn-primary" onClick={() => { apply(draft); setOpen(false) }}>
+            {dn == null ? t.apply : fmt(t.show_n, num(dn))}
+          </button>
+        </>}>
+        <FilterPanel f={draft} set={setDraft} />
+      </Sheet>
     </div>
   )
 }

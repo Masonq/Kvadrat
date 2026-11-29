@@ -896,3 +896,7 @@ html, body { overscroll-behavior-y: none; }
 .viewer { background: transparent; }
 .viewer-bg { position: absolute; inset: 0; background: #000; z-index: -1; }
 .viewer-top, .viewer-dots { position: relative; z-index: 2; }
+/* filters on the map: same round button as in the feed, top-right */
+.map-page-top { position: absolute; }
+.map-page-filter { position: absolute; right: 12px; top: 0; width: 44px; height: 44px; background: rgba(0,0,0,.55); }
+@media (min-width: 861px) { .map-page-filter { right: 20px; } }
