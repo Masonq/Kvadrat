@@ -795,3 +795,11 @@ body.sheet-open .feed { pointer-events: none; }
 .prow-btn { width: 100%; text-align: left; color: inherit; }
 .onb-tip { right: auto; margin: 0; max-width: none; }
 .onb-arrow.right { right: -7px; top: 50%; margin-top: -8px; }
+
+/* map card docked at the bottom, replacing the tools while open */
+.map-page .map-popup { bottom: 14px; left: 12px; right: 12px; }
+.map-page .map-wrap .map-tools { transition: opacity .2s, transform .3s var(--ease); }
+.map-page .map-wrap.has-sel .map-tools { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.map-page .map-wrap.has-sel .map-tools > * { pointer-events: none; }
+.map-popup .popup-card { background: rgba(20,20,28,.97); }
+.map-wrap.has-sel .maplibregl-ctrl-bottom-right { opacity: 0; pointer-events: none; transition: opacity .2s; }

@@ -137,6 +137,12 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
     src?.setData(f.polygon.length >= 3
       ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...f.polygon, f.polygon[0]]] } }
       : { type: 'FeatureCollection', features: [] })
+    if (f.polygon.length >= 3) {
+      const b = new maplibregl.LngLatBounds()
+      f.polygon.forEach((p) => b.extend(p))
+      m.fitBounds(b, { padding: { top: 120, bottom: 140, left: 40, right: 40 }, maxZoom: 15, duration: 700 })
+      fitted.current = `${f.city}|${f.districts.join()}|${f.polygon.length}`
+    }
   }, [f.polygon, loaded])
 
   // data
@@ -206,7 +212,7 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
   }, [drawing, onPolygon])
 
   return (
-    <div className="map-wrap">
+    <div className={`map-wrap ${sel ? 'has-sel' : ''}`}>
       <div ref={box} className="map" />
       {interactive && !single && onPolygon && (
         <div className="map-tools">

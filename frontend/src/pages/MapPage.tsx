@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
@@ -13,17 +13,20 @@ import { num } from '../format'
 export default function MapPage() {
   const { t, city } = useStore()
   const nav = useNavigate()
-  const f: Filters = useMemo(() => {
+  const read = (): Filters => {
     try {
       const s = localStorage.getItem('kv_feed')
       if (s) return queryToFilters(s).f
     } catch { /* */ }
     return emptyFilters('rent', city)
-  }, [city])
+  }
+  // filters live in state so a new zone/deal applies instantly (no re-entry needed)
+  const [f, setF] = useState<Filters>(read)
+  useEffect(() => { setF(read()) }, [city]) // eslint-disable-line react-hooks/exhaustive-deps
   const n = useCount(f)
   const apply = (nf: Filters) => {
     try { localStorage.setItem('kv_feed', filtersToQuery(nf)) } catch { /* */ }
-    nav(`/map?${Date.now()}`, { replace: true })
+    setF(nf)
   }
   return (
     <div className="map-page">
