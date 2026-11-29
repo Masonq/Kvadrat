@@ -434,11 +434,12 @@ export function Onboarding() {
     setRun(null)
     if (!cfg) return
     if (new URLSearchParams(location.search).has('tour')) resetTours()
+    // shown once: marked as seen when it starts, so a reload / pull-to-refresh never replays it
     if (seen(cfg.key)) return
     // start once the page content is on screen and nothing else (sheet, login) is open
     let t = 0
     const tick = () => {
-      if (document.querySelector(cfg.ready) && !document.body.classList.contains('sheet-open')) t = window.setTimeout(() => setRun(path), 700)
+      if (document.querySelector(cfg.ready) && !document.body.classList.contains('sheet-open')) t = window.setTimeout(() => { markSeen(cfg.key); setRun(path) }, 700)
       else t = window.setTimeout(tick, 300)
     }
     tick()
