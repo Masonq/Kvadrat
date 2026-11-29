@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  IconBell, IconBrandTelegram, IconChevronRight, IconHeart, IconHelp, IconHistory, IconLogout, IconSettings, IconShieldLock, IconTrash, IconUser,
-} from '@tabler/icons-react'
+  IconBell, IconBrandTelegram, IconChevronRight, IconHeart, IconHelp, IconHistory, IconLogout, IconSettings, IconShieldLock, IconTrash, IconUser, IconHandFinger } from '@tabler/icons-react'
 import { api, emptyFilters, filtersToQuery, queryToFilters, type City, type Filters } from '../api'
 import { useStore } from '../store'
+import { resetTours } from '../components/Onboarding'
 import { Seg, Toggle } from '../components/ui'
 import { LangSwitch } from '../components/Chrome'
 import { fmt } from '../i18n'
@@ -81,6 +81,11 @@ export default function Profile() {
 
   const Help = (
     <div className="pcard">
+      <button className="prow prow-btn" onClick={() => { resetTours(); nav('/') }}>
+        <IconHandFinger size={20} className="dim" />
+        <div className="grow"><b>{t.replay_tour}</b><span>{t.replay_tour_sub}</span></div>
+        <IconChevronRight size={18} className="dim" />
+      </button>
       {t.faq.map(([q, a]) => <div key={q} className="prow" style={{ display: 'block' }}><b>{q}</b><span style={{ lineHeight: 1.5 }}>{a}</span></div>)}
     </div>
   )

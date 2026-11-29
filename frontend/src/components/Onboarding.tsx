@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
+import { useStore } from '../store'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconBell, IconChevronUp, IconHandFinger, IconHeartFilled, IconRefresh, IconX } from '@tabler/icons-react'
-import { api, type Card } from '../api'
+import { IconHandFinger, IconHeartFilled } from '@tabler/icons-react'
 
 /* ------------------------------------------------------------------ */
-/* Demo of four onboarding formats on the live feed: /?onb=1..4        */
+/* First-visit guided tours (feed, map). Replay with ?tour or Profile.  */
 /* ------------------------------------------------------------------ */
 
 type R = { x: number; y: number; w: number; h: number }
@@ -18,21 +18,6 @@ function rectOf(sel: string, pad = 8): R | null {
   const b = el.getBoundingClientRect()
   if (!b.width) return null
   return { x: b.left - pad, y: b.top - pad, w: b.width + pad * 2, h: b.height + pad * 2 }
-}
-
-function useRect(sel: string | null, pad = 8, tick = 0) {
-  const [r, setR] = useState<R | null>(null)
-  useLayoutEffect(() => {
-    if (!sel) { setR(null); return }
-    let raf = 0
-    const upd = () => setR(rectOf(sel, pad))
-    upd()
-    const t = setTimeout(upd, 400)
-    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(upd) }
-    window.addEventListener('resize', on)
-    return () => { clearTimeout(t); window.removeEventListener('resize', on); cancelAnimationFrame(raf) }
-  }, [sel, pad, tick])
-  return r
 }
 
 /** Finger that performs a gesture in a loop. */
@@ -63,6 +48,8 @@ type Step = {
   target: () => R | null
   t: string; s: string
   gesture?: 'up' | 'left' | 'dtap' | 'tap' | 'pinch'
+  /** finger position across the target, 0..1 (default centre) */
+  fx?: number
   /** only on touch devices (phones, tablets) */
   touch?: boolean
   /** resolves when the user performs the action */
@@ -92,15 +79,15 @@ function Pinch({ x, y }: { x: number; y: number }) {
   )
 }
 
-const MAP_STEPS: Step[] = [
-  { target: mapRect, touch: true, gesture: 'pinch', pass: true, t: 'Приближай двумя пальцами', s: 'Разведи пальцы — карта приблизится, сведи — отдалится. Попробуй!', wait: (n) => {
+const MAP_STEPS = (): Step[] => [
+  { target: mapRect, touch: true, gesture: 'pinch', pass: true, t: L.pinch_t, s: L.pinch_s, wait: (n) => {
     const h = (e: TouchEvent) => { if (e.touches.length >= 2) setTimeout(n, 900) }
     window.addEventListener('touchstart', h, { passive: true })
     return () => window.removeEventListener('touchstart', h)
   } },
-  { target: mapRect, gesture: 'tap', t: 'Круги — это квартиры', s: 'Цифра — сколько квартир рядом, тап приблизит. Тап по цене откроет квартиру.' },
-  { target: () => rectOf('.map-tools .chip', 6), t: 'Обведи зону', s: 'Нарисуй пальцем свой район — покажем квартиры только внутри.' },
-  { target: () => rectOf('.map-page-count', 6), t: 'Смотри найденное лентой', s: 'Все квартиры с карты — в привычной ленте.' },
+  { target: mapRect, gesture: 'tap', t: L.circ_t, s: L.circ_s },
+  { target: () => rectOf('.map-tools .chip', 6), t: L.lasso_t, s: L.lasso_s_touch },
+  { target: () => rectOf('.map-page-count', 6), t: L.asfeed_t, s: L.asfeed_s },
 ]
 
 /** Photo area of the active reel, measured once per tour so the hole and the tooltip never jump while swiping. */
@@ -132,37 +119,186 @@ const onFeedScroll = (next: () => void) => {
   return () => clearInterval(t)
 }
 
-const FEED_STEPS: Step[] = [
-  { target: () => rectOf('.feed-tabs', 6), t: 'Аренда, посуточно, продажа', s: 'Переключай ленту одним тапом.' },
-  { target: photoRect, gesture: 'up', pass: true, t: 'Листай вверх', s: 'Следующая квартира — одним свайпом. Попробуй!', wait: (n) => onFeedScroll(() => setTimeout(n, 450)) },
-  { target: photoRect, gesture: 'left', pass: true, t: 'Листай вбок', s: 'Здесь все фото квартиры. Попробуй!', wait: (n) => {
-    const id = setInterval(() => { const el = document.querySelector('.reel.on .reel-photos') as HTMLElement | null; if (el && el.scrollLeft > 60) { clearInterval(id); setTimeout(n, 350) } }, 120)
-    return () => clearInterval(id)
-  } },
-  { target: photoRect, gesture: 'dtap', pass: true, t: 'Дважды тапни по фото', s: 'Квартира сохранится в избранное.', wait: (n) => {
-    let last = 0
-    const h = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.reel-photos')) return; const t = Date.now(); if (t - last < 320) setTimeout(n, 700); last = t }
-    window.addEventListener('pointerdown', h)
-    return () => window.removeEventListener('pointerdown', h)
-  } },
-  { target: () => rectOf('.reel.on .reel-side', 6), t: 'Сохранить, карта, поделиться', s: 'Избранное доступно на всех устройствах после входа.' },
-  { target: () => rectOf('.reel.on .reel-more', 6), gesture: 'tap', pass: true, t: 'Нажми «Подробнее»', s: 'Цена к рынку района, карта и ссылка на оригинал.', wait: (n) => {
-    // continue once the details sheet has been opened and closed again
-    let opened = false
-    const mo = new MutationObserver(() => {
-      const on = document.body.classList.contains('sheet-open')
-      if (on) opened = true
-      else if (opened) { mo.disconnect(); setTimeout(n, 350) }
-    })
-    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-  } },
-  { target: () => rectOf('.feed-filter', 6), t: 'Фильтры и уведомления', s: 'Сохрани поиск — новые квартиры придут в Telegram.' },
-  { target: () => rectOf('.bottom-nav a:nth-child(2)', 2), t: 'Карта', s: 'Обведи пальцем район — покажем квартиры только там.' },
-]
+const TX = {
+"ru": {
+"pinch_t": "Приближай двумя пальцами",
+"pinch_s": "Разведи пальцы — карта приблизится, сведи — отдалится. Попробуй!",
+"circ_t": "Круги — это квартиры",
+"circ_s": "Цифра — сколько квартир рядом, тап приблизит. Тап по цене откроет квартиру.",
+"lasso_t": "Обведи зону",
+"lasso_s_touch": "Нарисуй пальцем свой район — покажем квартиры только внутри.",
+"lasso_s_mouse": "Нарисуй мышкой свой район — покажем квартиры только внутри.",
+"asfeed_t": "Смотри найденное лентой",
+"asfeed_s": "Все квартиры с карты — в привычной ленте.",
+"tabs_t": "Аренда, посуточно, продажа",
+"tabs_s_touch": "Переключай ленту одним тапом.",
+"tabs_s_mouse": "Переключай ленту одним кликом.",
+"up_t": "Листай вверх",
+"up_s": "Следующая квартира — одним свайпом. Попробуй!",
+"wheel_t": "Крути колесо или жми ↓",
+"wheel_s": "Следующая квартира — одним движением. Попробуй!",
+"left_t": "Листай вбок",
+"left_s": "Здесь все фото квартиры. Попробуй!",
+"edge_t": "Кликни по правому краю фото",
+"edge_s": "Так листаются все фото квартиры. Попробуй!",
+"dtap_t": "Дважды тапни по фото",
+"dclick_t": "Дважды кликни по фото",
+"dtap_s": "Квартира сохранится в избранное.",
+"side_t": "Сохранить, карта, поделиться",
+"side_s": "Избранное доступно на всех устройствах после входа.",
+"panel_t": "Справа — всё о квартире",
+"panel_s": "Цена к рынку района, карта, похожие и ссылка на оригинал.",
+"more_t": "Нажми «Подробнее»",
+"more_s": "Цена к рынку района, карта и ссылка на оригинал.",
+"filt_t": "Фильтры и уведомления",
+"filt_s": "Сохрани поиск — новые квартиры придут в Telegram.",
+"map_t": "Карта",
+"map_s_touch": "Обведи пальцем район — покажем квартиры только там.",
+"map_s_mouse": "Обведи район мышкой — покажем квартиры только там.",
+"try": "Попробуй",
+"next": "Дальше",
+"start": "Начать",
+"skip": "Пропустить"
+},
+"sr": {
+"pinch_t": "Zumiraj sa dva prsta",
+"pinch_s": "Raširi prste — mapa se približava, skupi — udaljava. Probaj!",
+"circ_t": "Krugovi su stanovi",
+"circ_s": "Broj — koliko stanova je u blizini, dodir približava. Dodir na cenu otvara stan.",
+"lasso_t": "Ocrtaj zonu",
+"lasso_s_touch": "Nacrtaj prstom svoj kraj — prikazaćemo stanove samo unutar njega.",
+"lasso_s_mouse": "Nacrtaj mišem svoj kraj — prikazaćemo stanove samo unutar njega.",
+"asfeed_t": "Pogledaj kao feed",
+"asfeed_s": "Svi stanovi sa mape — u poznatom feedu.",
+"tabs_t": "Izdavanje, na dan, prodaja",
+"tabs_s_touch": "Promeni feed jednim dodirom.",
+"tabs_s_mouse": "Promeni feed jednim klikom.",
+"up_t": "Prevuci nagore",
+"up_s": "Sledeći stan — jednim potezom. Probaj!",
+"wheel_t": "Okreni točkić ili pritisni ↓",
+"wheel_s": "Sledeći stan — jednim pokretom. Probaj!",
+"left_t": "Prevuci u stranu",
+"left_s": "Ovde su sve fotografije stana. Probaj!",
+"edge_t": "Klikni na desnu ivicu fotografije",
+"edge_s": "Tako se listaju sve fotografije. Probaj!",
+"dtap_t": "Dodirni fotografiju dvaput",
+"dclick_t": "Klikni dvaput na fotografiju",
+"dtap_s": "Stan će se sačuvati u omiljene.",
+"side_t": "Sačuvaj, mapa, podeli",
+"side_s": "Omiljeni su dostupni na svim uređajima posle prijave.",
+"panel_t": "Desno — sve o stanu",
+"panel_s": "Cena u odnosu na tržište, mapa, slični i link ka originalu.",
+"more_t": "Pritisni «Detaljnije»",
+"more_s": "Cena u odnosu na tržište, mapa i link ka originalu.",
+"filt_t": "Filteri i obaveštenja",
+"filt_s": "Sačuvaj pretragu — novi stanovi stižu u Telegram.",
+"map_t": "Mapa",
+"map_s_touch": "Ocrtaj prstom kraj — prikazaćemo stanove samo tamo.",
+"map_s_mouse": "Ocrtaj kraj mišem — prikazaćemo stanove samo tamo.",
+"try": "Probaj",
+"next": "Dalje",
+"start": "Počni",
+"skip": "Preskoči"
+},
+"en": {
+"pinch_t": "Zoom with two fingers",
+"pinch_s": "Spread to zoom in, pinch to zoom out. Try it!",
+"circ_t": "Circles are apartments",
+"circ_s": "The number shows how many are nearby; tap to zoom. Tap a price to open the apartment.",
+"lasso_t": "Draw an area",
+"lasso_s_touch": "Draw your area with a finger — we show apartments only inside it.",
+"lasso_s_mouse": "Draw your area with the mouse — we show apartments only inside it.",
+"asfeed_t": "View as a feed",
+"asfeed_s": "Everything from the map — in the familiar feed.",
+"tabs_t": "Rent, daily, sale",
+"tabs_s_touch": "Switch the feed with one tap.",
+"tabs_s_mouse": "Switch the feed with one click.",
+"up_t": "Swipe up",
+"up_s": "Next apartment — one swipe away. Try it!",
+"wheel_t": "Scroll or press ↓",
+"wheel_s": "Next apartment — one move away. Try it!",
+"left_t": "Swipe sideways",
+"left_s": "All photos of this apartment. Try it!",
+"edge_t": "Click the right edge of the photo",
+"edge_s": "That is how you flip through photos. Try it!",
+"dtap_t": "Double-tap the photo",
+"dclick_t": "Double-click the photo",
+"dtap_s": "The apartment goes to your favorites.",
+"side_t": "Save, map, share",
+"side_s": "Favorites sync across devices after you sign in.",
+"panel_t": "On the right — everything about it",
+"panel_s": "Price vs. district market, map, similar and the original link.",
+"more_t": "Tap «Details»",
+"more_s": "Price vs. district market, map and the original link.",
+"filt_t": "Filters and alerts",
+"filt_s": "Save a search — new apartments arrive in Telegram.",
+"map_t": "Map",
+"map_s_touch": "Draw an area with your finger — we show apartments only there.",
+"map_s_mouse": "Draw an area with the mouse — we show apartments only there.",
+"try": "Try it",
+"next": "Next",
+"start": "Start",
+"skip": "Skip"
+}
+} as const
+type TK = keyof typeof TX.ru
+let L: Record<TK, string> = TX.ru
 
-function Tour({ onDone, steps: all }: { onDone: () => void; steps: Step[] }) {
-  const [STEPS] = useState(() => all.filter((x) => !x.touch || isTouch()))
+const wide = () => window.innerWidth > 960
+
+const waitSwipeUp = (n: () => void) => onFeedScroll(() => setTimeout(n, 450))
+const waitPhotos = (n: () => void) => {
+  const id = setInterval(() => { const el = document.querySelector('.reel.on .reel-photos') as HTMLElement | null; if (el && el.scrollLeft > 60) { clearInterval(id); setTimeout(n, 350) } }, 120)
+  return () => clearInterval(id)
+}
+const waitDouble = (n: () => void) => {
+  let last = 0
+  const h = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.reel-photos')) return; const t = Date.now(); if (t - last < 320) setTimeout(n, 700); last = t }
+  window.addEventListener('pointerdown', h)
+  return () => window.removeEventListener('pointerdown', h)
+}
+const waitDetails = (n: () => void) => {
+  // continue once the details sheet has been opened and closed again
+  let opened = false
+  const mo = new MutationObserver(() => {
+    const on = document.body.classList.contains('sheet-open')
+    if (on) opened = true
+    else if (opened) { mo.disconnect(); setTimeout(n, 350) }
+  })
+  mo.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  return () => mo.disconnect()
+}
+
+/** Feed tour, adapted to the device: gestures on phones/tablets, mouse & keys on PC, side panel on wide screens. */
+function feedSteps(): Step[] {
+  const touch = isTouch(), big = wide()
+  const steps: Step[] = [
+    { target: () => rectOf('.feed-tabs', 6), t: L.tabs_t, s: touch ? L.tabs_s_touch : L.tabs_s_mouse },
+    touch
+      ? { target: photoRect, gesture: 'up', pass: true, t: L.up_t, s: L.up_s, wait: waitSwipeUp }
+      : { target: photoRect, pass: true, t: L.wheel_t, s: L.wheel_s, wait: waitSwipeUp },
+    touch
+      ? { target: photoRect, gesture: 'left', pass: true, t: L.left_t, s: L.left_s, wait: waitPhotos }
+      : { target: photoRect, gesture: 'tap', fx: 0.85, pass: true, t: L.edge_t, s: L.edge_s, wait: waitPhotos },
+    { target: photoRect, gesture: 'dtap', pass: true, t: touch ? L.dtap_t : L.dclick_t, s: L.dtap_s, wait: waitDouble },
+    { target: () => rectOf('.reel.on .reel-side', 6), t: L.side_t, s: L.side_s },
+    big
+      ? { target: () => rectOf('.feed-panel', -4), t: L.panel_t, s: L.panel_s }
+      : { target: () => rectOf('.reel.on .reel-more', 6), gesture: 'tap', pass: true, t: L.more_t, s: L.more_s, wait: waitDetails },
+    { target: () => rectOf('.feed-filter', 6), t: L.filt_t, s: L.filt_s },
+    { target: () => rectOf(big ? '.feed-rail a[href="/map"]' : '.bottom-nav a[href="/map"]', 2), t: L.map_t, s: touch ? L.map_s_touch : L.map_s_mouse },
+  ]
+  return steps
+}
+
+function mapSteps(): Step[] {
+  const touch = isTouch()
+  return MAP_STEPS().filter((x) => !x.touch || touch).map((x) => (x.s === L.lasso_s_touch && !touch ? { ...x, s: L.lasso_s_mouse } : x))
+}
+
+function Tour({ onDone, steps: build }: { onDone: () => void; steps: () => Step[] }) {
+  const { lang } = useStore()
+  const [STEPS] = useState(() => { L = (TX as Record<string, Record<TK, string>>)[lang] || TX.ru; return build() })
   useState(() => { photoCache = null; return 0 })
   const [i, setI] = useState(0)
   const [r, setR] = useState<R | null>(null)
@@ -209,16 +345,20 @@ function Tour({ onDone, steps: all }: { onDone: () => void; steps: Step[] }) {
   const W = window.innerWidth, H = vh()
   const M = 12
   // tooltip placement: below, above, or inside the hole — always fully on screen
+  const TW = Math.min(W - 32, 380)
   let tipTop = H / 2 - tipH / 2
-  let arrow: 'up' | 'down' | null = null
+  let tipLeft = (W - TW) / 2
+  let arrow: 'up' | 'down' | 'right' | null = null
   if (r) {
+    tipLeft = Math.min(Math.max(r.x + r.w / 2 - TW / 2, 16), W - 16 - TW)
     const below = H - (r.y + r.h) - M, above = r.y - M
     if (below >= tipH + 14) { tipTop = r.y + r.h + 14; arrow = 'up' }
     else if (above >= tipH + 14) { tipTop = r.y - 14 - tipH; arrow = 'down' }
+    else if (r.x - TW - 18 >= 16) { tipLeft = r.x - TW - 18; tipTop = r.y + r.h / 2 - tipH / 2; arrow = 'right' }
     else { tipTop = r.y + r.h - tipH - 16 }
   }
   tipTop = Math.max(M + 50, Math.min(tipTop, H - tipH - M))
-  const arrowX = r ? Math.min(Math.max(r.x + r.w / 2, 40), W - 40) : W / 2
+  const arrowX = r ? Math.min(Math.max(r.x + r.w / 2, tipLeft + 28), tipLeft + TW - 28) - tipLeft : TW / 2
   const rx = r ? Math.min(24, r.h / 2) : 0
   const tr = { duration: 0.55, ease: EASE }
 
@@ -247,7 +387,7 @@ function Tour({ onDone, steps: all }: { onDone: () => void; steps: Step[] }) {
       ) : <i className="onb-block" style={{ inset: 0 }} onClick={next} />)}
 
       {r && st.gesture === 'pinch' && <Pinch key={i} x={r.x + r.w / 2} y={r.y + r.h / 2} />}
-      {r && st.gesture && st.gesture !== 'pinch' && <Finger key={i} kind={st.gesture} x={r.x + r.w / 2} y={st.gesture === 'tap' ? r.y + r.h / 2 + 14 : r.y + r.h / 2} />}
+      {r && st.gesture && st.gesture !== 'pinch' && <Finger key={i} kind={st.gesture} x={r.x + r.w * (st.fx ?? 0.5)} y={st.gesture === 'tap' ? r.y + r.h / 2 + 14 : r.y + r.h / 2} />}
       {r && st.gesture === 'dtap' && (
         <motion.div className="onb-heart" style={{ left: r.x + r.w / 2, top: r.y + r.h / 2 - 70 }} animate={{ scale: [0, 0, 1.2, 1, 0], opacity: [0, 0, 1, 1, 0] }} transition={{ duration: 1.4, repeat: Infinity, times: [0, 0.3, 0.45, 0.8, 1] }}>
           <IconHeartFilled size={72} />
@@ -255,19 +395,19 @@ function Tour({ onDone, steps: all }: { onDone: () => void; steps: Step[] }) {
       )}
 
       <AnimatePresence mode="wait">
-        <motion.div key={i} ref={tipRef} className="onb-tip" style={{ top: tipTop }}
-          initial={{ opacity: 0, y: arrow === 'down' ? 10 : -10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }}
+        <motion.div key={i} ref={tipRef} className="onb-tip" style={{ top: tipTop, left: tipLeft, width: TW }}
+          initial={{ opacity: 0, y: arrow === 'down' ? 10 : arrow === 'up' ? -10 : 0, x: arrow === 'right' ? -10 : 0, scale: 0.97 }} animate={{ opacity: 1, y: 0, x: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }}
           transition={{ duration: 0.32, ease: EASE, delay: 0.1 }}>
-          {arrow && <i className={`onb-arrow ${arrow}`} style={{ left: arrowX - 16 - 8 }} />}
+          {arrow && <i className={`onb-arrow ${arrow}`} style={arrow === 'right' ? undefined : { left: arrowX - 8 }} />}
           <div className="onb-tip-h">
             <h4>{st.t}</h4>
-            {st.wait && <span className="onb-try">Попробуй</span>}
+            {st.wait && <span className="onb-try">{L.try}</span>}
           </div>
           <p>{st.s}</p>
           <div className="onb-tip-foot">
             <div className="onb-dots">{STEPS.map((_, k) => <motion.i key={k} animate={{ width: k === i ? 18 : 6, opacity: k <= i ? 1 : 0.3 }} transition={{ duration: 0.3 }} />)}</div>
-            <button className="onb-ghost" onClick={onDone}>Пропустить</button>
-            <button className="onb-next" onClick={next}>{i < STEPS.length - 1 ? 'Дальше' : 'Начать'}</button>
+            <button className="onb-ghost" onClick={onDone}>{L.skip}</button>
+            <button className="onb-next" onClick={next}>{i < STEPS.length - 1 ? L.next : L.start}</button>
           </div>
         </motion.div>
       </AnimatePresence>
@@ -275,180 +415,44 @@ function Tour({ onDone, steps: all }: { onDone: () => void; steps: Step[] }) {
   )
 }
 
-/* ---------------- 3. Stories (Avito / Instagram style) ---------------- */
-function MiniPhone({ kind, photos }: { kind: number; photos: string[] }) {
-  const p = (k: number) => photos[k % Math.max(1, photos.length)]
-  return (
-    <div className="mp">
-      <div className="mp-screen">
-        {kind === 0 && (
-          <motion.div className="mp-col" animate={{ y: ['0%', '0%', '-100%', '-100%', '-200%'] }} transition={{ duration: 4.5, times: [0, 0.25, 0.45, 0.7, 0.9], ease: EASE }}>
-            {[0, 1, 2].map((k) => <div key={k} className="mp-card" style={{ backgroundImage: `url(${p(k)})` }}><b>€ {[650, 820, 1100][k]}</b><span>{['Vračar', 'Dorćol', 'Novi Beograd'][k]}</span></div>)}
-          </motion.div>
-        )}
-        {kind === 1 && (
-          <>
-            <motion.div className="mp-row" animate={{ x: ['0%', '0%', '-100%', '-100%', '-200%'] }} transition={{ duration: 4.5, times: [0, 0.25, 0.45, 0.7, 0.9], ease: EASE }}>
-              {[3, 4, 5].map((k) => <div key={k} className="mp-card" style={{ backgroundImage: `url(${p(k)})` }} />)}
-            </motion.div>
-            <div className="mp-bars">{[0, 1, 2].map((k) => <motion.i key={k} animate={{ opacity: [k === 0 ? 1 : 0.35, k <= 1 ? 1 : 0.35, 1] }} transition={{ duration: 4.5, times: [0, 0.45, 0.9] }} />)}</div>
-          </>
-        )}
-        {kind === 2 && (
-          <div className="mp-card" style={{ backgroundImage: `url(${p(1)})` }}>
-            <motion.span className="mp-heart" animate={{ scale: [0, 0, 1.3, 1, 1, 0], opacity: [0, 0, 1, 1, 1, 0] }} transition={{ duration: 4.5, times: [0, 0.3, 0.4, 0.5, 0.8, 0.95] }}><IconHeartFilled size={64} /></motion.span>
-            <motion.span className="mp-tap" animate={{ scale: [1, 1, 0.8, 1, 0.8, 1], opacity: [0, 1, 1, 1, 1, 0] }} transition={{ duration: 4.5, times: [0, 0.15, 0.25, 0.3, 0.36, 0.5] }}><IconHandFinger size={40} stroke={1.5} /></motion.span>
-          </div>
-        )}
-        {kind === 3 && (
-          <div className="mp-card" style={{ backgroundImage: `url(${p(2)})` }}>
-            <motion.div className="mp-sheet" animate={{ y: ['100%', '100%', '18%', '18%'] }} transition={{ duration: 4.5, times: [0, 0.25, 0.45, 1], ease: EASE }}>
-              <b>€ 820 /мес</b>
-              <div className="mp-bar"><motion.i animate={{ left: ['50%', '50%', '28%'] }} transition={{ duration: 4.5, times: [0, 0.5, 0.75], ease: EASE }} /></div>
-              <span className="mp-good">−18% к рынку</span>
-              <i className="mp-line" /><i className="mp-line s" /><i className="mp-line" />
-            </motion.div>
-          </div>
-        )}
-        {kind === 4 && (
-          <div className="mp-tg">
-            {[0, 1, 2].map((k) => (
-              <motion.div key={k} className="mp-msg" initial={{ y: -60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.5 + k * 1.1, type: 'spring', stiffness: 260, damping: 20 }}>
-                <IconBell size={16} /><div><b>Новая квартира · € {[700, 760, 690][k]}</b><span>{['Vračar · 2-комн.', 'Zvezdara · 1.5', 'Dorćol · студия'][k]}</span></div>
-                <i style={{ backgroundImage: `url(${p(k + 2)})` }} />
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
+/* ---------------- Shell: once per page, for everyone on first visit ---------------- */
+const TOURS: Record<string, { key: string; ready: string; steps: () => Step[] }> = {
+  '/': { key: 'kv_tour_feed', ready: '.reel.on .reel-info', steps: feedSteps },
+  '/map': { key: 'kv_tour_map', ready: '.map-page-count', steps: mapSteps },
 }
+const seen = (k: string) => { try { return localStorage.getItem(k) === '1' } catch { return true } }
+const markSeen = (k: string) => { try { localStorage.setItem(k, '1') } catch { /* */ } }
 
-function Stories({ onDone }: { onDone: () => void }) {
-  const slides = [
-    { t: 'Все квартиры Сербии в одной ленте', s: 'Сайты и Telegram-каналы. Без дублей. Листай вверх.' },
-    { t: 'Фото — свайпом вбок', s: 'Тапай по краям или веди пальцем.' },
-    { t: 'Понравилась — дважды тапни', s: 'Избранное синхронизируется с Telegram.' },
-    { t: 'Честная цена', s: 'Сравниваем с медианой по району — сразу видно, выгодно ли.' },
-    { t: 'Новые — первым', s: 'Сохрани поиск, и бот пришлёт квартиру за минуты после публикации.' },
-  ]
-  const [i, setI] = useState(0)
-  const [photos, setPhotos] = useState<string[]>([])
-  useEffect(() => { api<{ items: Card[] }>('/api/search', { body: { limit: 8 } }).then((r) => setPhotos(r.items.map((c) => c.photos[0]).filter(Boolean))).catch(() => {}) }, [])
-  const next = useCallback(() => (i < slides.length - 1 ? setI(i + 1) : onDone()), [i, onDone, slides.length])
-  return (
-    <motion.div className="onb-st" initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4, ease: EASE }}>
-      <div className="onb-st-bars">
-        {slides.map((_, k) => (
-          <i key={k}>{k < i ? <b style={{ width: '100%' }} /> : k === i ? (
-            <motion.b key={i} initial={{ width: '0%' }} animate={{ width: '100%' }} transition={{ duration: 4.5, ease: 'linear' }} onAnimationComplete={next} />
-          ) : null}</i>
-        ))}
-      </div>
-      <button className="onb-st-x" onClick={onDone}><IconX size={22} /></button>
-      <div className="onb-st-tap l" onClick={() => setI(Math.max(0, i - 1))} />
-      <div className="onb-st-tap r" onClick={next} />
-      <AnimatePresence mode="wait">
-        <motion.div key={i} className="onb-st-slide" initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }} transition={{ duration: 0.4, ease: EASE }}>
-          <MiniPhone kind={i} photos={photos} />
-          <h2>{slides[i].t}</h2><p>{slides[i].s}</p>
-        </motion.div>
-      </AnimatePresence>
-      {i === slides.length - 1 && <motion.button className="onb-st-go" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} onClick={onDone}>Начать</motion.button>}
-    </motion.div>
-  )
-}
+/** Clears the «seen» flags so the tours run again (Profile → Help). */
+export function resetTours() { Object.values(TOURS).forEach((x) => { try { localStorage.removeItem(x.key) } catch { /* */ } }) }
 
-/* ---------------- 4. Contextual hints (non-blocking) ---------------- */
-function Hints({ onDone }: { onDone: () => void }) {
-  const [step, setStep] = useState(0)
-  const more = useRect(step === 2 ? '.reel.on .reel-more' : null, 0, step)
-  useEffect(() => {
-    const feed = document.querySelector('.feed')
-    if (step === 0 && feed) {
-      const st = feed.scrollTop
-      const h = () => { if (Math.abs(feed.scrollTop - st) > 200) setStep(1) }
-      feed.addEventListener('scroll', h, { passive: true }); return () => feed.removeEventListener('scroll', h)
-    }
-    if (step === 1) {
-      const id = setInterval(() => { const s = document.querySelector('.reel.on .reel-photos') as HTMLElement | null; if (s && s.scrollLeft > 60) { clearInterval(id); setStep(2) } }, 150)
-      const t = setTimeout(() => setStep(2), 9000)
-      return () => { clearInterval(id); clearTimeout(t) }
-    }
-    if (step === 2) { const t = setTimeout(() => { setStep(3); onDone() }, 7000); return () => clearTimeout(t) }
-  }, [step, onDone])
-  const H = window.innerHeight
-  return (
-    <div className="onb-hints">
-      <AnimatePresence mode="wait">
-        {step === 0 && (
-          <motion.div key="a" className="onb-pill center" style={{ top: H * 0.5 }} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -30 }} transition={{ duration: 0.4, ease: EASE }}>
-            <span className="onb-chev">{[0, 1, 2].map((k) => <motion.i key={k} animate={{ opacity: [0.2, 1, 0.2], y: [4, -2, 4] }} transition={{ duration: 1.2, repeat: Infinity, delay: (2 - k) * 0.15 }}><IconChevronUp size={18} stroke={3} /></motion.i>)}</span>
-            Листай вверх
-          </motion.div>
-        )}
-        {step === 1 && (
-          <motion.div key="b" className="onb-pill center" style={{ top: H * 0.42 }} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, x: -40 }} transition={{ duration: 0.4, ease: EASE }}>
-            <motion.span animate={{ x: [8, -8, 8] }} transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }}>←</motion.span> Свайп вбок — ещё фото
-          </motion.div>
-        )}
-        {step === 2 && more && (
-          <motion.div key="c" className="onb-pill" style={{ left: more.x, top: more.y - 52 }} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: [0, -5, 0] }} exit={{ opacity: 0 }}
-            transition={{ opacity: { duration: 0.3 }, y: { duration: 1.4, repeat: Infinity, ease: 'easeInOut' } }}>
-            Тут цена к рынку и контакты<i className="onb-pill-tail" />
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {step === 2 && more && <motion.i className="onb-glow" style={{ left: more.x - 4, top: more.y - 4, width: more.w + 8, height: more.h + 8 }} animate={{ boxShadow: ['0 0 0 0 rgba(255,45,85,.7)', '0 0 0 14px rgba(255,45,85,0)'] }} transition={{ duration: 1.4, repeat: Infinity }} />}
-    </div>
-  )
-}
-
-/* ---------------- Demo shell ---------------- */
-const NAMES = ['Тур', 'Сторис', 'Подсказки']
-
-export function OnboardingDemo() {
-  const [v, setV] = useState<number | null>(() => {
-    const q = new URLSearchParams(location.search).get('onb')
-    if (q) { try { sessionStorage.setItem('kv_onb', q) } catch { /* */ } }
-    const s = q || (() => { try { return sessionStorage.getItem('kv_onb') } catch { return null } })()
-    return s ? Math.min(3, Math.max(1, Number(s) || 1)) : null
-  })
-  const [run, setRun] = useState(0)
-  const [active, setActive] = useState(true)
-  const [menu, setMenu] = useState(false)
+export function Onboarding() {
   const path = useLocation().pathname
-  useEffect(() => { setActive(true); setRun((r) => r + 1) }, [path])
-  if (v == null || (path !== '/' && path !== '/map')) return null
-  const isMap = path === '/map'
-  const done = () => setActive(false)
-  const pick = (k: number) => { setMenu(false); setV(k); setActive(true); setRun((r) => r + 1); try { sessionStorage.setItem('kv_onb', String(k)) } catch { /* */ } }
+  const cfg = TOURS[path]
+  const [run, setRun] = useState<string | null>(null)
+  useEffect(() => {
+    setRun(null)
+    if (!cfg) return
+    if (new URLSearchParams(location.search).has('tour')) resetTours()
+    if (seen(cfg.key)) return
+    // start once the page content is on screen and nothing else (sheet, login) is open
+    let t = 0
+    const tick = () => {
+      if (document.querySelector(cfg.ready) && !document.body.classList.contains('sheet-open')) t = window.setTimeout(() => setRun(path), 700)
+      else t = window.setTimeout(tick, 300)
+    }
+    tick()
+    return () => clearTimeout(t)
+  }, [path, cfg])
+  const done = useCallback(() => { if (cfg) markSeen(cfg.key); setRun(null) }, [cfg])
   return createPortal(
-    <>
-      <AnimatePresence>
-        {active && (
-          <motion.div key={`${v}-${run}`} className="onb-root" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
-            {isMap ? <Tour onDone={done} steps={MAP_STEPS} /> : <>
-              {v === 1 && <Tour onDone={done} steps={FEED_STEPS} />}
-              {v === 2 && <Stories onDone={done} />}
-              {v === 3 && <Hints onDone={done} />}
-            </>}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <div className={`onb-switch ${menu ? 'open' : ''}`}>
-        <button className="onb-switch-btn" onClick={() => setMenu((m) => !m)}>{v}</button>
-        <AnimatePresence>
-          {menu && (
-            <motion.div className="onb-menu" initial={{ opacity: 0, y: -8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.96 }} transition={{ duration: 0.2, ease: EASE }}>
-              {NAMES.map((n, k) => <button key={k} className={v === k + 1 ? 'on' : ''} onClick={() => pick(k + 1)}><b>{k + 1}</b>{n}</button>)}
-              <button onClick={() => pick(v)}><IconRefresh size={16} />Повторить</button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </>,
+    <AnimatePresence>
+      {run === path && cfg && (
+        <motion.div key={path} className="onb-root" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
+          <Tour onDone={done} steps={cfg.steps} />
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body,
   )
 }
