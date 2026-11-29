@@ -12,11 +12,11 @@ import { Link } from 'react-router-dom'
 import { HeartBtn } from './ListingCard'
 import { ago, priceParts, roomsLabel } from '../format'
 
-const STYLES = {
+export const STYLES = {
   dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
   light: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
 }
-const FONT = ['Montserrat SemiBold', 'Open Sans Bold', 'Noto Sans Regular']
+export const FONT = ['Montserrat SemiBold', 'Open Sans Bold', 'Noto Sans Regular']
 const CENTER: Record<string, [number, number]> = { beograd: [20.4489, 44.8076], 'novi-sad': [19.8335, 45.2551] }
 
 function shortPrice(p: number | null) {

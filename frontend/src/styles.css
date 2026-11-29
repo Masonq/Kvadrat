@@ -823,3 +823,10 @@ html, body { overscroll-behavior-y: none; }
 @media (hover: none) and (pointer: coarse) {
   input, select, textarea, .input, .select select { font-size: 16px !important; }
 }
+
+/* selected chips must stay readable everywhere (some contexts override the chip background) */
+.chips-wrap .chip.on, .sheet .chip.on, .fgroup .chip.on { background: #fff; color: #0a0a0f; border-color: #fff; }
+.chip.on svg { color: #0a0a0f; }
+/* district mini-map */
+.dmap { height: 210px; margin-bottom: 12px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #0e0e14; }
+.dmap .maplibregl-canvas { outline: none; }

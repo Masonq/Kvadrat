@@ -1,0 +1,74 @@
+import { useEffect, useRef, useState } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent } from 'maplibre-gl'
+import { STYLES, FONT } from './MapView'
+
+type D = { name: string; lat: number; lng: number; n: number }
+
+/** Mini map of districts: bubbles sized by number of listings, tap to (de)select. */
+export default function DistrictMap({ items, selected, onToggle }: { items: D[]; selected: string[]; onToggle: (name: string) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const map = useRef<MLMap | null>(null)
+  const [ready, setReady] = useState(false)
+  const toggle = useRef(onToggle)
+  toggle.current = onToggle
+
+  const data = (sel: string[]) => ({
+    type: 'FeatureCollection' as const,
+    features: items.map((d) => ({
+      type: 'Feature' as const,
+      properties: { name: d.name, n: d.n, sel: sel.includes(d.name) },
+      geometry: { type: 'Point' as const, coordinates: [d.lng, d.lat] },
+    })),
+  })
+
+  useEffect(() => {
+    if (!box.current || !items.length) return
+    // frame the busy core (top districts by listings), outskirts stay reachable by panning
+    const core = [...items].sort((a, b) => b.n - a.n).slice(0, 9)
+    const b = new maplibregl.LngLatBounds()
+    core.forEach((d) => b.extend([d.lng, d.lat]))
+    const m = new maplibregl.Map({
+      container: box.current, style: STYLES.dark, bounds: b, fitBoundsOptions: { padding: 34 },
+      attributionControl: false, dragRotate: false, pitchWithRotate: false, cooperativeGestures: false,
+    })
+    m.touchZoomRotate.disableRotation()
+    m.on('load', () => {
+      m.addSource('d', { type: 'geojson', data: data(selected) })
+      m.addLayer({ id: 'd-halo', type: 'circle', source: 'd', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['get', 'n'], 0, 8, 50, 13, 200, 19, 400, 24],
+        'circle-color': ['case', ['get', 'sel'], '#ff2d55', '#ffffff'],
+        'circle-opacity': ['case', ['get', 'sel'], 0.95, ['>', ['get', 'n'], 0], 0.16, 0.06],
+        'circle-stroke-color': ['case', ['get', 'sel'], '#ffffff', 'rgba(255,255,255,0.55)'],
+        'circle-stroke-width': ['case', ['get', 'sel'], 2, 1],
+        'circle-radius-transition': { duration: 300 }, 'circle-color-transition': { duration: 250 },
+      } })
+      m.addLayer({ id: 'd-label', type: 'symbol', source: 'd', layout: {
+        'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 11.5, 'text-offset': [0, 1.9], 'text-anchor': 'top',
+        'text-allow-overlap': false, 'text-optional': true, 'text-padding': 1,
+        'symbol-sort-key': ['case', ['get', 'sel'], 0, ['-', 10000, ['get', 'n']]],
+      }, paint: { 'text-color': ['case', ['get', 'sel'], '#ffffff', 'rgba(255,255,255,0.72)'], 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4 } })
+      m.addLayer({ id: 'd-n', type: 'symbol', source: 'd', filter: ['>', ['get', 'n'], 0], layout: {
+        'text-field': ['to-string', ['get', 'n']], 'text-font': FONT, 'text-size': 10.5, 'text-allow-overlap': true,
+      }, paint: { 'text-color': ['case', ['get', 'sel'], '#ffffff', 'rgba(255,255,255,0.9)'] } })
+      const click = (e: MapLayerMouseEvent) => { const f = e.features?.[0]; if (f) toggle.current(f.properties!.name as string) }
+      for (const l of ['d-halo', 'd-label']) {
+        m.on('click', l, click)
+        m.on('mouseenter', l, () => { m.getCanvas().style.cursor = 'pointer' })
+        m.on('mouseleave', l, () => { m.getCanvas().style.cursor = '' })
+      }
+      setReady(true)
+    })
+    map.current = m
+    return () => { m.remove(); map.current = null; setReady(false) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items.map((d) => d.name).join()])
+
+  useEffect(() => {
+    if (!ready || !map.current) return
+    ;(map.current.getSource('d') as GeoJSONSource | undefined)?.setData(data(selected))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, ready, items])
+
+  return <div className="dmap" ref={box} />
+}

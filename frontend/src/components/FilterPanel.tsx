@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+const DistrictMap = lazy(() => import('./DistrictMap'))
 import { api, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { fmt } from '../i18n'
@@ -97,6 +98,9 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
           <span className="flabel">{t.districts}{f.districts.length > 0 && <b className="flabel-n">{f.districts.length}</b>}</span>
           {f.districts.length > 0 && <button type="button" className="flabel-reset" onClick={() => upd({ districts: [] })}>{t.clear}</button>}
         </div>
+        <Suspense fallback={<div className="dmap lazy-ph" />}>
+          <DistrictMap items={districts} selected={f.districts} onToggle={(name) => upd({ districts: toggle(f.districts, name) })} />
+        </Suspense>
         <div className="dchips">
           {shownD.map((d) => {
             const on = f.districts.includes(d.name)
