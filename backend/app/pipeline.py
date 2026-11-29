@@ -183,7 +183,7 @@ def is_dup(a: Listing, b: Listing) -> bool:
 
 
 def _canon_score(x: Listing):
-    return (x.active, x.hidden_reason is None, x.geo_exact, len(x.photos or []) >= 3,
+    return (x.active, x.hidden_reason is None, x.source == "user", x.geo_exact, len(x.photos or []) >= 3,
             len(x.description or ""), len(x.photos or []), -x.id)
 
 

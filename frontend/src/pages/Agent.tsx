@@ -16,12 +16,19 @@ export default function Agent() {
   const { lang } = useStore()
   const t2 = useT2()
   const [d, setD] = useState<{ agent: A; items: Card[] } | null>(null)
+  const [nf, setNf] = useState(false)
   const embed = new URLSearchParams(location.search).has('embed')
-  useEffect(() => { api<{ agent: A; items: Card[] }>(`/api/agents/${slug}`).then(setD).catch(() => setD(null)) }, [slug])
+  useEffect(() => { setNf(false); api<{ agent: A; items: Card[] }>(`/api/agents/${slug}`).then(setD).catch(() => { setD(null); setNf(true) }) }, [slug])
+  useEffect(() => {
+    if (!embed) return
+    document.documentElement.classList.add('embed-mode')
+    return () => document.documentElement.classList.remove('embed-mode')
+  }, [embed])
+  if (nf) return <div className="page agent"><div className="gate"><h2>404</h2><p className="muted">—</p></div></div>
   if (!d) return <div className="page agent"><div className="skeleton" style={{ height: 180, borderRadius: 24 }} /></div>
   const a = d.agent
   const c = a.contacts || {}
-  const since = new Date(a.since).toLocaleDateString(lang === 'sr' ? 'sr-Latn' : lang, { month: 'long', year: 'numeric' })
+  const since = new Date(a.since).toLocaleDateString(lang === 'sr' ? 'sr-Latn' : lang, { month: '2-digit', year: 'numeric' })
   return (
     <div className={`page agent ${embed ? 'embed' : ''}`}>
       {!embed && (
@@ -29,10 +36,10 @@ export default function Agent() {
           <span className="avatar lg">{a.avatar ? <img src={a.avatar} alt="" /> : (a.agency || a.name || '?').slice(0, 1).toUpperCase()}</span>
           <div className="ag-txt">
             <h1>{a.agency || a.name}{a.partner && <IconRosetteDiscountCheck size={22} className="ag-badge" />}</h1>
-            <p className="muted">{d.items.length} {t2.ag_listings} · {f2(t2.ag_since, since)}</p>
+            <p className="muted">{f2(t2.ag_listings, d.items.length)} · {f2(t2.ag_since, since)}</p>
             {a.bio && <p className="ag-bio">{a.bio}</p>}
             <div className="ag-contacts">
-              {c.telegram && <button className="btn btn-primary btn-sm" onClick={() => openExternal(`https://t.me/${c.telegram}`)}><IconBrandTelegram size={17} />Telegram</button>}
+              {c.telegram && <button className="btn btn-primary btn-sm" onClick={() => openExternal(/^https?:/.test(c.telegram!) ? c.telegram! : `https://t.me/${c.telegram!.replace(/^@/, '').replace(/^t\.me\//, '')}`)}><IconBrandTelegram size={17} />Telegram</button>}
               {c.whatsapp && <button className="btn btn-ghost btn-sm" onClick={() => openExternal(`https://wa.me/${(c.whatsapp || '').replace(/\D/g, '')}`)}><IconBrandWhatsapp size={17} />WhatsApp</button>}
               {c.phone && <a className="btn btn-ghost btn-sm" href={`tel:${c.phone}`}><IconPhone size={17} />{t2.call}</a>}
             </div>

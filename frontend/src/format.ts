@@ -42,7 +42,7 @@ export function placeLine(c: Pick<Card, 'district' | 'area'>) {
   return parts.join(' · ')
 }
 
-export const SOURCE_NAMES: Record<string, string> = { '4zida': '4zida.rs', cityexpert: 'CityExpert', tg: 'Telegram' }
+export const SOURCE_NAMES: Record<string, string> = { '4zida': '4zida.rs', cityexpert: 'CityExpert', tg: 'Telegram', user: 'Kvadrat' }
 /** Short source name for buttons ("Telegram", "4zida.rs"). */
 export const sourceName = (c: { source: string; source_name?: string | null }) => SOURCE_NAMES[c.source] || c.source
 /** Full source name for details (Telegram channel title). */

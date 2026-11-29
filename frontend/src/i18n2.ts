@@ -2,6 +2,7 @@
 import { useStore } from './store'
 
 const sr = {
+  features: 'Pogodnosti', bio: 'O vama', bio_ph: 'Par reči za klijente: iskustvo, delovi grada…', photo: 'Fotografija', change_photo: 'Promeni fotografiju', role: 'Ko ste vi', page_link: 'Adresa stranice', saved: 'Sačuvano', listings_h: 'Oglasi', my_s: 'Statistika, podizanje, izmene', partner_s: 'Besplatna reklama i bez limita', edit_s: 'Ime, kontakti, fotografija', login_cta: 'Prijavi se', login_cta_s: 'Sačuvane pretrage, obaveštenja i objavljivanje stanova',
   // login
   login_title: 'Prijava preko Telegrama',
   login_sub: 'Otvorićemo naš zvanični bot. U njemu potvrdite prijavu jednim dodirom — i vraćate se ovde već prijavljeni.',
@@ -30,7 +31,7 @@ const sr = {
   price: 'Cena', area: 'Površina', rooms: 'Sobe', floor: 'Sprat', of_floors: 'od', deposit: 'Depozit',
   furn: 'Nameštaj', furn_yes: 'Namešten', furn_semi: 'Polu', furn_no: 'Prazan',
   feat_pets: 'Kućni ljubimci', feat_elev: 'Lift', feat_park: 'Parking', feat_terr: 'Terasa', feat_ac: 'Klima',
-  ph_add: 'Dodaj fotografije', ph_hint: 'Najmanje 3, do 20. Prva je naslovna — prevucite da promenite redosled.',
+  ph_add: 'Dodaj fotografije', ph_hint: 'Najmanje 3, do 20. Prva je naslovna — redosled menjate strelicama.',
   ph_cover: 'Naslovna', uploading: 'Otpremanje…',
   desc_ph: 'Opišite stan: stanje, šta je u blizini, uslovi…', ai_btn: 'Sredi tekst uz AI', ai_wait: 'AI piše…',
   contacts_hint: 'Kako da vas kupci kontaktiraju? Bar jedan način.',
@@ -67,7 +68,7 @@ const sr = {
   invited: 'Pozvano: {}', ready_text: 'Tekst za opis kanala',
   ch_err_bot: 'Bot nije administrator kanala ili nema pravo objavljivanja', ch_err_owner: 'Niste administrator ovog kanala', ch_err_404: 'Kanal nije pronađen',
   // agent page
-  ag_listings: 'stanova', ag_since: 'na Kvadratu od {}',
+  ag_listings: 'Stanova: {}', ag_since: 'na Kvadratu od {}',
   // admin
   mod_title: 'Moderacija', approve: 'Odobri', reject: 'Odbij', reason: 'Razlog', ban: 'Blokiraj',
 }
@@ -75,6 +76,7 @@ const sr = {
 type Dict = typeof sr
 
 const ru: Dict = {
+  features: 'Удобства', bio: 'О себе', bio_ph: 'Пару слов для клиентов: опыт, районы…', photo: 'Фото', change_photo: 'Сменить фото', role: 'Кто вы', page_link: 'Адрес страницы', saved: 'Сохранено', listings_h: 'Объявления', my_s: 'Статистика, поднятие, правки', partner_s: 'Бесплатная реклама и без лимита', edit_s: 'Имя, контакты, фото', login_cta: 'Войти', login_cta_s: 'Сохранённые поиски, уведомления и размещение квартир',
   login_title: 'Вход через Telegram',
   login_sub: 'Откроем наш официальный бот. Там подтвердите вход одним нажатием — и возвращайтесь сюда, вы уже будете в аккаунте.',
   login_safe1: 'Не просим номер телефона и коды',
@@ -99,7 +101,7 @@ const ru: Dict = {
   price: 'Цена', area: 'Площадь', rooms: 'Комнаты', floor: 'Этаж', of_floors: 'из', deposit: 'Депозит',
   furn: 'Мебель', furn_yes: 'С мебелью', furn_semi: 'Частично', furn_no: 'Без мебели',
   feat_pets: 'Можно с животными', feat_elev: 'Лифт', feat_park: 'Парковка', feat_terr: 'Терраса', feat_ac: 'Кондиционер',
-  ph_add: 'Добавить фото', ph_hint: 'Минимум 3, до 20. Первое — обложка, порядок меняется перетаскиванием.',
+  ph_add: 'Добавить фото', ph_hint: 'Минимум 3, до 20. Первое — обложка, порядок — стрелками на фото.',
   ph_cover: 'Обложка', uploading: 'Загружаем…',
   desc_ph: 'Опишите квартиру: состояние, что рядом, условия…', ai_btn: 'Улучшить текст с ИИ', ai_wait: 'ИИ пишет…',
   contacts_hint: 'Как с вами связаться? Хотя бы один способ.',
@@ -131,11 +133,12 @@ const ru: Dict = {
   link_ok: 'Ссылка найдена', link_missing: 'Ссылка не найдена', link_review: 'На ручной проверке', link_pending: 'Проверяем…',
   invited: 'Приглашено: {}', ready_text: 'Текст для описания канала',
   ch_err_bot: 'Бот не администратор канала или нет права публикации', ch_err_owner: 'Вы не администратор этого канала', ch_err_404: 'Канал не найден',
-  ag_listings: 'квартир', ag_since: 'на Kvadrat с {}',
+  ag_listings: 'Квартир: {}', ag_since: 'на Kvadrat с {}',
   mod_title: 'Модерация', approve: 'Одобрить', reject: 'Отклонить', reason: 'Причина', ban: 'Заблокировать',
 }
 
 const en: Dict = {
+  features: 'Amenities', bio: 'About you', bio_ph: 'A few words for clients: experience, areas…', photo: 'Photo', change_photo: 'Change photo', role: 'Who are you', page_link: 'Page address', saved: 'Saved', listings_h: 'Listings', my_s: 'Stats, bumps, edits', partner_s: 'Free promotion and no limit', edit_s: 'Name, contacts, photo', login_cta: 'Sign in', login_cta_s: 'Saved searches, alerts and posting flats',
   login_title: 'Sign in with Telegram',
   login_sub: 'We will open our official bot. Confirm the sign-in there with one tap — and come back, you will already be signed in.',
   login_safe1: 'We never ask for a phone number or codes',
@@ -160,7 +163,7 @@ const en: Dict = {
   price: 'Price', area: 'Area', rooms: 'Rooms', floor: 'Floor', of_floors: 'of', deposit: 'Deposit',
   furn: 'Furniture', furn_yes: 'Furnished', furn_semi: 'Partly', furn_no: 'Unfurnished',
   feat_pets: 'Pets allowed', feat_elev: 'Elevator', feat_park: 'Parking', feat_terr: 'Terrace', feat_ac: 'A/C',
-  ph_add: 'Add photos', ph_hint: 'At least 3, up to 20. The first one is the cover — drag to reorder.',
+  ph_add: 'Add photos', ph_hint: 'At least 3, up to 20. The first one is the cover — reorder with the arrows.',
   ph_cover: 'Cover', uploading: 'Uploading…',
   desc_ph: 'Describe the flat: condition, what’s nearby, terms…', ai_btn: 'Polish with AI', ai_wait: 'AI is writing…',
   contacts_hint: 'How can clients reach you? At least one way.',
@@ -192,7 +195,7 @@ const en: Dict = {
   link_ok: 'Link found', link_missing: 'Link not found', link_review: 'Manual review', link_pending: 'Checking…',
   invited: 'Invited: {}', ready_text: 'Text for your channel bio',
   ch_err_bot: 'The bot is not an admin of the channel or cannot post', ch_err_owner: 'You are not an admin of this channel', ch_err_404: 'Channel not found',
-  ag_listings: 'listings', ag_since: 'on Kvadrat since {}',
+  ag_listings: 'Listings: {}', ag_since: 'on Kvadrat since {}',
   mod_title: 'Moderation', approve: 'Approve', reject: 'Reject', reason: 'Reason', ban: 'Ban',
 }
 

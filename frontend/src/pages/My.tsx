@@ -5,6 +5,7 @@ import { IconArrowUp, IconCheck, IconEye, IconHeart, IconMessageCircle, IconPenc
 import { api } from '../api'
 import { useStore } from '../store'
 import { f2, useT2 } from '../i18n2'
+import { LoginGate } from '../components/Auth'
 import { num, priceParts, roomsLabel } from '../format'
 
 type Mine = {
@@ -17,6 +18,7 @@ export default function My() {
   const t2 = useT2()
   const nav = useNavigate()
   const [items, setItems] = useState<Mine[] | null>(null)
+  const [armDel, setArmDel] = useState<number | null>(null)
   const [prof, setProf] = useState<{ limit: number | null; active_count: number; bump_credits: number } | null>(null)
   const load = () => {
     api<{ items: Mine[] }>('/api/my/listings').then((r) => setItems(r.items)).catch(() => setItems([]))
@@ -25,7 +27,7 @@ export default function My() {
   useEffect(() => { if (user) load(); else askLogin() }, [user]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (x: Mine, a: string) => {
-    if (a === 'delete' && !confirm(t2.del_q)) return
+    if (a === 'delete' && armDel !== x.id) { setArmDel(x.id); setTimeout(() => setArmDel((v) => (v === x.id ? null : v)), 3000); return }
     try {
       const r = await api<Mine>(`/api/my/listings/${x.id}/${a}`, { method: 'POST' })
       setItems((list) => (a === 'delete' ? list!.filter((i) => i.id !== x.id) : list!.map((i) => (i.id === x.id ? { ...i, ...r } : i))))
@@ -39,6 +41,7 @@ export default function My() {
   const st: Record<string, string> = { active: t2.st_active, pending: t2.st_pending, rejected: t2.st_rejected, closed: t2.st_closed }
   const days = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 864e5)) : 0)
 
+  if (!user) return <div className="page my"><LoginGate title={t2.my} /></div>
   return (
     <div className="page my">
       <div className="my-head">
@@ -72,17 +75,18 @@ export default function My() {
                     <span><IconEye size={15} />{num(x.views)}</span>
                     <span><IconHeart size={15} />{num(x.favs)}</span>
                     <span><IconMessageCircle size={15} />{num(x.contact_clicks)}</span>
-                    {x.status === 'active' && <span className="dim">{f2(t2.expires, days(x.expires_at))}</span>}
+                  {x.status === 'active' && <span className="dim">{f2(t2.expires, days(x.expires_at))}</span>}
                   </div>
                   {x.status === 'rejected' && x.reject_reason && <p className="my-reason">{x.reject_reason}</p>}
-                  <div className="my-actions">
-                    {x.status === 'active' && <button className="chip" onClick={() => act(x, 'bump')}><IconArrowUp size={15} />{t2.bump}{prof?.bump_credits ? ` · ${prof.bump_credits}` : ''}</button>}
-                    {x.status === 'active' && <button className="chip" onClick={() => act(x, 'close')}><IconCheck size={15} />{t2.close}</button>}
-                    {(x.status === 'closed' || (x.status === 'active' && days(x.expires_at) < 7)) && <button className="chip" onClick={() => act(x, 'renew')}><IconRefresh size={15} />{t2.renew}</button>}
-                    <button className="chip" onClick={() => nav(`/post/${x.id}`)}><IconPencil size={15} />{t2.edit}</button>
-                    <button className="chip chip-danger" onClick={() => act(x, 'delete')} aria-label={t2.del}><IconTrash size={15} /></button>
-                  </div>
                 </div>
+                <div className="my-actions">
+                  {x.status === 'active' && <button className="chip" onClick={() => act(x, 'bump')}><IconArrowUp size={15} />{t2.bump}{prof?.bump_credits ? ` · ${prof.bump_credits}` : ''}</button>}
+                  {x.status === 'active' && <button className="chip" onClick={() => act(x, 'close')}><IconCheck size={15} />{t2.close}</button>}
+                    {(x.status === 'closed' || (x.status === 'active' && days(x.expires_at) < 7)) && <button className="chip" onClick={() => act(x, 'renew')}><IconRefresh size={15} />{t2.renew}</button>}
+                  <button className="chip" onClick={() => nav(`/post/${x.id}`)}><IconPencil size={15} />{t2.edit}</button>
+                    <button className={`chip chip-danger ${armDel === x.id ? 'armed' : ''}`} onClick={() => act(x, 'delete')} aria-label={t2.del}><IconTrash size={15} />{armDel === x.id && t2.del_q}</button>
+                </div>
+
               </motion.article>
             )
           })}

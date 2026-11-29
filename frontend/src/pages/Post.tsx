@@ -9,7 +9,7 @@ import { api, type City, type Contacts, type Deal } from '../api'
 import { useStore } from '../store'
 import { useT2 } from '../i18n2'
 import { Seg } from '../components/ui'
-import { ContactFields } from '../components/Auth'
+import { ContactFields, LoginGate } from '../components/Auth'
 import { STYLES } from '../components/MapView'
 import { ROOM_OPTS } from '../components/FilterPanel'
 import { num, roomsShort } from '../format'
@@ -100,6 +100,7 @@ export default function Post() {
     setBusy(false)
   }
 
+  if (!user) return <div className="page post"><LoginGate title={t2.pw_title} sub={t2.my_empty_s} /></div>
   return (
     <div className="page post">
       <div className="post-top">
@@ -138,7 +139,7 @@ export default function Post() {
                 <div className="pf"><span>{t2.furn}</span>
                   <div className="chips-wrap">{([['yes', t2.furn_yes], ['semi', t2.furn_semi], ['no', t2.furn_no]] as const).map(([v, l]) => <button key={v} type="button" className={`chip ${d.furnished === v ? 'on' : ''}`} onClick={() => up({ furnished: v })}>{l}</button>)}</div>
                 </div>
-                <div className="pf"><span>&nbsp;</span>
+                <div className="pf"><span>{t2.features}</span>
                   <div className="chips-wrap">
                     {([['pets', t2.feat_pets], ['elevator', t2.feat_elev], ['parking', t2.feat_park], ['terrace', t2.feat_terr], ['ac', t2.feat_ac]] as const).map(([k, l]) => (
                       <button key={k} type="button" className={`chip ${d[k] ? 'on' : ''}`} onClick={() => up({ [k]: !d[k] } as Partial<Draft>)}>{d[k] && <IconCheck size={15} stroke={3} />}{l}</button>

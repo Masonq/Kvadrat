@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   IconArrowUpRight, IconBuilding, IconHeart, IconHeartFilled, IconLanguage, IconMapPin, IconRuler2, IconShare3, IconStairs,
-  IconTrendingDown, IconTrendingUp, IconArmchair,
+  IconTrendingDown, IconTrendingUp, IconArmchair, IconBrandTelegram, IconBrandWhatsapp, IconPhone, IconMessageCircle, IconRosette, IconDownload, IconChevronRight,
 } from '@tabler/icons-react'
 import { api, type Detail } from '../api'
 import { useStore } from '../store'
@@ -10,6 +10,8 @@ import { ago, floorLabel, num, placeLine, priceParts, roomsLabel, sourceFull, so
 import { fmt } from '../i18n'
 import { openExternal } from '../tg'
 import { MapView } from './MapView'
+import { useT2 } from '../i18n2'
+import type { Contacts, Owner } from '../api'
 
 const cache = new Map<number, Detail>()
 const inflight = new Map<string, Promise<Detail>>()
@@ -84,9 +86,71 @@ function Spark({ h }: { h: { t: string; p: number }[] }) {
   )
 }
 
+const tgUrl = (v: string) => (/^https?:/.test(v) ? v : `https://t.me/${v.replace(/^@/, '').replace(/^t\.me\//, '')}`)
+const digits = (v: string) => v.replace(/[^\d+]/g, '')
+
+/** Contact buttons for flats posted directly on Kvadrat. Each tap is counted for the owner's stats. */
+function ContactBtns({ id, c }: { id: number; c: Contacts }) {
+  const t2 = useT2()
+  const hit = () => { api(`/api/listings/${id}/contact`, { method: 'POST' }).catch(() => {}) }
+  const go = (url: string) => { hit(); url.startsWith('tel:') ? (location.href = url) : openExternal(url) }
+  const b: { k: string; i: typeof IconPhone; l: string; u: string }[] = []
+  if (c.telegram) b.push({ k: 'tg', i: IconBrandTelegram, l: t2.write_tg, u: tgUrl(c.telegram) })
+  if (c.whatsapp) b.push({ k: 'wa', i: IconBrandWhatsapp, l: t2.write_wa, u: `https://wa.me/${digits(c.whatsapp).replace('+', '')}` })
+  if (c.viber) b.push({ k: 'vb', i: IconMessageCircle, l: t2.write_viber, u: `viber://chat?number=${encodeURIComponent(digits(c.viber))}` })
+  if (c.phone) b.push({ k: 'ph', i: IconPhone, l: t2.call, u: `tel:${digits(c.phone)}` })
+  if (!b.length) return null
+  return (
+    <div className={`lb-contacts n${Math.min(b.length, 4)}`}>
+      {b.map((x, i) => (
+        <button key={x.k} className={`btn ${i === 0 ? 'btn-accent' : 'btn-ghost'} c-${x.k}`} onClick={() => go(x.u)}><x.i size={19} />{x.l}</button>
+      ))}
+    </div>
+  )
+}
+
+function OwnerCard({ o }: { o: Owner }) {
+  const t2 = useT2()
+  const name = o.agency || o.name || (o.username ? `@${o.username}` : '—')
+  const inner = (
+    <>
+      <span className="avatar">{o.avatar ? <img src={o.avatar} alt="" /> : name.replace('@', '').slice(0, 1).toUpperCase()}</span>
+      <div className="grow">
+        <b>{name}{o.partner && <span className="badge-partner"><IconRosette size={13} />{t2.partner_badge}</span>}</b>
+        <span>{o.role === 'agent' ? t2.role_agent : t2.role_owner}</span>
+      </div>
+      {o.slug && <span className="lb-owner-all">{t2.all_by}<IconChevronRight size={16} /></span>}
+    </>
+  )
+  return o.slug ? <Link to={`/a/${o.slug}`} className="lb-owner">{inner}</Link> : <div className="lb-owner">{inner}</div>
+}
+
+/** Ready-made images for Stories / channel posts — the free-advertising loop. */
+function ShareImages({ id }: { id: number }) {
+  const t2 = useT2()
+  const { lang } = useStore()
+  const dl = (f: 'story' | 'square') => {
+    const a = document.createElement('a')
+    a.href = `/api/listings/${id}/card.png?f=${f}&lang=${lang}`
+    a.download = `kvadrat-${id}-${f}.png`
+    document.body.appendChild(a); a.click(); a.remove()
+  }
+  return (
+    <section className="lb-sec">
+      <h2>{t2.share_imgs}</h2>
+      <div className="lb-shareimg">
+        <button onClick={() => dl('story')}><span className="si si-story" /><b>{t2.story}</b><IconDownload size={16} /></button>
+        <button onClick={() => dl('square')}><span className="si si-square" /><b>{t2.square}</b><IconDownload size={16} /></button>
+      </div>
+    </section>
+  )
+}
+
 /** Everything about one apartment below its photos. Used in the feed sheet, the desktop side panel and /l/:id. */
 export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail; showMap?: boolean; noPrice?: boolean }) {
-  const { t, lang, favs, toggleFav, toast } = useStore()
+  const { t, lang, favs, toggleFav, toast, user } = useStore()
+  const direct = !!d.direct
+  const mine = !!user && !!d.owner && d.owner.id === user.id
   const [tr, setTr] = useState(d.translation || null)
   const [showTr, setShowTr] = useState(!!d.translation)
   const [trLoading, setTrLoading] = useState(false)
@@ -146,12 +210,14 @@ export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail;
         </div>
       )}
 
-      <div className="lb-actions">
-        <button className="btn btn-accent" onClick={() => openExternal(d.url)}><span className="ell">{fmt(t.open_source, sourceName(d))}</span><IconArrowUpRight size={17} /></button>
+      {direct && d.owner && <OwnerCard o={d.owner} />}
+      {direct && d.contacts && <ContactBtns id={d.id} c={d.contacts} />}
+      <div className={`lb-actions ${direct ? 'direct' : ''}`}>
+        {!direct && <button className="btn btn-accent" onClick={() => openExternal(d.url)}><span className="ell">{fmt(t.open_source, sourceName(d))}</span><IconArrowUpRight size={17} /></button>}
         <button className={`icon-btn ${fav ? 'on' : ''}`} onClick={() => toggleFav(d.id)} aria-label={t.favorites}>{fav ? <IconHeartFilled size={20} /> : <IconHeart size={20} />}</button>
         <button className="icon-btn" onClick={() => shareListing(d.id, titleOf(d, t), toast, t.copied)} aria-label={t.share}><IconShare3 size={20} /></button>
       </div>
-      <p className="lb-hint">{t.contact_hint}</p>
+      {!direct && <p className="lb-hint">{t.contact_hint}</p>}
 
       {d.description && (
         <section className="lb-sec">
@@ -181,6 +247,8 @@ export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail;
           {!d.geo_exact && <p className="lb-hint left">{t.approx_geo}</p>}
         </section>
       )}
+
+      {(direct || mine || user?.partner) && d.active && <ShareImages id={d.id} />}
 
       {d.price_history.length >= 2 && (
         <section className="lb-sec">

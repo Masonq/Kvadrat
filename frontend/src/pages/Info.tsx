@@ -94,17 +94,67 @@ interface AdminData {
   users: number; searches: number
 }
 
+function Moderation() {
+  const [m, setM] = useState<{ items: any[]; links: { id: number; user_id: number; kind: string; url: string }[] } | null>(null)
+  const [why, setWhy] = useState<Record<number, string>>({})
+  const load = () => api<any>('/api/admin/moderation').then(setM).catch(() => {})
+  useEffect(() => { load() }, [])
+  const act = async (id: number, action: string) => {
+    setM((x) => (x ? { ...x, items: x.items.filter((i) => i.id !== id) } : x))
+    await api(`/api/admin/moderation/${id}`, { body: { action, reason: why[id] || '' } }).catch(() => {})
+    load()
+  }
+  const link = async (id: number, action: string) => {
+    setM((x) => (x ? { ...x, links: x.links.filter((i) => i.id !== id) } : x))
+    await api(`/api/admin/links/${id}`, { body: { action } }).catch(() => {})
+  }
+  if (!m) return null
+  return (
+    <div className="pcard">
+      <h3 className="ph">Moderation · {m.items.length}</h3>
+      {m.items.length === 0 && <p className="muted" style={{ fontSize: 14 }}>—</p>}
+      {m.items.map((x) => (
+        <div key={x.id} className="mod-item">
+          <div className="mod-ph">{(x.photos || []).slice(0, 6).map((u: string) => <img key={u} src={u} alt="" loading="lazy" />)}</div>
+          <b className="tnum">€ {x.price} · {x.rooms ?? '–'} · {x.m2 ?? '–'} m² · {x.district || x.city} · {x.deal}</b>
+          <span className="muted">{x.address} · {x.owner?.name || x.owner?.username} {x.owner?.partner ? '★' : ''}</span>
+          <p className="mod-desc">{x.description}</p>
+          <span className="muted">{Object.entries(x.contacts || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ')}</span>
+          <input className="input" placeholder="Reason" value={why[x.id] || ''} onChange={(e) => setWhy({ ...why, [x.id]: e.target.value })} />
+          <div className="mod-act">
+            <button className="btn btn-primary btn-sm" onClick={() => act(x.id, 'approve')}>Approve</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => act(x.id, 'reject')}>Reject</button>
+            <button className="btn btn-ghost btn-sm dim" onClick={() => act(x.id, 'ban')}>Ban</button>
+            <a className="btn btn-ghost btn-sm" href={`/l/${x.id}`} target="_blank" rel="noreferrer">Open</a>
+          </div>
+        </div>
+      ))}
+      {m.links.length > 0 && <h3 className="ph">Partner links · {m.links.length}</h3>}
+      {m.links.map((l) => (
+        <div key={l.id} className="prow">
+          <div className="grow"><b>{l.kind} · user {l.user_id}</b><a href={l.url} target="_blank" rel="noreferrer" className="muted">{l.url}</a></div>
+          <button className="btn btn-primary btn-sm" onClick={() => link(l.id, 'approve')}>OK</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => link(l.id, 'reject')}>✕</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function Admin() {
   const [d, setD] = useState<AdminData | null>(null)
   const [h, setH] = useState('')
-  const load = () => api<AdminData>('/api/admin').then(setD).catch(() => {})
+  const [denied, setDenied] = useState(false)
+  const load = () => api<AdminData>('/api/admin').then(setD).catch(() => setDenied(true))
   useEffect(() => { load() }, [])
-  if (!d) return <div className="page page-hero wrap">…</div>
+  if (denied) return <div className="page"><div className="gate"><h2>403</h2></div></div>
+  if (!d) return <div className="page page-hero wrap"><div className="skeleton" style={{ height: 200 }} /></div>
   return (
     <div className="page">
       <section className="page-hero"><div className="wrap"><h1 style={{ fontSize: 44 }}>Admin</h1>
         <p>users {d.users} · searches {d.searches}</p></div></section>
       <div className="wrap" style={{ display: 'grid', gap: 28 }}>
+        <Moderation />
         <div className="pcard">
           <h3 className="ph">Live</h3>
           {d.live.map((l) => <div className="prow" key={`${l.source}${l.city}${l.deal}`}><div className="grow"><b>{l.source} · {l.city} · {l.deal}</b></div><span className="tnum">{l.n}</span></div>)}

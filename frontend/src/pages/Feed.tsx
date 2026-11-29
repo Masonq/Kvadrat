@@ -24,7 +24,7 @@ function loadSeen(): Set<number> {
 
 export default function Feed() {
   const [slide, arm] = useSlide()
-  const { t, lang, user, login, loginPending, toast, city, setCity } = useStore()
+  const { t, lang, user, askLogin, loginOpen, toast, city, setCity } = useStore()
   const loc = useLocation()
   const nav = useNavigate()
   const { f, sort } = useMemo(() => {
@@ -48,6 +48,8 @@ export default function Feed() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [draft, setDraft] = useState<Filters>(f)
   const [loginSheet, setLoginSheet] = useState(false)
+  // the shared login sheet was dismissed without signing in → forget the pending save
+  useEffect(() => { if (!loginOpen && !user) setLoginSheet(false) }, [loginOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   const [savedId, setSavedId] = useState<number | null>(null)
   const seen = useRef(loadSeen())
   const [seenAtLoad] = useState(() => loadSeen())
@@ -148,7 +150,7 @@ export default function Feed() {
   }, [filtersOpen, detailsOpen])
 
   const save = useCallback(async () => {
-    if (!user) { setLoginSheet(true); return }
+    if (!user) { setLoginSheet(true); askLogin(); return }
     try {
       const r = await api<{ id: number }>('/api/searches', { body: { filters: f } })
       setSavedId(r.id); toast(t.saved)
@@ -262,15 +264,6 @@ export default function Feed() {
         </div>
       </Sheet>
 
-      <Sheet open={loginSheet} onClose={() => setLoginSheet(false)} title={t.save_search}>
-        <div style={{ textAlign: 'center', padding: '10px 4px 18px' }}>
-          <span className="ic-box"><IconBrandTelegram size={34} /></span>
-          <p className="muted" style={{ margin: '14px auto 22px', maxWidth: 340, lineHeight: 1.5 }}>{t.save_hint}. {t.login_sub}</p>
-          <button className="btn btn-accent" style={{ width: '100%', height: 52 }} onClick={login} disabled={loginPending}>
-            <IconBrandTelegram size={20} />{loginPending ? t.login_wait : t.login}
-          </button>
-        </div>
-      </Sheet>
     </div>
   )
 }

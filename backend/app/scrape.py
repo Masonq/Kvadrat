@@ -313,6 +313,11 @@ def job(name: str, arg: str | None = None):
             fetch_details(http, 400, stats)
             stats["geocoded"] = geocode.run(60)
             post_process(http, stats)
+            try:
+                from . import accounts
+                stats["partners"] = accounts.recheck_partners(30)
+            except Exception as e:  # never break the crawl because of partner checks
+                stats["partners_err"] = str(e)[:200]
         elif name == "full":
             crawl_sites(http, True, stats)
             fetch_details(http, 1500, stats)

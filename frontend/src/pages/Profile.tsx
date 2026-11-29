@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  IconBell, IconBrandTelegram, IconChevronRight, IconHeart, IconHelp, IconHistory, IconLogout, IconSettings, IconShieldLock, IconTrash, IconUser, IconHandFinger } from '@tabler/icons-react'
+  IconBell, IconBrandTelegram, IconChevronRight, IconHeart, IconHelp, IconHistory, IconLogout, IconSettings, IconShieldLock, IconTrash, IconUser, IconHandFinger, IconBuildingEstate, IconRosette, IconUserEdit, IconPlus } from '@tabler/icons-react'
 import { api, emptyFilters, filtersToQuery, queryToFilters, type City, type Filters } from '../api'
 import { useStore } from '../store'
 import { resetTours } from '../components/Onboarding'
@@ -10,6 +10,8 @@ import { LangSwitch } from '../components/Chrome'
 import { fmt } from '../i18n'
 import { roomsShort } from '../format'
 import { isTg } from '../tg'
+import { useT2 } from '../i18n2'
+import { ProfileEditSheet } from '../components/Auth'
 
 interface Saved { id: number; name: string; filters: any; active: boolean; sent: number; new_24h: number | null }
 
@@ -24,7 +26,9 @@ function histLabel(qs: string, t: any) {
 }
 
 export default function Profile() {
-  const { t, user, login, loginPending, logout, favs, city, setCity } = useStore()
+  const { t, user, askLogin, logout, favs, city, setCity } = useStore()
+  const t2 = useT2()
+  const [edit, setEdit] = useState(false)
   const nav = useNavigate()
   const [searches, setSearches] = useState<Saved[] | null>(null)
   const [hist, setHist] = useState<string[]>([])
@@ -53,17 +57,41 @@ export default function Profile() {
   }
 
   const name = user?.name || user?.username || ''
-  const Avatar = <span className="avatar lg">{user ? name.slice(0, 1).toUpperCase() : <IconUser size={34} />}</span>
+  const Avatar = <span className="avatar lg">{user?.avatar ? <img src={user.avatar} alt="" /> : user ? name.slice(0, 1).toUpperCase() : <IconUser size={34} />}</span>
 
   const Login = (
     <div className="pcard" style={{ textAlign: 'center', padding: '32px 22px' }}>
       <span className="ic-box"><IconBrandTelegram size={34} /></span>
       <h3 style={{ fontSize: 22, letterSpacing: '-0.02em', marginTop: 16 }}>{t.login}</h3>
-      <p className="muted" style={{ margin: '8px auto 22px', maxWidth: 360, lineHeight: 1.5 }}>{t.login_sub}</p>
-      <button className="btn btn-accent" style={{ height: 52, padding: '0 26px' }} onClick={login} disabled={loginPending}>
-        <IconBrandTelegram size={20} />{loginPending ? t.login_wait : t.login}
+      <p className="muted" style={{ margin: '8px auto 22px', maxWidth: 360, lineHeight: 1.5 }}>{t2.login_cta_s}</p>
+      <button className="btn btn-accent" style={{ height: 52, padding: '0 26px' }} onClick={() => askLogin()}>
+        <IconBrandTelegram size={20} />{t2.login_btn}
       </button>
     </div>
+  )
+
+  const row = (to: string, Ic: typeof IconUser, title: string, sub: string, extra?: ReactNode) => (
+    <Link to={to} className="prow">
+      <Ic size={22} />
+      <div className="grow"><b>{title}</b><span>{sub}</span></div>
+      {extra}
+      <IconChevronRight size={18} className="dim" />
+    </Link>
+  )
+  const Listings = (
+    <>
+      <h3 className="ph">{t2.listings_h}</h3>
+      <div className="pcard">
+        {row('/post', IconPlus, t2.post, t2.my_empty_s)}
+        {row('/my', IconBuildingEstate, t2.my, t2.my_s)}
+        {row('/partner', IconRosette, t2.partner, t2.partner_s, user?.partner ? <span className="badge-partner">{t2.partner_badge}</span> : null)}
+        <button className="prow prow-btn" onClick={() => setEdit(true)}>
+          <IconUserEdit size={22} />
+          <div className="grow"><b>{t2.edit_profile}</b><span>{t2.edit_s}</span></div>
+          <IconChevronRight size={18} className="dim" />
+        </button>
+      </div>
+    </>
   )
 
   const History = (
@@ -97,6 +125,7 @@ export default function Profile() {
         <div style={{ minWidth: 0 }}>
           <h2 style={{ fontSize: 24, letterSpacing: '-0.03em' }}>{user ? name : t.profile}</h2>
           {user?.username && <p className="muted" style={{ marginTop: 4 }}>@{user.username}</p>}
+          {user?.partner && <span className="badge-partner" style={{ marginTop: 8 }}>{t2.partner_badge}</span>}
         </div>
       </div>
 
@@ -104,6 +133,7 @@ export default function Profile() {
 
       {user && (
         <>
+          {Listings}
           <h3 className="ph">{t.notifications}</h3>
           <div className="pcard">
             <div className="prow">
@@ -171,6 +201,7 @@ export default function Profile() {
         <span className="mob-hide">{tab === 'history' ? History : tab === 'help' ? Help : null}</span>
         {(tab === 'profile' || window.innerWidth <= 860) && Main}
       </main>
+      {user && <ProfileEditSheet open={edit} onClose={() => setEdit(false)} />}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import {
 import { api } from '../api'
 import { useStore } from '../store'
 import { f2, useT2 } from '../i18n2'
+import { LoginGate } from '../components/Auth'
 
 type P = {
   partner: boolean; bot: string; site: string; host: string; invited: number; ref_url: string; page_url: string | null
@@ -23,6 +24,7 @@ export default function Partner() {
   const [busy, setBusy] = useState('')
   useEffect(() => { if (user) api<P>('/api/partner').then(setP).catch(() => {}); else askLogin() }, [user]) // eslint-disable-line react-hooks/exhaustive-deps
   const copy = (s: string) => { navigator.clipboard?.writeText(s).then(() => toast(t2.copied)).catch(() => {}) }
+  if (!user) return <div className="page partner"><LoginGate title={t2.pr_title} sub={t2.pr_sub} /></div>
   if (!p) return <div className="page partner"><div className="skeleton" style={{ height: 200, borderRadius: 24 }} /></div>
   const page = p.page_url || p.site
   const bio = `🏠 ${page}`

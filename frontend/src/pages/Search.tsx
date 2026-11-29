@@ -72,7 +72,7 @@ export function pushHistory(qs: string) {
 }
 
 export default function Search() {
-  const { t, lang, user, login, loginPending, toast, setCity } = useStore()
+  const { t, lang, user, askLogin, loginOpen, toast, setCity } = useStore()
   const loc = useLocation()
   const nav = useNavigate()
   const { f, sort } = useMemo(() => queryToFilters(loc.search), [loc.search])
@@ -87,6 +87,8 @@ export default function Search() {
   const [sheet, setSheet] = useState(params.get('view') === 'filters')
   const [draft, setDraft] = useState<Filters>(f)
   const [loginSheet, setLoginSheet] = useState(false)
+  // the shared login sheet was dismissed without signing in → forget the pending save
+  useEffect(() => { if (!loginOpen && !user) setLoginSheet(false) }, [loginOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   const [savedId, setSavedId] = useState<number | null>(null)
   const wantSave = useRef(params.get('view') === 'save')
   const root = useRef<HTMLDivElement>(null)
@@ -132,7 +134,7 @@ export default function Search() {
   useReveal(root, [items.length])
 
   const save = useCallback(async () => {
-    if (!user) { setLoginSheet(true); return }
+    if (!user) { setLoginSheet(true); askLogin(); return }
     try {
       const r = await api<{ id: number }>('/api/searches', { body: { filters: f } })
       setSavedId(r.id)
@@ -143,7 +145,7 @@ export default function Search() {
   // continue a save that was waiting for login
   useEffect(() => {
     if (user && (wantSave.current || loginSheet)) { wantSave.current = false; setLoginSheet(false); save() }
-    else if (!user && wantSave.current) { wantSave.current = false; setLoginSheet(true) }
+    else if (!user && wantSave.current) { wantSave.current = false; setLoginSheet(true); askLogin() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
 
@@ -226,15 +228,6 @@ export default function Search() {
         <div style={{ paddingTop: 4 }}>{SaveBtn}</div>
       </Sheet>
 
-      <Sheet open={loginSheet} onClose={() => setLoginSheet(false)} title={t.save_search}>
-        <div style={{ textAlign: 'center', padding: '10px 4px 18px' }}>
-          <span className="ic-box"><IconBrandTelegram size={34} /></span>
-          <p className="muted" style={{ margin: '6px auto 22px', maxWidth: 340, lineHeight: 1.5 }}>{t.save_hint}. {t.login_sub}</p>
-          <button className="btn btn-accent" style={{ width: '100%', height: 52 }} onClick={login} disabled={loginPending}>
-            <IconBrandTelegram size={20} />{loginPending ? t.login_wait : t.login}
-          </button>
-        </div>
-      </Sheet>
     </div>
   )
 }
