@@ -634,3 +634,105 @@ body.immersive { background: #000; }
 body.sheet-open .feed { pointer-events: none; }
 .lazy-ph { border-radius: 18px; background: linear-gradient(110deg, var(--surface) 30%, rgba(255,255,255,.05) 50%, var(--surface) 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
+
+/* ================= onboarding demo ================= */
+.onb-root { position: fixed; inset: 0; z-index: 600; pointer-events: none; }
+.onb-root button, .onb-spot, .onb-st { pointer-events: auto; }
+.onb-switch { position: fixed; z-index: 700; left: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); }
+.onb-switch-btn { width: 40px; height: 40px; border-radius: 99px; background: #fff; color: #0a0a0f; font-weight: 800; font-size: 15px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.onb-menu { position: absolute; left: 0; top: 48px; width: 200px; padding: 6px; border-radius: 18px; background: rgba(20,20,28,.96); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 20px 50px rgba(0,0,0,.55); display: grid; gap: 2px; transform-origin: 20px 0; }
+.onb-menu button { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border-radius: 12px; color: #fff; font-weight: 600; font-size: 14px; text-align: left; }
+.onb-menu button b { width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; background: rgba(255,255,255,.12); font-size: 12px; }
+.onb-menu button.on { background: rgba(255,255,255,.1); }
+.onb-menu button.on b { background: #ff2d55; }
+
+/* finger */
+.onb-finger-wrap { position: fixed; width: 0; height: 0; }
+.onb-finger { position: absolute; left: -18px; top: -6px; color: #fff; filter: drop-shadow(0 6px 18px rgba(0,0,0,.55)); }
+.onb-finger svg { fill: rgba(255,255,255,.18); }
+.onb-trail { position: absolute; border-radius: 99px; background: linear-gradient(var(--dir, 0deg), rgba(255,255,255,0), rgba(255,255,255,.75)); }
+.onb-trail.up { left: -3px; width: 6px; top: -90px; height: 160px; transform-origin: 50% 100%; --dir: 0deg; }
+.onb-trail.left { top: -3px; height: 6px; left: -80px; width: 150px; transform-origin: 100% 50%; --dir: 90deg; }
+.onb-ripple { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%; border: 2px solid #fff; }
+
+/* 1. interactive */
+.onb-int { position: absolute; inset: 0; }
+.onb-int-dim { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 45%, rgba(0,0,0,.35), rgba(0,0,0,.78)); }
+.onb-int-cap { position: absolute; left: 24px; right: 24px; top: 18%; text-align: center; color: #fff; }
+.onb-int-cap h3 { font-size: 34px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; text-shadow: 0 4px 30px rgba(0,0,0,.5); }
+.onb-int-cap p { margin-top: 10px; font-size: 16px; color: rgba(255,255,255,.78); }
+.onb-step { display: inline-block; margin-bottom: 12px; padding: 4px 10px; border-radius: 99px; background: rgba(255,45,85,.9); font-size: 12px; font-weight: 800; letter-spacing: .04em; }
+.onb-skip { margin-top: 16px; pointer-events: auto; height: 36px; padding: 0 16px; border-radius: 99px; background: rgba(255,255,255,.16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; font-weight: 700; font-size: 14px; }
+.onb-heart { position: absolute; left: 50%; top: 40%; translate: -50% -50%; color: #ff2d55; filter: drop-shadow(0 10px 30px rgba(255,45,85,.6)); }
+.onb-ring { position: absolute; border-radius: 99px; box-shadow: 0 0 0 3px #ff2d55, 0 0 30px 6px rgba(255,45,85,.55); animation: onbPulse 1.4s ease-in-out infinite; }
+@keyframes onbPulse { 50% { box-shadow: 0 0 0 3px #ff2d55, 0 0 0 12px rgba(255,45,85,0); } }
+.onb-done { position: absolute; left: 50%; top: 42%; translate: -50% -50%; display: grid; justify-items: center; gap: 6px; padding: 26px 34px; border-radius: 28px; background: rgba(20,20,28,.9); color: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.onb-done b { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+.onb-done span { color: var(--muted); }
+
+/* 2. spotlight */
+.onb-spot { position: absolute; inset: 0; }
+.onb-spot-svg { position: absolute; inset: 0; }
+.onb-pulse { position: absolute; box-shadow: 0 0 0 0 rgba(255,45,85,.6); animation: onbRing 1.6s ease-out infinite; }
+@keyframes onbRing { to { box-shadow: 0 0 0 16px rgba(255,45,85,0); } }
+.onb-tip { position: absolute; left: 16px; right: 16px; max-width: 420px; margin: 0 auto; padding: 18px 18px 14px; border-radius: 22px; background: #fff; color: #0a0a0f; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+.onb-tip h4 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+.onb-tip p { margin-top: 6px; font-size: 14px; line-height: 1.45; color: #55556a; }
+.onb-arrow { position: absolute; width: 16px; height: 16px; background: #fff; rotate: 45deg; border-radius: 3px; }
+.onb-arrow.up { top: -7px; }
+.onb-arrow.down { bottom: -7px; }
+.onb-tip-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.onb-dots { display: flex; gap: 4px; margin-right: auto; }
+.onb-dots i { display: block; height: 6px; border-radius: 6px; background: #ff2d55; }
+.onb-ghost { height: 36px; padding: 0 12px; font-size: 14px; font-weight: 600; color: #77778a; }
+.onb-next { height: 38px; padding: 0 18px; border-radius: 99px; background: #0a0a0f; color: #fff; font-weight: 700; font-size: 14px; }
+
+/* 3. stories */
+.onb-st { position: absolute; inset: 0; background: radial-gradient(90% 60% at 50% 30%, #2a0d18, #0a0a0f 70%); color: #fff; overflow: hidden; }
+.onb-st-bars { position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); display: flex; gap: 4px; z-index: 3; }
+.onb-st-bars i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+.onb-st-bars b { display: block; height: 100%; background: #fff; }
+.onb-st-x { position: absolute; z-index: 4; right: 10px; top: calc(24px + env(safe-area-inset-top, 0px)); width: 40px; height: 40px; display: grid; place-items: center; color: #fff; }
+.onb-st-tap { position: absolute; top: 0; bottom: 0; z-index: 2; }
+.onb-st-tap.l { left: 0; width: 30%; }
+.onb-st-tap.r { right: 0; width: 70%; }
+.onb-st-slide { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; padding: 60px 28px 120px; text-align: center; gap: 0; }
+.onb-st-slide h2 { margin-top: 30px; font-size: 30px; line-height: 1.08; font-weight: 800; letter-spacing: -0.04em; max-width: 340px; }
+.onb-st-slide p { margin-top: 12px; font-size: 16px; line-height: 1.45; color: rgba(255,255,255,.72); max-width: 320px; }
+.onb-st-go { position: absolute; z-index: 5; left: 24px; right: 24px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); height: 54px; border-radius: 99px; background: #ff2d55; color: #fff; font-weight: 800; font-size: 17px; box-shadow: 0 14px 40px -10px rgba(255,45,85,.8); max-width: 420px; margin: 0 auto; }
+.mp { width: 190px; height: 340px; padding: 7px; border-radius: 34px; background: #1b1b24; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 40px 80px -20px rgba(255,45,85,.45); }
+.mp-screen { position: relative; width: 100%; height: 100%; border-radius: 28px; overflow: hidden; background: #000; }
+.mp-col { position: absolute; inset: 0; }
+.mp-row { position: absolute; inset: 0; display: flex; }
+.mp-card { position: relative; flex: none; width: 100%; height: 100%; background: #222 center/cover; display: grid; align-content: end; padding: 14px; color: #fff; text-align: left; }
+.mp-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(0,0,0,.75)); }
+.mp-card b, .mp-card span { position: relative; z-index: 1; }
+.mp-card b { font-size: 20px; font-weight: 800; }
+.mp-card span { font-size: 12px; opacity: .8; }
+.mp-bars { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; gap: 3px; z-index: 2; }
+.mp-bars i { flex: 1; height: 2px; border-radius: 2px; background: #fff; }
+.mp-heart { position: absolute; z-index: 2; left: 50%; top: 45%; translate: -50% -50%; color: #ff2d55; }
+.mp-tap { position: absolute; z-index: 3; left: 52%; top: 50%; color: #fff; }
+.mp-sheet { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 82%; border-radius: 20px 20px 0 0; background: #14141c; padding: 16px 14px; display: grid; align-content: start; gap: 10px; text-align: left; }
+.mp-sheet b { font-size: 18px; font-weight: 800; }
+.mp-bar { position: relative; height: 5px; border-radius: 5px; background: linear-gradient(90deg, #3ddc97, #f5c542, #ff7a85); }
+.mp-bar i { position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: #fff; translate: -50% -50%; }
+.mp-good { font-size: 12px; font-weight: 700; color: #3ddc97; }
+.mp-line { display: block; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); }
+.mp-line.s { width: 60%; }
+.mp-tg { position: absolute; inset: 0; padding: 30px 10px; display: grid; align-content: start; gap: 8px; background: linear-gradient(#17212b, #0e1621); }
+.mp-msg { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.1); text-align: left; font-size: 10px; color: #fff; }
+.mp-msg svg { flex: none; color: #ff2d55; }
+.mp-msg div { flex: 1; min-width: 0; display: grid; }
+.mp-msg b { font-size: 10.5px; }
+.mp-msg span { opacity: .65; }
+.mp-msg i { flex: none; width: 30px; height: 30px; border-radius: 8px; background: #333 center/cover; }
+
+/* 4. hints */
+.onb-hints { position: absolute; inset: 0; }
+.onb-pill { position: absolute; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 99px; background: rgba(255,255,255,.95); color: #0a0a0f; font-weight: 700; font-size: 15px; box-shadow: 0 12px 40px rgba(0,0,0,.35); white-space: nowrap; }
+.onb-pill.center { left: 50%; translate: -50% 0; }
+.onb-chev { display: grid; line-height: 0; margin: -6px 0; }
+.onb-chev i { display: block; height: 9px; }
+.onb-pill-tail { position: absolute; left: 26px; bottom: -6px; width: 12px; height: 12px; background: rgba(255,255,255,.95); rotate: 45deg; border-radius: 2px; }
+.onb-glow { position: absolute; border-radius: 99px; }

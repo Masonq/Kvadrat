@@ -6,6 +6,7 @@ import { Toast } from './components/ui'
 import { ScrollTrigger, scrollTop, useSmoothScroll } from './motion'
 import { initTg } from './tg'
 import Feed from './pages/Feed'
+import { OnboardingDemo } from './components/Onboarding'
 
 const Search = lazy(() => import('./pages/Search'))
 const Listing = lazy(() => import('./pages/Listing'))
@@ -50,6 +51,7 @@ function Shell() {
       </Suspense>
       <BottomNav />
       <Toast msg={toastMsg} />
+      <OnboardingDemo />
     </>
   )
 }
