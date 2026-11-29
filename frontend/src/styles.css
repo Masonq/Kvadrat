@@ -806,3 +806,7 @@ body.sheet-open .feed { pointer-events: none; }
 /* no pull-to-refresh / rubber-band on the immersive screens (it reloaded the page mid-swipe) */
 html, body { overscroll-behavior-y: none; }
 .feed { overscroll-behavior: contain; }
+
+/* lasso: readable close button, hint never under the count pill */
+.map-tools .chip.on { background: #fff; color: #0a0a0f; border-color: #fff; }
+.map-page .draw-hint { top: auto; bottom: 78px; white-space: nowrap; background: rgba(16,16,24,.9); color: #fff; }

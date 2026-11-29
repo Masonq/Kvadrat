@@ -184,6 +184,11 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
     g.scale(dpr, dpr)
     let pts: [number, number][] = []
     let down = false
+    let pid = -1 // only the first finger draws; a second finger (pinch) is ignored
+    const m = map.current
+    // freeze the map while drawing so gestures don't fight the lasso; hide the previous zone
+    m.dragPan.disable(); m.touchZoomRotate.disable(); m.scrollZoom.disable(); m.doubleClickZoom.disable()
+    for (const l of ['poly-fill', 'poly-line']) if (m.getLayer(l)) m.setLayoutProperty(l, 'visibility', 'none')
     const pos = (e: PointerEvent): [number, number] => [e.clientX - r.left, e.clientY - r.top]
     const redraw = () => {
       g.clearRect(0, 0, r.width, r.height)
@@ -192,10 +197,10 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
       g.fillStyle = 'rgba(255,45,85,.16)'; g.fill()
       g.lineWidth = 2.5; g.strokeStyle = '#ff7a93'; g.lineJoin = 'round'; g.stroke()
     }
-    const pd = (e: PointerEvent) => { down = true; pts = [pos(e)]; cv.setPointerCapture(e.pointerId) }
-    const pm = (e: PointerEvent) => { if (!down) return; const p = pos(e); const l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { pts.push(p); redraw() } }
-    const pu = () => {
-      if (!down) return
+    const pd = (e: PointerEvent) => { if (down) return; down = true; pid = e.pointerId; pts = [pos(e)]; cv.setPointerCapture(e.pointerId) }
+    const pm = (e: PointerEvent) => { if (!down || e.pointerId !== pid) return; const p = pos(e); const l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { pts.push(p); redraw() } }
+    const pu = (e: PointerEvent) => {
+      if (!down || e.pointerId !== pid) return
       down = false
       if (pts.length > 6) {
         const step = Math.max(1, Math.floor(pts.length / 120))
@@ -204,11 +209,18 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
           return [Number(ll.lng.toFixed(5)), Number(ll.lat.toFixed(5))] as [number, number]
         })
         onPolygon?.(poly)
+        setDrawing(false)
+      } else {
+        // too short to be a zone: clear and let the user draw again
+        pts = []; redraw(); g.clearRect(0, 0, r.width, r.height)
       }
-      setDrawing(false)
     }
-    cv.addEventListener('pointerdown', pd); cv.addEventListener('pointermove', pm); cv.addEventListener('pointerup', pu)
-    return () => { cv.removeEventListener('pointerdown', pd); cv.removeEventListener('pointermove', pm); cv.removeEventListener('pointerup', pu) }
+    cv.addEventListener('pointerdown', pd); cv.addEventListener('pointermove', pm); cv.addEventListener('pointerup', pu); cv.addEventListener('pointercancel', pu)
+    return () => {
+      cv.removeEventListener('pointerdown', pd); cv.removeEventListener('pointermove', pm); cv.removeEventListener('pointerup', pu); cv.removeEventListener('pointercancel', pu)
+      m.dragPan.enable(); m.touchZoomRotate.enable(); m.touchZoomRotate.disableRotation(); m.scrollZoom.enable(); m.doubleClickZoom.enable()
+      for (const l of ['poly-fill', 'poly-line']) if (m.getLayer(l)) m.setLayoutProperty(l, 'visibility', 'visible')
+    }
   }, [drawing, onPolygon])
 
   return (
