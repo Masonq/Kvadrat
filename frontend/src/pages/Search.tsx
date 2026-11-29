@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconLayoutColumns, IconList, IconMap, IconMoodEmpty } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconChevronDown, IconLayoutColumns, IconList, IconMap, IconMoodEmpty } from '@tabler/icons-react'
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type Filters } from '../api'
 import { useStore } from '../store'
 import { CardSkeleton, ListingCard } from '../components/ListingCard'

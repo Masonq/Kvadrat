@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconMoodEmpty } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconChevronDown, IconMoodEmpty } from '@tabler/icons-react'
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { Reel } from '../components/Reel'
