@@ -67,10 +67,10 @@ export default function Feed() {
     setSavedId(null)
     setLoading(true)
     setActive(0)
-    feed.current?.scrollTo({ top: 0 })
+    feed.current?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
     const ac = new AbortController()
     api<{ items: Card[]; total: number; pages: number }>('/api/search', { body: { filters: f, sort, page: 1, limit: PAGE }, signal: ac.signal })
-      .then((r) => { setItems(r.items.filter((c) => c.photos.length)); setTotal(r.total); setPages(r.pages); setPage(1); setLoading(false) })
+      .then((r) => { setItems(r.items.filter((c) => c.photos.length)); setTotal(r.total); setPages(r.pages); setPage(1); setActive(0); setLoading(false); requestAnimationFrame(() => feed.current?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })) })
       .catch((e) => { if (e.name !== 'AbortError') setLoading(false) })
     const tm = setTimeout(() => pushHistory(key), 1500)
     return () => { ac.abort(); clearTimeout(tm) }
@@ -104,8 +104,21 @@ export default function Feed() {
       }
     }, { root, threshold: [0.6] })
     root.querySelectorAll<HTMLElement>('.reel-wrap').forEach((el) => io.observe(el))
-    return () => io.disconnect()
-  }, [items.length])
+    // fallback: settle on the reel nearest to the viewport after scrolling stops
+    let tm = 0
+    const onScroll = () => {
+      clearTimeout(tm)
+      tm = window.setTimeout(() => {
+        const wraps = root.querySelectorAll<HTMLElement>('.reel-wrap')
+        const top = root.getBoundingClientRect().top
+        let best = 0, bd = Infinity
+        wraps.forEach((el) => { const d = Math.abs(el.getBoundingClientRect().top - top); if (d < bd) { bd = d; best = Number(el.dataset.idx) } })
+        setActive(best)
+      }, 120)
+    }
+    root.addEventListener('scroll', onScroll, { passive: true })
+    return () => { io.disconnect(); root.removeEventListener('scroll', onScroll); clearTimeout(tm) }
+  }, [items])
 
   useEffect(() => {
     const c = items[active]

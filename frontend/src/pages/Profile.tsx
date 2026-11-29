@@ -87,7 +87,7 @@ export default function Profile() {
 
   const Main = (
     <>
-      <div className="pcard" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+      <div className="pcard" style={{ display: 'flex', alignItems: 'center', gap: 18, padding: 20 }}>
         {Avatar}
         <div style={{ minWidth: 0 }}>
           <h2 style={{ fontSize: 24, letterSpacing: '-0.03em' }}>{user ? name : t.profile}</h2>
