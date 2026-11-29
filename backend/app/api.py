@@ -291,7 +291,7 @@ def listing(lid: int, lang: str = "sr", db: Session = Depends(get_db)):
     tr = (x.translations or {}).get(lang)
     if tr:
         d["translation"] = tr
-    d["can_translate"] = bool(x.description) and lang != (x.lang or "sr") and ai.enabled()
+    d["can_translate"] = bool(x.description) and lang != (x.lang or "sr")
     # other sources of the same apartment
     others = db.scalars(select(Listing).where(Listing.group_id == x.group_id, Listing.id != x.id)).all() \
         if x.group_id else []
@@ -331,7 +331,7 @@ def translate(lid: int, lang: str, db: Session = Depends(get_db)):
     if time.time() - last < 5:
         raise HTTPException(429)
     _tr_cache_guard[lid] = time.time()
-    tr = ai.translate(x.title or "", x.description or "", lang)
+    tr = ai.translate(x.title or "", x.description or "", lang, x.lang or "sr")
     if not tr:
         raise HTTPException(503, "translation unavailable")
     x.translations = {**(x.translations or {}), lang: tr}
@@ -525,6 +525,7 @@ def admin(user: User = Depends(need_admin), db: Session = Depends(get_db)):
                     .where(Listing.active.is_(True), Listing.is_canonical.is_(True), Listing.hidden_reason.is_(None))
                     .group_by(Listing.source, Listing.city, Listing.deal)).all()
     return {
+        "ai": {**ai.key_info(), "status": ai.STATUS},
         "sources": [{"id": s.id, "handle": s.handle, "title": s.title, "city": s.city, "deal": s.deal,
                      "active": s.active, "taken": s.taken, "skipped": s.skipped,
                      "last_run": s.last_run.isoformat() if s.last_run else None, "error": s.last_error} for s in src],

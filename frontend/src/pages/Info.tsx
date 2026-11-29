@@ -92,6 +92,7 @@ interface AdminData {
   runs: { job: string; started: string; finished: string; error: string }[]
   live: { source: string; city: string; deal: string; n: number }[]
   users: number; searches: number
+  ai?: any
 }
 
 function Moderation() {
@@ -155,6 +156,16 @@ export function Admin() {
         <p>users {d.users} · searches {d.searches}</p></div></section>
       <div className="wrap" style={{ display: 'grid', gap: 28 }}>
         <Moderation />
+        {d.ai && (
+          <div className="pcard">
+            <h3 className="ph">AI / перевод</h3>
+            <div className="prow"><div className="grow"><b>OpenRouter</b>
+              <span>{!d.ai.key ? 'нет ключа' : d.ai.http && d.ai.http !== 200 ? `ключ не работает (${d.ai.http})` : `потрачено $${d.ai.usage ?? '?'} · лимит ${d.ai.limit ?? '∞'} · осталось ${d.ai.limit_remaining ?? '∞'} · ${d.ai.model}`}</span></div></div>
+            {Object.entries(d.ai.status || {}).map(([k, v]: [string, any]) => (
+              <div className="prow" key={k}><div className="grow"><b>{k}</b><span>{v == null ? 'ещё не вызывался' : v.ok ? 'работает' : `ошибка ${v.code ?? ''} ${v.msg ?? ''}`}</span></div></div>
+            ))}
+          </div>
+        )}
         <div className="pcard">
           <h3 className="ph">Live</h3>
           {d.live.map((l) => <div className="prow" key={`${l.source}${l.city}${l.deal}`}><div className="grow"><b>{l.source} · {l.city} · {l.deal}</b></div><span className="tnum">{l.n}</span></div>)}
