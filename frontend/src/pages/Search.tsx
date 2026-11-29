@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useId } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconLayoutColumns, IconList, IconMap, IconMoodEmpty } from '@tabler/icons-react'
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type Filters } from '../api'
@@ -21,6 +21,7 @@ function SearchDock({ deal, nFilters, map, onDeal, onFilters, onMap, labels }: {
   labels: Record<'rent' | 'daily' | 'sale' | 'filters' | 'map' | 'list', string>
 }) {
   const [compact, setCompact] = useState(false)
+  const uid = useId()
   useEffect(() => {
     let last = window.scrollY, acc = 0
     const h = () => {
@@ -46,7 +47,7 @@ function SearchDock({ deal, nFilters, map, onDeal, onFilters, onMap, labels }: {
           {deals.map((d) => (
             <motion.button layout="position" transition={spring} key={d} className={d === deal ? 'on' : ''} onClick={(e) => { if (compact) return; e.stopPropagation(); onDeal(d) }}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              {d === deal && <motion.span layoutId="sdock-on" className="sdock-on" transition={spring} />}
+              {d === deal && <motion.span layoutId={`sdock-on-${uid}`} className="sdock-on" transition={spring} />}
               <span className="sdock-l">{labels[d]}</span>
             </motion.button>
           ))}

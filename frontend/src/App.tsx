@@ -58,6 +58,13 @@ function Shell() {
 
 export default function App() {
   useEffect(() => { initTg() }, [])
+  // warm the other screens' code so switching tabs never shows an empty page while a chunk downloads
+  useEffect(() => {
+    const t = setTimeout(() => {
+      import('./pages/Favorites'); import('./pages/Profile'); import('./pages/MapPage'); import('./pages/Listing'); import('./pages/Search')
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [])
   return (
     <BrowserRouter>
       <StoreProvider>

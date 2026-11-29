@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useId } from 'react'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { activeFilterCount, emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
@@ -13,6 +13,7 @@ import { num } from '../format'
 
 /** Full-screen map with the same filters as the feed. */
 export default function MapPage() {
+  const uid = useId()
   const { t, city } = useStore()
   const nav = useNavigate()
   const read = (): Filters => {
@@ -43,7 +44,7 @@ export default function MapPage() {
           <div className="feed-tabs">
             {(['rent', 'daily', 'sale'] as Deal[]).map((d) => (
               <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>
-                {t[`deal_${d}`]}{f.deal === d && <motion.i layoutId="map-tab" className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+                {t[`deal_${d}`]}{f.deal === d && <motion.i layoutId={`map-tab-${uid}`} className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
               </button>
             ))}
           </div>

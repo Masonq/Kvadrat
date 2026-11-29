@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useId } from 'react'
 import { motion } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconMoodEmpty } from '@tabler/icons-react'
@@ -23,6 +23,7 @@ function loadSeen(): Set<number> {
 }
 
 export default function Feed() {
+  const uid = useId()
   const { t, lang, user, login, loginPending, toast, city, setCity } = useStore()
   const loc = useLocation()
   const nav = useNavigate()
@@ -182,7 +183,7 @@ export default function Feed() {
           <div className="feed-tabs">
             {(['rent', 'daily', 'sale'] as Deal[]).map((d) => (
               <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>
-                {dealLabel(d)}{f.deal === d && <motion.i layoutId="feed-tab" className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+                {dealLabel(d)}{f.deal === d && <motion.i layoutId={`feed-tab-${uid}`} className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
               </button>
             ))}
           </div>

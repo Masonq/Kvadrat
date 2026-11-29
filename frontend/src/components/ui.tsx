@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, useId } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { createPortal } from 'react-dom'
 import { IconCheck, IconChevronDown, IconX } from '@tabler/icons-react'
@@ -36,11 +36,12 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 
 /** Segmented control with a sliding pill. */
 export function Seg<T extends string>({ value, options, onChange, id }: { value: T; options: { v: T; label: ReactNode }[]; onChange: (v: T) => void; id: string }) {
+  const uid = useId()
   return (
     <div className="seg">
       {options.map((o) => (
         <button key={o.v} type="button" className={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>
-          {value === o.v && <motion.span layoutId={`seg-${id}`} className="seg-bg" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+          {value === o.v && <motion.span layoutId={`seg-${id}-${uid}`} className="seg-bg" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
           {o.label}
         </button>
       ))}
