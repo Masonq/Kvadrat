@@ -16,7 +16,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from . import ai, notify, pipeline
+from . import ai, geocode, notify, pipeline
 from .config import REPORTS_DIR
 from .db import Base, engine, session_scope
 from .geo import match_district
@@ -44,6 +44,7 @@ DEFAULT_SOURCES = [
 # (table, column, type) — added only when missing, so a running collector never blocks a deploy
 MIGRATIONS = [
     ("listings", "search_text", "TEXT"),
+    ("listings", "geo_tried", "BOOLEAN"),
 ]
 
 
@@ -302,11 +303,15 @@ def job(name: str, arg: str | None = None):
             crawl_telegram(http, stats)
             reparse_tg(60, stats)
             fetch_details(http, 400, stats)
+            stats["geocoded"] = geocode.run(60)
             post_process(http, stats)
         elif name == "full":
             crawl_sites(http, True, stats)
             fetch_details(http, 1500, stats)
+            stats["geocoded"] = geocode.run(200)
             post_process(http, stats)
+        elif name == "geocode":
+            stats["geocoded"] = geocode.run(int(arg or 300))
         elif name == "details":
             fetch_details(http, int(arg or 500), stats)
             post_process(http, stats)

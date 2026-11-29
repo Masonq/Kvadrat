@@ -36,7 +36,7 @@ function Lazy({ children, h }: { children: ReactNode; h: number }) {
     io.observe(el)
     return () => { io.disconnect(); clearTimeout(t) }
   }, [on])
-  return <div ref={ref} style={{ minHeight: h }}>{on ? children : <div className="lazy-ph" style={{ height: h }} />}</div>
+  return <div ref={ref} style={{ height: '100%', minHeight: h }}>{on ? children : <div className="lazy-ph" style={{ height: '100%' }} />}</div>
 }
 
 export function useDetail(id: number | null) {

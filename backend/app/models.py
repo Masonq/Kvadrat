@@ -36,6 +36,7 @@ class Listing(Base):
     lat: Mapped[float | None] = mapped_column(Float)
     lng: Mapped[float | None] = mapped_column(Float)
     geo_exact: Mapped[bool] = mapped_column(Boolean, default=False)
+    geo_tried: Mapped[bool | None] = mapped_column(Boolean)  # address geocoding attempted
 
     price: Mapped[float | None] = mapped_column(Float)        # EUR (per month / per night / total)
     m2: Mapped[float | None] = mapped_column(Float)
@@ -158,3 +159,13 @@ class RunLog(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     stats: Mapped[dict] = mapped_column(JSONB, default=dict)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class GeoCache(Base):
+    """Address → coordinates (Nominatim), so each address is looked up once."""
+    __tablename__ = "geocache"
+    q: Mapped[str] = mapped_column(String(300), primary_key=True)
+    lat: Mapped[float | None] = mapped_column(Float)
+    lng: Mapped[float | None] = mapped_column(Float)
+    exact: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
