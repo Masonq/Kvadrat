@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+
+import httpx
 import html
 import secrets
 import time
@@ -14,7 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, desc, func, select, text
 from sqlalchemy.orm import Session
 
-from . import ai, tgapi
+from . import ai, pipeline, tgapi
 from .config import ADMIN_TG_IDS, BOT_USERNAME, ROOT, SITE_URL
 from .db import get_db
 from .filters import Filters, describe, polygon_ok, sql_conditions
@@ -240,6 +242,26 @@ def listings_batch(body: IdsBody, db: Session = Depends(get_db)):
 _tr_cache_guard: dict[int, float] = {}
 
 
+def _live_detail(db: Session, x: Listing):
+    """Opened before the crawler got to it: fetch full photos/description now (one quick request)."""
+    if x.detail_done or (x.detail_tries or 0) >= 4:
+        return
+    try:
+        from .scrape import SITE_SCRAPERS
+        from .scrapers import Http
+        mod = SITE_SCRAPERS.get(x.source)
+        if not mod:
+            return
+        http = Http(delay=0)
+        http.c.timeout = httpx.Timeout(7.0)
+        det = mod.detail(http, x.source_id)
+        if det:
+            pipeline.apply_detail(x, det)
+            db.commit()
+    except Exception:
+        db.rollback()
+
+
 @app.get("/api/listings/{lid}")
 def listing(lid: int, lang: str = "sr", db: Session = Depends(get_db)):
     x = db.get(Listing, lid)
@@ -249,6 +271,7 @@ def listing(lid: int, lang: str = "sr", db: Session = Depends(get_db)):
         canon = db.scalar(select(Listing).where(Listing.group_id == x.group_id, Listing.is_canonical.is_(True)))
         if canon:
             x = canon
+    _live_detail(db, x)
     d = card(x)
     d.update({
         "photos": x.photos or [], "description": x.description, "lang": x.lang, "url": x.url,

@@ -1,36 +1,63 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { IconArrowLeft, IconHeart, IconHeartFilled, IconShare3, IconX } from '@tabler/icons-react'
 import { useStore } from '../store'
 import { titleOf } from '../format'
 import { ListingBody, shareListing, useDetail } from '../components/ListingBody'
 import { lockScroll, scrollTop } from '../motion'
+import { ZoomImg } from '../components/ZoomImg'
 import { tg } from '../tg'
 
 function Viewer({ photos, start, onClose }: { photos: string[]; start: number; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [i, setI] = useState(start)
+  const [zoomed, setZoomed] = useState(false)
+  const close = useRef(onClose)
+  // swipe up/down to close, like in messengers: the photo follows the finger, the black fades out
+  const dy = useMotionValue(0)
+  const bg = useTransform(dy, [-320, 0, 320], [0, 1, 0])
+  const sc = useTransform(dy, [-320, 0, 320], [0.86, 1, 0.86])
+  const ui = useTransform(dy, [-120, 0, 120], [0, 1, 0])
+  close.current = onClose
+  // mount once: jump to the tapped photo; keys; scroll lock (deps must not change while swiping)
   useEffect(() => {
     lockScroll(true)
-    requestAnimationFrame(() => ref.current?.scrollTo({ left: start * (ref.current?.clientWidth || 0) }))
+    const el = ref.current
+    if (el) el.scrollLeft = start * el.clientWidth
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') close.current()
       if (e.key === 'ArrowRight') ref.current?.scrollBy({ left: ref.current.clientWidth, behavior: 'smooth' })
       if (e.key === 'ArrowLeft') ref.current?.scrollBy({ left: -ref.current.clientWidth, behavior: 'smooth' })
     }
     window.addEventListener('keydown', k)
     return () => { lockScroll(false); window.removeEventListener('keydown', k) }
-  }, [start, onClose])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return (
-    <motion.div className="viewer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <div className="viewer-top">
-        <span className="tnum muted">{i + 1} / {photos.length}</span>
+    <motion.div className="viewer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
+      <motion.div className="viewer-bg" style={{ opacity: bg }} />
+      <motion.div className="viewer-top" style={{ opacity: ui }}>
+        <span className="tnum viewer-n">{i + 1} / {photos.length}</span>
         <button className="icon-btn" onClick={onClose} aria-label="close"><IconX size={20} /></button>
-      </div>
-      <div className="lcard-slides" ref={ref} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
-        {photos.map((p, k) => <img key={k} src={p} alt="" referrerPolicy="no-referrer" loading={Math.abs(k - start) < 2 ? 'eager' : 'lazy'} />)}
-      </div>
+      </motion.div>
+      <motion.div className={`viewer-body ${zoomed ? 'zoomed' : ''}`} drag={zoomed ? false : 'y'} dragDirectionLock dragConstraints={{ top: 0, bottom: 0 }} dragElastic={1} dragMomentum={false}
+        style={{ y: dy, scale: sc }}
+        onDragEnd={(_, info) => {
+          if (Math.abs(info.offset.y) > 110 || Math.abs(info.velocity.y) > 600) {
+            const to = (info.offset.y >= 0 ? 1 : -1) * window.innerHeight
+            animate(dy, to, { duration: 0.22, ease: [0.4, 0, 1, 1] }).then(() => close.current())
+          } else animate(dy, 0, { type: 'spring', stiffness: 500, damping: 40 })
+        }}>
+        <div className="viewer-strip" ref={ref} style={zoomed ? { overflowX: 'hidden' } : undefined} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
+          {photos.map((p, k) => (
+            <div className="viewer-slide" key={k}>
+              <ZoomImg src={p} eager={Math.abs(k - start) < 2} onZoom={(z) => { if (k === i) setZoomed(z) }} />
+            </div>
+          ))}
+        </div>
+      </motion.div>
+      <motion.div className="viewer-dots" style={{ opacity: ui }}>{photos.slice(0, 30).map((_, k) => <i key={k} className={k === i ? 'on' : ''} />)}</motion.div>
     </motion.div>
   )
 }

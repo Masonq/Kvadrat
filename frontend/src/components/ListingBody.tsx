@@ -14,6 +14,9 @@ import { MapView } from './MapView'
 const cache = new Map<number, Detail>()
 const inflight = new Map<string, Promise<Detail>>()
 
+/** Already-loaded details (no request). */
+export const peekDetail = (id: number) => cache.get(id)
+
 /** Warm the detail cache so «Подробнее» opens instantly. */
 export function prefetchDetail(id: number, lang: string) {
   if (cache.has(id)) return Promise.resolve(cache.get(id)!)

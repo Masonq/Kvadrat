@@ -867,3 +867,32 @@ html, body { overscroll-behavior-y: none; }
 .rs-thumb.on { box-shadow: 0 6px 18px rgba(0,0,0,.55), 0 0 0 7px rgba(255,45,85,.28); }
 .rs-bubble { position: absolute; bottom: 36px; left: 50%; translate: -50% 0; padding: 5px 10px; border-radius: 10px; background: #fff; color: #0a0a0f; font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.4); pointer-events: none; }
 .rs-bubble::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; margin-left: -4px; background: #fff; rotate: 45deg; border-radius: 1px; }
+
+/* full-screen photo viewer */
+.viewer-n { color: rgba(255,255,255,.75); font-weight: 600; }
+.viewer-body { flex: 1; min-height: 0; display: flex; }
+.viewer-strip { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x pinch-zoom; }
+.viewer-strip::-webkit-scrollbar { display: none; }
+.viewer-slide { flex: none; width: 100%; height: 100%; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; }
+.viewer-slide img { max-width: 100%; max-height: 100%; object-fit: contain; -webkit-user-drag: none; }
+.viewer-dots { display: flex; justify-content: center; gap: 5px; padding: 14px 0 calc(18px + env(safe-area-inset-bottom, 0px)); }
+.viewer-dots i { width: 6px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.3); transition: width .25s var(--ease), background .25s; }
+.viewer-dots i.on { width: 18px; background: #fff; }
+/* nothing inside listing details may widen the sheet/page (it scrolled sideways) */
+.sheet-body, .lb, .feed-panel, .lp2-body { overflow-x: hidden; min-width: 0; }
+.lb * { min-width: 0; }
+.lb-desc, .lb-title, .lb-place { overflow-wrap: anywhere; }
+.also { display: grid; }
+.also a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.also a > span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.also a > span:last-child { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.lb-specs > div b { max-width: 65%; }
+/* listing photo: soft scrim under the top buttons and progress bars so they read on bright photos */
+.lp2-media::before { content: ''; position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: 150px; background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); pointer-events: none; }
+.lp2-media .reel-bars i { box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.zimg { width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; touch-action: pan-x; }
+.zimg.zoomed { touch-action: none; }
+.zimg img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; will-change: transform; -webkit-user-drag: none; user-select: none; }
+.viewer { background: transparent; }
+.viewer-bg { position: absolute; inset: 0; background: #000; z-index: -1; }
+.viewer-top, .viewer-dots { position: relative; z-index: 2; }

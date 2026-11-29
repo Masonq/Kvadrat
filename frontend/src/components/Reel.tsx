@@ -9,6 +9,8 @@ import { shareListing } from './ListingBody'
 
 interface Props {
   c: Card
+  /** full-size photos from the listing details, once loaded */
+  full?: string[]
   active: boolean
   isNew?: boolean
   onDetails: () => void
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** One full-screen apartment: photos swipe sideways, tap sides to step, double tap to like. */
-function ReelBase({ c, active, isNew, onDetails, onMap }: Props) {
+function ReelBase({ c, full, active, isNew, onDetails, onMap }: Props) {
   const { t, favs, toggleFav, toast } = useStore()
   const [slide, setSlide] = useState(0)
   const [burst, setBurst] = useState(0)
@@ -24,7 +26,7 @@ function ReelBase({ c, active, isNew, onDetails, onMap }: Props) {
   const lastTap = useRef(0)
   const tapTimer = useRef(0)
   const fav = favs.has(c.id)
-  const photos = c.photos.length ? c.photos.slice(0, 10) : []
+  const photos = (full && full.length ? full : c.photos).slice(0, 10)
   const { main, per } = priceParts(c.price, c.deal, t)
   const below = c.market_delta != null && c.market_delta <= -7
 

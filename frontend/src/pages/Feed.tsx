@@ -5,7 +5,7 @@ import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, 
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { Reel } from '../components/Reel'
-import { ListingBody, prefetchDetail, useDetail } from '../components/ListingBody'
+import { ListingBody, peekDetail, prefetchDetail, useDetail } from '../components/ListingBody'
 import { FilterPanel, useCount } from '../components/FilterPanel'
 import { Sheet } from '../components/ui'
 import { MapView } from '../components/MapView'
@@ -195,7 +195,7 @@ export default function Feed() {
           {items.map((c, i) => (
             <div key={c.id} className="reel-wrap" data-idx={i}>
               {Math.abs(i - active) <= 3 ? (
-                <Reel c={c} active={i === active} isNew={!seenAtLoad.has(c.id) && !!c.posted_at && Date.now() - new Date(c.posted_at).getTime() < 86400e3}
+                <Reel c={c} full={peekDetail(c.id)?.photos} active={i === active} isNew={!seenAtLoad.has(c.id) && !!c.posted_at && Date.now() - new Date(c.posted_at).getTime() < 86400e3}
                   onDetails={() => setDetailsOpen(true)} onMap={() => setMapOf(c)} />
               ) : <div className="reel reel-ph" />}
             </div>
