@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconBell, IconChevronUp, IconHandFinger, IconHeartFilled, IconRefresh, IconX } from '@tabler/icons-react'
@@ -82,13 +82,14 @@ function photoRect(): R | null {
   return { x: rb.left + 14, y: top, w: rb.width - 28, h: Math.max(120, bottom - top) }
 }
 
+/** Advances once a different reel becomes the active one (robust to scroll-snap and momentum). */
 const onFeedScroll = (next: () => void) => {
-  const feed = document.querySelector('.feed')
-  if (!feed) return () => {}
-  const st = feed.scrollTop
-  const h = () => { if (Math.abs(feed.scrollTop - st) > feed.clientHeight * 0.6) next() }
-  feed.addEventListener('scroll', h, { passive: true })
-  return () => feed.removeEventListener('scroll', h)
+  const id0 = (document.querySelector('.reel.on') as HTMLElement | null)?.dataset.id
+  const t = setInterval(() => {
+    const id = (document.querySelector('.reel.on') as HTMLElement | null)?.dataset.id
+    if (id && id !== id0) { clearInterval(t); setTimeout(next, 450) }
+  }, 150)
+  return () => clearInterval(t)
 }
 
 const STEPS: Step[] = [
@@ -127,7 +128,12 @@ function Tour({ onDone }: { onDone: () => void }) {
   const [tipH, setTipH] = useState(150)
   const tipRef = useCallback((el: HTMLDivElement | null) => { if (el) setTipH(el.offsetHeight) }, [])
   const st = STEPS[i]
-  const next = useCallback(() => setI((k) => { if (k >= STEPS.length - 1) { onDone(); return k } return k + 1 }), [onDone])
+  const iRef = useRef(0)
+  iRef.current = i
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+  // stable across parent re-renders, so pending step listeners are not reset
+  const next = useCallback(() => { if (iRef.current >= STEPS.length - 1) doneRef.current(); else setI(iRef.current + 1) }, [])
 
   // measure the target (after the feed settles) and keep it in sync
   useLayoutEffect(() => {
@@ -143,7 +149,14 @@ function Tour({ onDone }: { onDone: () => void }) {
     return () => { clearTimeout(t1); clearTimeout(t2); cancelAnimationFrame(raf); window.removeEventListener('resize', on); window.visualViewport?.removeEventListener('resize', on); feed?.removeEventListener('scroll', on) }
   }, [st])
 
-  useEffect(() => (st.wait ? st.wait(next) : undefined), [st, next])
+  // each step may advance only once, and never after it has been left (scroll fires many events, timers may be pending)
+  useEffect(() => {
+    if (!st.wait) return
+    let alive = true, fired = false
+    const go = () => { if (!alive || fired) return; fired = true; next() }
+    const stop = st.wait(go)
+    return () => { alive = false; stop() }
+  }, [st, next])
 
   // hide while a sheet is open (step «Подробнее»)
   useEffect(() => {
