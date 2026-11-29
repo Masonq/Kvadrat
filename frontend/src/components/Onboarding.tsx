@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconBell, IconChevronUp, IconHandFinger, IconHeartFilled, IconRefresh, IconX } from '@tabler/icons-react'
 import { api, type Card } from '../api'
@@ -61,13 +62,46 @@ function Finger({ kind, x, y }: { kind: 'up' | 'left' | 'dtap' | 'tap'; x: numbe
 type Step = {
   target: () => R | null
   t: string; s: string
-  gesture?: 'up' | 'left' | 'dtap' | 'tap'
+  gesture?: 'up' | 'left' | 'dtap' | 'tap' | 'pinch'
+  /** only on touch devices (phones, tablets) */
+  touch?: boolean
   /** resolves when the user performs the action */
   wait?: (next: () => void) => () => void
   pass?: boolean
 }
 
 const vh = () => window.innerHeight
+const isTouch = () => window.matchMedia('(hover: none), (pointer: coarse)').matches
+
+/** Map area minus the top tabs and bottom nav. */
+function mapRect(): R | null {
+  const m = document.querySelector('.map-page-map') as HTMLElement | null
+  if (!m) return null
+  const b = m.getBoundingClientRect()
+  return { x: b.left + 40, y: b.top + b.height * 0.3, w: b.width - 80, h: b.height * 0.36 }
+}
+
+/** Two fingers spreading apart. */
+function Pinch({ x, y }: { x: number; y: number }) {
+  const t = { duration: 1.6, repeat: Infinity, ease: [0.45, 0, 0.2, 1] as const }
+  return (
+    <div className="onb-finger-wrap" style={{ left: x, top: y }}>
+      <motion.div className="onb-finger" animate={{ x: [-6, -60], y: [6, 60], opacity: [0, 1, 1, 0] }} transition={t}><IconHandFinger size={50} stroke={1.4} style={{ rotate: '200deg' }} /></motion.div>
+      <motion.div className="onb-finger" animate={{ x: [6, 60], y: [-6, -60], opacity: [0, 1, 1, 0] }} transition={t}><IconHandFinger size={50} stroke={1.4} style={{ rotate: '20deg' }} /></motion.div>
+    </div>
+  )
+}
+
+const MAP_STEPS: Step[] = [
+  { target: mapRect, touch: true, gesture: 'pinch', pass: true, t: 'Приближай двумя пальцами', s: 'Разведи пальцы — карта приблизится, сведи — отдалится. Попробуй!', wait: (n) => {
+    const h = (e: TouchEvent) => { if (e.touches.length >= 2) setTimeout(n, 900) }
+    window.addEventListener('touchstart', h, { passive: true })
+    return () => window.removeEventListener('touchstart', h)
+  } },
+  { target: mapRect, gesture: 'tap', t: 'Круги — это квартиры', s: 'Цифра — сколько квартир рядом, тап приблизит. Тап по цене откроет квартиру.' },
+  { target: () => rectOf('.map-tools .chip', 6), t: 'Обведи зону', s: 'Нарисуй пальцем свой район — покажем квартиры только внутри.' },
+  { target: () => rectOf('.map-page-count', 6), t: 'Смотри найденное лентой', s: 'Все квартиры с карты — в привычной ленте.' },
+]
 
 /** Photo area of the active reel, measured once per tour so the hole and the tooltip never jump while swiping. */
 let photoCache: R | null = null
@@ -98,7 +132,7 @@ const onFeedScroll = (next: () => void) => {
   return () => clearInterval(t)
 }
 
-const STEPS: Step[] = [
+const FEED_STEPS: Step[] = [
   { target: () => rectOf('.feed-tabs', 6), t: 'Аренда, посуточно, продажа', s: 'Переключай ленту одним тапом.' },
   { target: photoRect, gesture: 'up', pass: true, t: 'Листай вверх', s: 'Следующая квартира — одним свайпом. Попробуй!', wait: (n) => onFeedScroll(() => setTimeout(n, 450)) },
   { target: photoRect, gesture: 'left', pass: true, t: 'Листай вбок', s: 'Здесь все фото квартиры. Попробуй!', wait: (n) => {
@@ -127,7 +161,8 @@ const STEPS: Step[] = [
   { target: () => rectOf('.bottom-nav a:nth-child(2)', 2), t: 'Карта', s: 'Обведи пальцем район — покажем квартиры только там.' },
 ]
 
-function Tour({ onDone }: { onDone: () => void }) {
+function Tour({ onDone, steps: all }: { onDone: () => void; steps: Step[] }) {
+  const [STEPS] = useState(() => all.filter((x) => !x.touch || isTouch()))
   useState(() => { photoCache = null; return 0 })
   const [i, setI] = useState(0)
   const [r, setR] = useState<R | null>(null)
@@ -140,7 +175,7 @@ function Tour({ onDone }: { onDone: () => void }) {
   const doneRef = useRef(onDone)
   doneRef.current = onDone
   // stable across parent re-renders, so pending step listeners are not reset
-  const next = useCallback(() => { if (iRef.current >= STEPS.length - 1) doneRef.current(); else setI(iRef.current + 1) }, [])
+  const next = useCallback(() => { if (iRef.current >= STEPS.length - 1) doneRef.current(); else setI(iRef.current + 1) }, [STEPS])
 
   // measure the target (after the feed settles) and keep it in sync
   useLayoutEffect(() => {
@@ -211,7 +246,8 @@ function Tour({ onDone }: { onDone: () => void }) {
         </>
       ) : <i className="onb-block" style={{ inset: 0 }} onClick={next} />)}
 
-      {r && st.gesture && <Finger key={i} kind={st.gesture} x={r.x + r.w / 2} y={st.gesture === 'tap' ? r.y + r.h / 2 + 14 : r.y + r.h / 2} />}
+      {r && st.gesture === 'pinch' && <Pinch key={i} x={r.x + r.w / 2} y={r.y + r.h / 2} />}
+      {r && st.gesture && st.gesture !== 'pinch' && <Finger key={i} kind={st.gesture} x={r.x + r.w / 2} y={st.gesture === 'tap' ? r.y + r.h / 2 + 14 : r.y + r.h / 2} />}
       {r && st.gesture === 'dtap' && (
         <motion.div className="onb-heart" style={{ left: r.x + r.w / 2, top: r.y + r.h / 2 - 70 }} animate={{ scale: [0, 0, 1.2, 1, 0], opacity: [0, 0, 1, 1, 0] }} transition={{ duration: 1.4, repeat: Infinity, times: [0, 0.3, 0.45, 0.8, 1] }}>
           <IconHeartFilled size={72} />
@@ -382,7 +418,10 @@ export function OnboardingDemo() {
   const [run, setRun] = useState(0)
   const [active, setActive] = useState(true)
   const [menu, setMenu] = useState(false)
-  if (v == null || location.pathname !== '/') return null
+  const path = useLocation().pathname
+  useEffect(() => { setActive(true); setRun((r) => r + 1) }, [path])
+  if (v == null || (path !== '/' && path !== '/map')) return null
+  const isMap = path === '/map'
   const done = () => setActive(false)
   const pick = (k: number) => { setMenu(false); setV(k); setActive(true); setRun((r) => r + 1); try { sessionStorage.setItem('kv_onb', String(k)) } catch { /* */ } }
   return createPortal(
@@ -390,9 +429,11 @@ export function OnboardingDemo() {
       <AnimatePresence>
         {active && (
           <motion.div key={`${v}-${run}`} className="onb-root" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
-            {v === 1 && <Tour onDone={done} />}
-            {v === 2 && <Stories onDone={done} />}
-            {v === 3 && <Hints onDone={done} />}
+            {isMap ? <Tour onDone={done} steps={MAP_STEPS} /> : <>
+              {v === 1 && <Tour onDone={done} steps={FEED_STEPS} />}
+              {v === 2 && <Stories onDone={done} />}
+              {v === 3 && <Hints onDone={done} />}
+            </>}
           </motion.div>
         )}
       </AnimatePresence>

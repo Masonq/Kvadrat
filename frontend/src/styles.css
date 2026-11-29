@@ -791,4 +791,4 @@ body.sheet-open .feed { pointer-events: none; }
 .dchip:active { scale: .95; }
 @media (hover: hover) { .dchip:not(.on):hover { background: rgba(255,255,255,.07); } }
 /* maps on phones: pinch-zoom instead of +/- buttons that collide with docks */
-@media (max-width: 860px) { .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; } }
+@media (max-width: 860px), (hover: none) and (pointer: coarse) { .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; } }
