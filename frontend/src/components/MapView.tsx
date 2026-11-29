@@ -190,21 +190,59 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
     m.dragPan.disable(); m.touchZoomRotate.disable(); m.scrollZoom.disable(); m.doubleClickZoom.disable()
     for (const l of ['poly-fill', 'poly-line']) if (m.getLayer(l)) m.setLayoutProperty(l, 'visibility', 'none')
     const pos = (e: PointerEvent): [number, number] => [e.clientX - r.left, e.clientY - r.top]
+    // smooth stroke: quadratic curves through midpoints, soft fill, glowing line, start dot that pulses when you're close to it
+    const path = (closed: boolean) => {
+      g.beginPath()
+      g.moveTo(pts[0][0], pts[0][1])
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2
+        g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my)
+      }
+      const l = pts[pts.length - 1]
+      g.lineTo(l[0], l[1])
+      if (closed) g.closePath()
+    }
     const redraw = () => {
       g.clearRect(0, 0, r.width, r.height)
       if (pts.length < 2) return
-      g.beginPath(); g.moveTo(...pts[0]); pts.forEach((p) => g.lineTo(...p)); g.closePath()
-      g.fillStyle = 'rgba(255,45,85,.16)'; g.fill()
-      g.lineWidth = 2.5; g.strokeStyle = '#ff7a93'; g.lineJoin = 'round'; g.stroke()
+      const l = pts[pts.length - 1], s0 = pts[0]
+      const near = pts.length > 12 && Math.hypot(l[0] - s0[0], l[1] - s0[1]) < 40
+      path(true)
+      g.fillStyle = near ? 'rgba(255,45,85,.22)' : 'rgba(255,45,85,.1)'; g.fill()
+      path(false)
+      g.lineCap = 'round'; g.lineJoin = 'round'
+      g.shadowColor = 'rgba(255,45,85,.9)'; g.shadowBlur = 14
+      g.lineWidth = 4; g.strokeStyle = '#ff2d55'; g.stroke()
+      g.shadowBlur = 0; g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke()
+      // closing hint
+      g.setLineDash([4, 6]); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.35)'
+      g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(s0[0], s0[1]); g.stroke(); g.setLineDash([])
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(s0[0], s0[1], near ? 8 : 5, 0, Math.PI * 2); g.fill()
+      g.fillStyle = '#ff2d55'; g.beginPath(); g.arc(s0[0], s0[1], near ? 4 : 2.5, 0, Math.PI * 2); g.fill()
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(l[0], l[1], 6, 0, Math.PI * 2); g.fill()
+    }
+    /** Chaikin corner-cutting: turns a jittery finger trace into a smooth, round zone. */
+    const smooth = (ps: [number, number][], n = 2) => {
+      let a = ps
+      for (let k = 0; k < n; k++) {
+        const b: [number, number][] = []
+        for (let i = 0; i < a.length; i++) {
+          const p = a[i], q = a[(i + 1) % a.length]
+          b.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25], [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75])
+        }
+        a = b
+      }
+      return a
     }
     const pd = (e: PointerEvent) => { if (down) return; down = true; pid = e.pointerId; pts = [pos(e)]; cv.setPointerCapture(e.pointerId) }
-    const pm = (e: PointerEvent) => { if (!down || e.pointerId !== pid) return; const p = pos(e); const l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { pts.push(p); redraw() } }
+    const pm = (e: PointerEvent) => { if (!down || e.pointerId !== pid) return; const p = pos(e); const l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 3) { pts.push(p); requestAnimationFrame(redraw) } }
     const pu = (e: PointerEvent) => {
       if (!down || e.pointerId !== pid) return
       down = false
       if (pts.length > 6) {
-        const step = Math.max(1, Math.floor(pts.length / 120))
-        const poly = pts.filter((_, i) => i % step === 0).map(([x, y]) => {
+        const step = Math.max(1, Math.floor(pts.length / 40))
+        const sm = smooth(pts.filter((_, i) => i % step === 0), 2)
+        const poly = sm.map(([x, y]) => {
           const ll = map.current!.unproject([x, y])
           return [Number(ll.lng.toFixed(5)), Number(ll.lat.toFixed(5))] as [number, number]
         })
@@ -231,7 +269,6 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
           {!drawing && (
             <button className="chip" onClick={() => { setSel(null); setDrawing(true) }}><IconPencil size={16} />{t.draw}</button>
           )}
-          {drawing && <button className="chip on" onClick={() => setDrawing(false)}><IconX size={16} />{t.close}</button>}
           {!drawing && f.polygon.length > 0 && (
             <button className="chip" onClick={() => onPolygon([])}><IconTrash size={16} />{t.draw_clear}</button>
           )}
@@ -240,7 +277,11 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
       {drawing && (
         <>
           <canvas ref={canvas} className="draw-canvas" style={{ width: '100%', height: '100%' }} />
-          <div className="draw-hint badge badge-glass" style={{ height: 34, padding: '0 14px', fontSize: 13 }}>{t.draw_hint}</div>
+          <motion.div className="draw-bar" initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}>
+            <motion.span className="draw-bar-ic" animate={{ rotate: [0, -12, 12, 0] }} transition={{ duration: 1.6, repeat: Infinity }}><IconPencil size={17} /></motion.span>
+            <span className="draw-bar-t">{t.draw_hint}</span>
+            <button className="draw-bar-x" onClick={() => setDrawing(false)} aria-label={t.close}><IconX size={18} /></button>
+          </motion.div>
         </>
       )}
       <AnimatePresence>
