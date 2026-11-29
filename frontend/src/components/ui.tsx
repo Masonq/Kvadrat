@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, useId } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
 import { createPortal } from 'react-dom'
 import { IconCheck, IconChevronDown, IconX } from '@tabler/icons-react'
@@ -36,7 +36,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 
 /** Segmented control with a sliding pill. */
 export function Seg<T extends string>({ value, options, onChange, id }: { value: T; options: { v: T; label: ReactNode }[]; onChange: (v: T) => void; id: string }) {
-  const uid = useId()
+  const [uid] = useState(() => Math.random().toString(36).slice(2, 9)) // new per mount: React's useId repeats after a remount, so the pill flew in from the old page
   return (
     <div className="seg">
       {options.map((o) => (

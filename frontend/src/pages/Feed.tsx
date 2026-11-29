@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useId } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconMoodEmpty } from '@tabler/icons-react'
@@ -23,7 +23,7 @@ function loadSeen(): Set<number> {
 }
 
 export default function Feed() {
-  const uid = useId()
+  const [uid] = useState(() => Math.random().toString(36).slice(2, 9)) // new per mount: React's useId repeats after a remount, so the pill flew in from the old page
   const { t, lang, user, login, loginPending, toast, city, setCity } = useStore()
   const loc = useLocation()
   const nav = useNavigate()

@@ -1,4 +1,4 @@
-import { useEffect, useState, useId } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { activeFilterCount, emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
@@ -13,7 +13,7 @@ import { num } from '../format'
 
 /** Full-screen map with the same filters as the feed. */
 export default function MapPage() {
-  const uid = useId()
+  const [uid] = useState(() => Math.random().toString(36).slice(2, 9)) // new per mount: React's useId repeats after a remount, so the pill flew in from the old page
   const { t, city } = useStore()
   const nav = useNavigate()
   const read = (): Filters => {

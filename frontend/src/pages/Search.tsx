@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useId } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconLayoutColumns, IconList, IconMap, IconMoodEmpty } from '@tabler/icons-react'
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type Filters } from '../api'
@@ -21,7 +21,7 @@ function SearchDock({ deal, nFilters, map, onDeal, onFilters, onMap, labels }: {
   labels: Record<'rent' | 'daily' | 'sale' | 'filters' | 'map' | 'list', string>
 }) {
   const [compact, setCompact] = useState(false)
-  const uid = useId()
+  const [uid] = useState(() => Math.random().toString(36).slice(2, 9)) // new per mount: React's useId repeats after a remount, so the pill flew in from the old page
   useEffect(() => {
     let last = window.scrollY, acc = 0
     const h = () => {

@@ -759,16 +759,20 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
     ph = [p for p in (x.photos or [])][:3]
     base = Image.new("RGB", (W, H), (10, 10, 15))
     main = _fetch_img(ph[0]) if ph else None
-    top_h = int(H * (0.62 if f == "story" else 0.66))
+    top_h = int(H * (0.62 if f == "story" else 0.56))
     if main:
-        base.paste(ImageOps.fit(main, (W, top_h), Image.LANCZOS), (0, 0))
-        # blurred bottom extension for a seamless fade
-        bg = ImageOps.fit(main, (W, H - top_h + 200), Image.LANCZOS).filter(ImageFilter.GaussianBlur(60))
-        base.paste(bg, (0, top_h - 200))
+        # blurred photo as the backdrop, the sharp photo on top fading into it — no seam
+        base.paste(ImageOps.fit(main, (W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(70)), (0, 0))
+        sharp = ImageOps.fit(main, (W, top_h), Image.LANCZOS)
+        fade = Image.new("L", (W, top_h), 255)
+        fd = ImageDraw.Draw(fade)
+        for yy in range(top_h - 260, top_h):
+            fd.line([(0, yy), (W, yy)], fill=int(255 * (top_h - yy) / 260))
+        base.paste(sharp, (0, 0), fade)
     grad = Image.new("L", (1, H))
     for yy in range(H):
-        t = max(0.0, (yy - top_h * 0.55) / (H - top_h * 0.55))
-        grad.putpixel((0, yy), int(255 * min(1, t * 1.25)))
+        t = max(0.0, (yy - top_h * 0.7) / (H - top_h * 0.7))
+        grad.putpixel((0, yy), int(255 * min(1, t * 1.6)))
     shade = Image.new("RGB", (W, H), (10, 10, 15))
     base = Image.composite(shade, base, grad.resize((W, H)))
     d = ImageDraw.Draw(base)
@@ -783,7 +787,7 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
                 ImageDraw.Draw(m).rounded_rectangle((0, 0, 179, 179), 28, fill=255)
                 base.paste(th, (W - 60 - 180 - i * 200, y0), m)
     pad = 72
-    y = top_h + (40 if f == "story" else 10)
+    y = top_h + (40 if f == "story" else 0)
     tag = DEAL_LBL[lang][x.deal]
     tw = text_w(tag, 30, 800)
     d.rounded_rectangle((pad, y, pad + tw + 44, y + 58), 29, fill=(255, 45, 85))
