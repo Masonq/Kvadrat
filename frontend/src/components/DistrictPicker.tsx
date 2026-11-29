@@ -42,8 +42,8 @@ export function DistrictPicker({ city, items, selected, onToggle, onClear }: {
             <motion.div key="dfull" className="dfull"
               initial={{ clipPath: `circle(18px at ${origin.x || o.x}px ${origin.y || o.y}px)` }}
               animate={{ clipPath: `circle(${R}px at ${o.x}px ${o.y}px)` }}
-              exit={{ clipPath: `circle(18px at ${origin.x}px ${origin.y}px)` }}
-              transition={{ duration: 0.6, ease: EASE }}>
+              exit={{ clipPath: `circle(0px at ${origin.x}px ${origin.y}px)`, opacity: 0, transition: { clipPath: { duration: 0.42, ease: [0.4, 0, 0.9, 0.4] }, opacity: { duration: 0.18, delay: 0.26 } } }}
+              transition={{ duration: 0.55, ease: EASE }}>
               <Suspense fallback={<div className="dfull-map lazy-ph" />}>
                 <DistrictMap city={city} items={items} selected={selected} onToggle={onToggle} className="dfull-map" />
               </Suspense>

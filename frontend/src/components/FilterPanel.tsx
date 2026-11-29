@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DistrictPicker } from './DistrictPicker'
+import { AREA_TICKS, PRICE_TICKS, RangeSlider } from './RangeSlider'
 import { api, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { fmt } from '../i18n'
-import { roomsShort } from '../format'
+import { num, roomsShort } from '../format'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
 import { Check, Seg } from './ui'
 
@@ -73,6 +74,8 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
           <input className="input tnum" inputMode="numeric" placeholder={`${t.max} ${pricePh[1]}`} value={f.price_max ?? ''}
             onChange={(e) => upd({ price_max: e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null })} />
         </div>
+        <RangeSlider ticks={PRICE_TICKS[f.deal]} min={f.price_min} max={f.price_max} onChange={(a, b) => upd({ price_min: a, price_max: b })}
+          format={(v, e) => (e === 'min' ? t.any_min : e === 'max' ? t.any_max : `€ ${num(v)}`)} />
       </div>
       <div className="fgroup">
         <span className="flabel">{t.rooms}</span>
@@ -92,6 +95,8 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
           <input className="input tnum" inputMode="numeric" placeholder={`${t.max} 120`} value={f.m2_max ?? ''}
             onChange={(e) => upd({ m2_max: e.target.value ? Number(e.target.value.replace(/\D/g, '')) : null })} />
         </div>
+        <RangeSlider ticks={AREA_TICKS} min={f.m2_min} max={f.m2_max} onChange={(a, b) => upd({ m2_min: a, m2_max: b })}
+          format={(v, e) => (e === 'min' ? t.any_min : e === 'max' ? t.any_max : `${v} ${t.m2}`)} />
       </div>
       <div className="fgroup">
         <div className="flabel-row">

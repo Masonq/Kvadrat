@@ -43,6 +43,7 @@ def _fetch(client: httpx.Client, q: str, near: tuple[float, float]):
     time.sleep(1.1)
     r.raise_for_status()
     best = None
+    label = None
     for it in r.json():
         g = it.get("geojson") or {}
         if g.get("type") not in ("Polygon", "MultiPolygon"):
@@ -55,12 +56,15 @@ def _fetch(client: httpx.Client, q: str, near: tuple[float, float]):
             continue
         if best is None or poly.area < best.area:
             best = poly
-    return best
+            # Nominatim's lat/lon is the OSM label/admin-centre point — where maps print the name
+            label = (float(it["lon"]), float(it["lat"]))
+    return (best, label) if best is not None else None
 
 
 def build_city(client: httpx.Client | None, city: str) -> dict:
     items = DISTRICTS[city]
     real: dict[str, object] = {}
+    labels: dict[str, tuple[float, float]] = {}
     if client is not None:
         for name, (lat, lng, _aliases) in items.items():
             for q in _queries(city, name):
@@ -70,7 +74,7 @@ def build_city(client: httpx.Client | None, city: str) -> dict:
                     print(f"  ! {city}/{name}: {e}")
                     p = None
                 if p is not None:
-                    real[name] = p
+                    real[name], labels[name] = p
                     break
             print(f"  {city}/{name}: {'osm' if name in real else 'approx'}")
 
@@ -97,7 +101,17 @@ def build_city(client: httpx.Client | None, city: str) -> dict:
         if g is None or g.is_empty:
             continue
         g = g.simplify(0.0002, preserve_topology=True)
-        feats.append({"type": "Feature", "properties": {"name": n, "approx": n not in real, "lat": lat, "lng": lng},
+        lab = labels.get(n) if n in real else (lng, lat)
+        if n in real and (lab is None or not g.buffer(0.002).contains(Point(lab))):
+            # fall back to the visual centre of the shape (pole of inaccessibility), never outside it
+            from shapely.ops import polylabel
+            try:
+                pl = polylabel(max(getattr(g, "geoms", [g]), key=lambda x: x.area), tolerance=0.0005)
+                lab = (pl.x, pl.y)
+            except Exception:
+                lab = (lng, lat)
+        feats.append({"type": "Feature", "properties": {"name": n, "approx": n not in real, "lat": lat, "lng": lng,
+                                                        "label": [round(lab[0], 5), round(lab[1], 5)]},
                       "geometry": mapping(g)})
     return {"type": "FeatureCollection", "features": feats}
 
@@ -106,7 +120,8 @@ def main(force: bool = False, offline: bool = False) -> dict:
     if OUT.exists() and not force:
         data = json.loads(OUT.read_text())
         osm = sum(not f["properties"]["approx"] for v in data.values() for f in v["features"])
-        if osm or offline:  # a file built without network (all approximate) is rebuilt once the network is there
+        has_labels = all("label" in f["properties"] for v in data.values() for f in v["features"])
+        if (osm and has_labels) or offline:  # a file built without network (all approximate) is rebuilt once the network is there
             print("districts: cached", {c: len(v["features"]) for c, v in data.items()}, "osm:", osm)
             return data
     OUT.parent.mkdir(parents=True, exist_ok=True)

@@ -15,12 +15,14 @@ export default function DistrictMap({ city, items, selected, onToggle, className
   const toggle = useRef(onToggle)
   toggle.current = onToggle
 
+  // label points: from the real outlines once loaded (OSM label point / visual centre), else the stored centre
+  const labelAt = useRef<Record<string, [number, number]>>({})
   const data = (sel: string[]) => ({
     type: 'FeatureCollection' as const,
     features: items.map((d) => ({
       type: 'Feature' as const,
       properties: { name: d.name, n: d.n, sel: sel.includes(d.name) },
-      geometry: { type: 'Point' as const, coordinates: [d.lng, d.lat] },
+      geometry: { type: 'Point' as const, coordinates: labelAt.current[d.name] || [d.lng, d.lat] },
     })),
   })
 
@@ -36,6 +38,9 @@ export default function DistrictMap({ city, items, selected, onToggle, className
     })
     m.touchZoomRotate.disableRotation()
     m.on('load', () => {
+      for (const l of m.getStyle().layers || []) {
+        if (l.type === 'symbol' && /place|suburb|neighbourhood|quarter|poi/i.test(l.id)) m.setLayoutProperty(l.id, 'visibility', 'none')
+      }
       m.addSource('d', { type: 'geojson', data: data(selected) })
       m.addSource('shapes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'name' })
       m.addLayer({ id: 'shape-fill', type: 'fill', source: 'shapes', paint: {
@@ -49,7 +54,14 @@ export default function DistrictMap({ city, items, selected, onToggle, className
       } })
       api<{ type: "FeatureCollection"; features: any[] }>(`/api/districts/${city}`).then((fc) => {
         if (!fc.features?.length || !map.current) return
+        for (const ft of fc.features) if (ft.properties?.label) labelAt.current[ft.properties.name] = ft.properties.label
         ;(m.getSource('shapes') as GeoJSONSource).setData(fc as any)
+        // frame the real outlines of the busiest districts
+        const top = new Set([...items].sort((a, b) => b.n - a.n).slice(0, 9).map((d) => d.name))
+        const bb = new maplibregl.LngLatBounds()
+        const walk = (c: any): void => { if (typeof c[0] === 'number') bb.extend(c as [number, number]); else c.forEach(walk) }
+        for (const ft of fc.features) if (top.has(ft.properties?.name)) walk(ft.geometry.coordinates)
+        if (!bb.isEmpty()) m.fitBounds(bb, { padding: { top: 120, bottom: 180, left: 20, right: 20 }, duration: 0 })
         setShapes(true)
       }).catch(() => {})
       m.addLayer({ id: 'd-halo', type: 'circle', source: 'd', paint: {
