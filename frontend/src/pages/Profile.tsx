@@ -104,7 +104,7 @@ export default function Profile() {
 
       {user && (
         <>
-          <h3 className="ph" style={{ marginTop: 30 }}>{t.notifications}</h3>
+          <h3 className="ph">{t.notifications}</h3>
           <div className="pcard">
             <div className="prow">
               <IconBell size={22} />
