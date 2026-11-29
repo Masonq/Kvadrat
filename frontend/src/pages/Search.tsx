@@ -10,6 +10,54 @@ import { Seg, Sheet } from '../components/ui'
 import { fmt, plural } from '../i18n'
 import { num } from '../format'
 import { useReveal } from '../motion'
+import { LayoutGroup, motion } from 'motion/react'
+
+type DealT = 'rent' | 'daily' | 'sale'
+
+/** Floating bottom dock (phones): filters · deal · map. Compacts while scrolling down, expands on scroll up. */
+function SearchDock({ deal, nFilters, map, onDeal, onFilters, onMap, labels }: {
+  deal: DealT; nFilters: number; map: boolean
+  onDeal: (d: DealT) => void; onFilters: () => void; onMap: () => void
+  labels: Record<'rent' | 'daily' | 'sale' | 'filters' | 'map' | 'list', string>
+}) {
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY, acc = 0
+    const h = () => {
+      const y = window.scrollY, d = y - last
+      last = y
+      acc = Math.sign(d) === Math.sign(acc) ? acc + d : d
+      if (y < 80) setCompact(false)
+      else if (acc > 24) setCompact(true)
+      else if (acc < -24) setCompact(false)
+    }
+    window.addEventListener('scroll', h, { passive: true })
+    return () => window.removeEventListener('scroll', h)
+  }, [])
+  const spring = { type: 'spring' as const, stiffness: 520, damping: 40, mass: 0.8 }
+  const deals: DealT[] = compact ? [deal] : ['rent', 'daily', 'sale']
+  return (
+    <LayoutGroup>
+      <motion.div className={`sdock ${compact ? 'compact' : ''}`} layout transition={spring}>
+        <motion.button layout transition={spring} className="sdock-btn" onClick={onFilters} aria-label={labels.filters}>
+          <IconAdjustmentsHorizontal size={21} />{nFilters > 0 && <i>{nFilters}</i>}
+        </motion.button>
+        <motion.div layout transition={spring} className="sdock-deals" onClick={compact ? () => setCompact(false) : undefined}>
+          {deals.map((d) => (
+            <motion.button layout="position" transition={spring} key={d} className={d === deal ? 'on' : ''} onClick={(e) => { if (compact) return; e.stopPropagation(); onDeal(d) }}
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              {d === deal && <motion.span layoutId="sdock-on" className="sdock-on" transition={spring} />}
+              <span className="sdock-l">{labels[d]}</span>
+            </motion.button>
+          ))}
+        </motion.div>
+        <motion.button layout transition={spring} className="sdock-btn" onClick={onMap} aria-label={map ? labels.list : labels.map}>
+          {map ? <IconList size={21} /> : <IconMap size={21} />}
+        </motion.button>
+      </motion.div>
+    </LayoutGroup>
+  )
+}
 
 const SORTS = ['new', 'price_asc', 'price_desc', 'price_m2', 'deal', 'm2_desc'] as const
 type View = 'list' | 'map' | 'split'
@@ -111,20 +159,6 @@ export default function Search() {
 
   return (
     <div className="page search-page" ref={root}>
-      <div className="mobile-bar">
-        <div className="row">
-          <button className={`chip ${nFilters ? 'on' : ''}`} onClick={() => { setDraft(f); setSheet(true) }}>
-            <IconAdjustmentsHorizontal size={16} />{t.filters}{nFilters > 0 && <span className="count">{nFilters}</span>}
-          </button>
-          {(['rent', 'daily', 'sale'] as const).map((d) => (
-            <button key={d} className={`chip ${f.deal === d ? 'on' : ''}`} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>{t[`deal_${d}`]}</button>
-          ))}
-          <button className="chip" onClick={() => apply({ ...f, city: f.city === 'beograd' ? 'novi-sad' : 'beograd', districts: [], polygon: [] })}>
-            {f.city === 'beograd' ? t.city_beograd : t.city_novi_sad}<IconChevronDown size={14} />
-          </button>
-        </div>
-      </div>
-
       <div className={`search-layout ${view === 'split' ? 'with-map' : view === 'map' ? 'map-only' : ''}`}>
         <aside className="sidebar" data-lenis-prevent>
           <h1>{t.filters}</h1>
@@ -174,9 +208,11 @@ export default function Search() {
         )}
       </div>
 
-      <button className="btn btn-primary fab-map" onClick={() => setView(view === 'map' ? 'list' : 'map')}>
-        {view === 'map' ? <><IconList size={18} />{t.list}</> : <><IconMap size={18} />{t.map}</>}
-      </button>
+      <SearchDock deal={f.deal} nFilters={nFilters} map={view === 'map'}
+        onDeal={(d) => apply({ ...f, deal: d, price_min: null, price_max: null })}
+        onFilters={() => { setDraft(f); setSheet(true) }}
+        onMap={() => setView(view === 'map' ? 'list' : 'map')}
+        labels={{ rent: t.deal_rent, daily: t.deal_daily, sale: t.deal_sale, filters: t.filters, map: t.map, list: t.list }} />
 
       <Sheet open={sheet} onClose={() => setSheet(false)} title={t.filters}
         footer={<>

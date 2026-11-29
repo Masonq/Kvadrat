@@ -751,3 +751,25 @@ body.sheet-open .feed { pointer-events: none; }
 .onb-finger svg { fill: #fff; stroke: #0a0a0f; }
 .onb-ripple { border-color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.35); }
 .onb-trail { box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+
+/* search dock (phones) */
+.sdock { display: none; }
+@media (max-width: 860px) {
+  .fab-map { display: none !important; }
+  .sdock { display: flex; align-items: center; gap: 6px; position: fixed; z-index: 66; left: 50%; translate: -50% 0; bottom: calc(var(--bn) + 12px + env(safe-area-inset-bottom, 0px)); padding: 5px; border-radius: 99px; background: rgba(22,22,30,.82); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 18px 44px -12px rgba(0,0,0,.85); max-width: calc(100vw - 20px); }
+  .sdock-btn { position: relative; flex: none; width: 44px; height: 44px; border-radius: 99px; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.08); }
+  .sdock-btn:active, .sdock-deals button:active { scale: .92; }
+  .sdock-btn i { position: absolute; top: -2px; right: -2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--accent); color: #fff; font: 700 11px/18px 'Onest Variable', sans-serif; font-style: normal; }
+  .sdock-deals { display: flex; gap: 2px; padding: 0; border-radius: 99px; }
+  .sdock-deals button { position: relative; height: 44px; padding: 0 14px; border-radius: 99px; font-size: 14px; font-weight: 700; color: rgba(255,255,255,.62); white-space: nowrap; }
+  .sdock-deals button.on { color: #0a0a0f; }
+  .sdock-on { position: absolute; inset: 0; border-radius: 99px; background: #fff; }
+  .sdock-l { position: relative; }
+  .sdock.compact .sdock-deals button { padding: 0 16px; }
+  .search-page .results { padding-bottom: 150px; }
+}
+@media (max-width: 860px) {
+  .sdock { gap: 4px; padding: 4px; }
+  .sdock-btn { width: 42px; height: 42px; }
+  .sdock-deals button { height: 42px; padding: 0 12px; font-size: 13.5px; }
+}
