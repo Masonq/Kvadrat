@@ -66,7 +66,8 @@ systemctl enable kvadrat-api kvadrat-bot >/dev/null
 systemctl restart kvadrat-api kvadrat-bot
 
 # nginx + https
-sed "s/__DOMAIN__/$DOMAIN/g; s/__PORT__/$PORT/g" deploy/nginx.conf > /etc/nginx/sites-available/kvadrat
+BOTU=$(grep '^BOT_USERNAME=' .env | cut -d= -f2 | tr -d '@ ')
+sed "s/__DOMAIN__/$DOMAIN/g; s/__PORT__/$PORT/g; s/__BOT__/${BOTU:-kvadrat_rs_bot}/g" deploy/nginx.conf > /etc/nginx/sites-available/kvadrat
 ln -sf /etc/nginx/sites-available/kvadrat /etc/nginx/sites-enabled/kvadrat
 nginx -t && systemctl reload nginx
 if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then

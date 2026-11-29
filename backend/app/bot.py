@@ -6,7 +6,11 @@ import time
 
 from . import tgapi
 from .api import upsert_user
+from urllib.parse import urlparse
+
 from .config import BOT_TOKEN, SITE_URL
+
+SITE_HOST = urlparse(SITE_URL).netloc
 from .db import SessionLocal
 from .i18n_bot import T
 from .models import LoginCode
@@ -36,16 +40,43 @@ def handle(msg: dict):
         user = upsert_user(db, frm)
         lang = user.lang if user.lang in T else lang
         if text.startswith("/start login_"):
+            # explicit consent: the site never asks for a phone or a code — the user confirms here, in Telegram
             code = text.split("login_", 1)[1].strip()
             lc = db.get(LoginCode, code)
             if lc and not lc.user_id:
-                lc.user_id = user.id
-                db.commit()
-                tgapi.call("sendMessage", chat_id=chat, text=T[lang]["login_ok"], reply_markup=webapp_kb(lang))
+                kb = {"inline_keyboard": [[{"text": T[lang]["login_yes"], "callback_data": f"login:{code}"}],
+                                          [{"text": T[lang]["login_no"], "callback_data": "login:no"}]]}
+                tgapi.call("sendMessage", chat_id=chat, text=T[lang]["login_ask"].format(site=SITE_HOST), parse_mode="HTML", reply_markup=kb)
             else:
                 tgapi.call("sendMessage", chat_id=chat, text=T[lang]["login_bad"])
             return
         tgapi.call("sendMessage", chat_id=chat, text=T[lang]["welcome"], parse_mode="HTML", reply_markup=webapp_kb(lang))
+    finally:
+        db.close()
+
+
+def handle_cb(cb: dict):
+    frm = cb.get("from") or {}
+    data = cb.get("data") or ""
+    msg = cb.get("message") or {}
+    db = SessionLocal()
+    try:
+        user = upsert_user(db, frm)
+        lang = user.lang if user.lang in T else lang_of(frm)
+        if data.startswith("login:"):
+            code = data.split(":", 1)[1]
+            lc = db.get(LoginCode, code) if code != "no" else None
+            if code == "no":
+                text = T[lang]["login_cancel"]
+            elif lc and not lc.user_id:
+                lc.user_id = user.id
+                db.commit()
+                text = T[lang]["login_ok"]
+            else:
+                text = T[lang]["login_bad"]
+            tgapi.call("answerCallbackQuery", callback_query_id=cb["id"])
+            if msg:
+                tgapi.call("editMessageText", chat_id=msg["chat"]["id"], message_id=msg["message_id"], text=text)
     finally:
         db.close()
 
@@ -62,17 +93,19 @@ def main():
     tgapi.call("deleteWebhook")
     offset = 0
     while True:
-        r = tgapi.call("getUpdates", offset=offset, timeout=30, allowed_updates=["message"])
+        r = tgapi.call("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query"])
         if not r or not r.get("ok"):
             time.sleep(3)
             continue
         for upd in r["result"]:
             offset = upd["update_id"] + 1
-            if "message" in upd:
-                try:
+            try:
+                if "message" in upd:
                     handle(upd["message"])
-                except Exception:
-                    log.exception("update failed")
+                elif "callback_query" in upd:
+                    handle_cb(upd["callback_query"])
+            except Exception:
+                log.exception("update failed")
 
 
 if __name__ == "__main__":

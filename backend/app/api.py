@@ -48,6 +48,8 @@ def card(x: Listing) -> dict:
         "source": x.source, "source_name": x.source_name, "market_delta": x.market_delta, "dup_count": x.dup_count,
         "lat": x.lat, "lng": x.lng, "geo_exact": x.geo_exact,
         "price_drop": _drop(x),
+        "direct": x.source == "user",
+        "owner": (x.contacts or {}).get("owner") if x.source == "user" else None,
     }
 
 
@@ -113,7 +115,8 @@ def upsert_user(db: Session, tg: dict) -> User:
 
 def me_dict(u: User) -> dict:
     return {"id": u.id, "name": u.name, "username": u.username, "lang": u.lang,
-            "admin": u.tg_id in ADMIN_TG_IDS, "bot": BOT_USERNAME}
+            "admin": u.tg_id in ADMIN_TG_IDS, "bot": BOT_USERNAME, "role": u.role, "onboarded": bool(u.onboarded),
+            "partner": bool(u.partner), "slug": u.slug, "avatar": u.avatar}
 
 
 class TgAuth(BaseModel):
@@ -272,7 +275,13 @@ def listing(lid: int, lang: str = "sr", db: Session = Depends(get_db)):
         if canon:
             x = canon
     _live_detail(db, x)
+    if x.source == "user":
+        x.views = (x.views or 0) + 1
+        db.commit()
     d = card(x)
+    if x.source == "user":
+        d["contacts"] = {k: v for k, v in (x.contacts or {}).items() if k != "owner"}
+        d["status"] = x.status
     d.update({
         "photos": x.photos or [], "description": x.description, "lang": x.lang, "url": x.url,
         "elevator": x.elevator, "parking": x.parking, "terrace": x.terrace, "ac": x.ac, "heating": x.heating,
@@ -571,6 +580,23 @@ def share_page(lid: int, db: Session = Depends(get_db)):
                 f'<title>{title} — Kvadrat</title>')
         page = page.replace("<title>Kvadrat</title>", "").replace("</head>", tags + "</head>", 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/a/{slug}", response_class=HTMLResponse)
+def agent_page(slug: str, db: Session = Depends(get_db)):
+    page = _index_html()
+    u = db.scalar(select(User).where(User.slug == slug))
+    if u:
+        n = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status == "active")) or 0
+        title = html.escape(f"{u.agency or u.name} — {n} stanova na Kvadrat")
+        tags = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="Beograd · Novi Sad">'
+                f'<title>{title}</title>')
+        page = page.replace("<title>Kvadrat</title>", "").replace("</head>", tags + "</head>", 1)
+    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+
+from .accounts import router as accounts_router  # noqa: E402  (needs the helpers above)
+app.include_router(accounts_router)
 
 
 @app.exception_handler(404)

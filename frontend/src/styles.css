@@ -907,3 +907,9 @@ button, .chip, .dchip, .seg, .flabel, .flabel-row, .sheet-head, .rs, .reel, .fee
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 input, textarea, .lb-desc { -webkit-user-select: text; user-select: text; }
+/* viewer covers the whole screen incl. under the iOS toolbar (the page CTA showed through there) */
+.viewer { top: 0; bottom: auto; height: 100lvh; }
+.viewer-bg { inset: -2px; }
+.viewer-dots { padding-bottom: calc(18px + (100lvh - 100svh) + env(safe-area-inset-bottom, 0px)); }
+.viewer-strip { touch-action: pan-x; }
+body:has(.viewer) .lp2-cta, body:has(.viewer) .lb-actions { visibility: hidden; }

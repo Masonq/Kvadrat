@@ -39,7 +39,7 @@ export function DistrictPicker({ city, items, selected, onToggle, onClear }: {
       {createPortal(
         <AnimatePresence>
           {o && (
-            <motion.div key="dfull" className="dfull"
+            <motion.div key="dfull" className="dfull" data-lenis-prevent
               initial={{ clipPath: `circle(18px at ${origin.x || o.x}px ${origin.y || o.y}px)` }}
               animate={{ clipPath: `circle(${R}px at ${o.x}px ${o.y}px)` }}
               exit={{ clipPath: `circle(0px at ${origin.x}px ${origin.y}px)`, opacity: 0, transition: { clipPath: { duration: 0.42, ease: [0.4, 0, 0.9, 0.4] }, opacity: { duration: 0.18, delay: 0.26 } } }}

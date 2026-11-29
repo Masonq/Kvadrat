@@ -37,6 +37,15 @@ class Listing(Base):
     lng: Mapped[float | None] = mapped_column(Float)
     geo_exact: Mapped[bool] = mapped_column(Boolean, default=False)
     geo_tried: Mapped[bool | None] = mapped_column(Boolean)  # address geocoding attempted
+    # listings published on the site by users (source = "user")
+    owner_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    status: Mapped[str | None] = mapped_column(String(12))   # pending | active | rejected | closed
+    contacts: Mapped[dict | None] = mapped_column(JSONB)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    bumped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    views: Mapped[int | None] = mapped_column(Integer)
+    contact_clicks: Mapped[int | None] = mapped_column(Integer)
+    reject_reason: Mapped[str | None] = mapped_column(String(300))
 
     price: Mapped[float | None] = mapped_column(Float)        # EUR (per month / per night / total)
     m2: Mapped[float | None] = mapped_column(Float)
@@ -90,6 +99,21 @@ class User(Base):
     lang: Mapped[str] = mapped_column(String(4), default="sr")
     bot_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # account / publishing
+    role: Mapped[str | None] = mapped_column(String(12))            # seeker | owner | agent
+    onboarded: Mapped[bool | None] = mapped_column(Boolean)
+    phone: Mapped[str | None] = mapped_column(String(32))
+    contacts: Mapped[dict | None] = mapped_column(JSONB)            # {telegram, whatsapp, viber, phone, show_phone}
+    agency: Mapped[str | None] = mapped_column(String(120))
+    bio: Mapped[str | None] = mapped_column(Text)
+    avatar: Mapped[str | None] = mapped_column(String(200))
+    slug: Mapped[str | None] = mapped_column(String(40), unique=True)
+    ref_code: Mapped[str | None] = mapped_column(String(12), unique=True)
+    referred_by: Mapped[int | None] = mapped_column(Integer)
+    bump_credits: Mapped[int | None] = mapped_column(Integer)
+    partner: Mapped[bool | None] = mapped_column(Boolean)           # verified link / autopost → «Партнёр»
+    trusted: Mapped[bool | None] = mapped_column(Boolean)           # skips moderation
+    banned: Mapped[bool | None] = mapped_column(Boolean)
 
 
 class AuthSession(Base):
@@ -168,4 +192,30 @@ class GeoCache(Base):
     lat: Mapped[float | None] = mapped_column(Float)
     lng: Mapped[float | None] = mapped_column(Float)
     exact: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PartnerLink(Base):
+    """A place where a user links to us: Telegram channel, website, Instagram — checked automatically (IG by admin)."""
+    __tablename__ = "partner_links"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))            # telegram | site | instagram
+    url: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(12), default="pending")   # pending | ok | missing | review
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Channel(Base):
+    """User's Telegram channel where our bot auto-posts their new apartments."""
+    __tablename__ = "channels"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    title: Mapped[str | None] = mapped_column(String(200))
+    username: Mapped[str | None] = mapped_column(String(64))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    posts: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

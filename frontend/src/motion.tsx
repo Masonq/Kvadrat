@@ -16,7 +16,9 @@ export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)
 
 export function useSmoothScroll() {
   useEffect(() => {
-    if (reduced() || isTg()) return
+    // smooth wheel scrolling is a desktop nicety; on touch screens Lenis only gets in the way (a stopped Lenis
+    // swallows touch moves, which froze the photo viewer on iPhone)
+    if (reduced() || isTg() || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
     lenis = new Lenis({ duration: 1.15, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), smoothWheel: true })
     lenis.on('scroll', ScrollTrigger.update)
     const tick = (time: number) => lenis?.raf(time * 1000)

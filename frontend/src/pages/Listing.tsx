@@ -19,6 +19,40 @@ function Viewer({ photos, start, onClose }: { photos: string[]; start: number; o
   const bg = useTransform(dy, [-320, 0, 320], [0, 1, 0])
   const sc = useTransform(dy, [-320, 0, 320], [0.86, 1, 0.86])
   const ui = useTransform(dy, [-120, 0, 120], [0, 1, 0])
+  const body = useRef<HTMLDivElement>(null)
+  const zoomedRef = useRef(false)
+  zoomedRef.current = zoomed
+  useEffect(() => {
+    const el = body.current
+    if (!el) return
+    let sx = 0, sy = 0, t0 = 0, mode: '' | 'v' | 'h' = ''
+    const ts = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || zoomedRef.current) { mode = 'h'; return }
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; t0 = Date.now(); mode = ''
+    }
+    const tm = (e: TouchEvent) => {
+      if (mode === 'h' || e.touches.length !== 1) return
+      const dx = e.touches[0].clientX - sx, ddy = e.touches[0].clientY - sy
+      if (!mode) {
+        if (Math.abs(dx) < 8 && Math.abs(ddy) < 8) return
+        mode = Math.abs(ddy) > Math.abs(dx) * 1.2 ? 'v' : 'h'   // horizontal → the strip scrolls natively
+      }
+      if (mode === 'v') { e.preventDefault(); dy.set(ddy) }
+    }
+    const te = () => {
+      if (mode !== 'v') { mode = ''; return }
+      const d = dy.get(), v = d / Math.max(1, Date.now() - t0)
+      if (Math.abs(d) > 110 || Math.abs(v) > 0.8) {
+        animate(dy, Math.sign(d || 1) * window.innerHeight, { duration: 0.22, ease: [0.4, 0, 1, 1] }).then(() => close.current())
+      } else animate(dy, 0, { type: 'spring', stiffness: 500, damping: 40 })
+      mode = ''
+    }
+    el.addEventListener('touchstart', ts, { passive: true })
+    el.addEventListener('touchmove', tm, { passive: false })
+    el.addEventListener('touchend', te)
+    el.addEventListener('touchcancel', te)
+    return () => { el.removeEventListener('touchstart', ts); el.removeEventListener('touchmove', tm); el.removeEventListener('touchend', te); el.removeEventListener('touchcancel', te) }
+  }, [dy])
   close.current = onClose
   // mount once: jump to the tapped photo; keys; scroll lock (deps must not change while swiping)
   useEffect(() => {
@@ -35,20 +69,13 @@ function Viewer({ photos, start, onClose }: { photos: string[]; start: number; o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
-    <motion.div className="viewer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
+    <motion.div className="viewer" data-lenis-prevent initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
       <motion.div className="viewer-bg" style={{ opacity: bg }} />
       <motion.div className="viewer-top" style={{ opacity: ui }}>
         <span className="tnum viewer-n">{i + 1} / {photos.length}</span>
         <button className="icon-btn" onClick={onClose} aria-label="close"><IconX size={20} /></button>
       </motion.div>
-      <motion.div className={`viewer-body ${zoomed ? 'zoomed' : ''}`} drag={zoomed ? false : 'y'} dragDirectionLock dragConstraints={{ top: 0, bottom: 0 }} dragElastic={1} dragMomentum={false}
-        style={{ y: dy, scale: sc }}
-        onDragEnd={(_, info) => {
-          if (Math.abs(info.offset.y) > 110 || Math.abs(info.velocity.y) > 600) {
-            const to = (info.offset.y >= 0 ? 1 : -1) * window.innerHeight
-            animate(dy, to, { duration: 0.22, ease: [0.4, 0, 1, 1] }).then(() => close.current())
-          } else animate(dy, 0, { type: 'spring', stiffness: 500, damping: 40 })
-        }}>
+      <motion.div className={`viewer-body ${zoomed ? 'zoomed' : ''}`} ref={body} style={{ y: dy, scale: sc }}>
         <div className="viewer-strip" ref={ref} style={zoomed ? { overflowX: 'hidden' } : undefined} onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
           {photos.map((p, k) => (
             <div className="viewer-slide" key={k}>

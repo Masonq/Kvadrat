@@ -45,6 +45,14 @@ DEFAULT_SOURCES = [
 MIGRATIONS = [
     ("listings", "search_text", "TEXT"),
     ("listings", "geo_tried", "BOOLEAN"),
+    ("listings", "owner_id", "INTEGER"), ("listings", "status", "VARCHAR(12)"), ("listings", "contacts", "JSONB"),
+    ("listings", "expires_at", "TIMESTAMPTZ"), ("listings", "bumped_at", "TIMESTAMPTZ"), ("listings", "views", "INTEGER"),
+    ("listings", "contact_clicks", "INTEGER"), ("listings", "reject_reason", "VARCHAR(300)"),
+    ("users", "role", "VARCHAR(12)"), ("users", "onboarded", "BOOLEAN"), ("users", "phone", "VARCHAR(32)"),
+    ("users", "contacts", "JSONB"), ("users", "agency", "VARCHAR(120)"), ("users", "bio", "TEXT"),
+    ("users", "avatar", "VARCHAR(200)"), ("users", "slug", "VARCHAR(40) UNIQUE"), ("users", "ref_code", "VARCHAR(12) UNIQUE"),
+    ("users", "referred_by", "INTEGER"), ("users", "bump_credits", "INTEGER"), ("users", "partner", "BOOLEAN"),
+    ("users", "trusted", "BOOLEAN"), ("users", "banned", "BOOLEAN"),
 ]
 
 
