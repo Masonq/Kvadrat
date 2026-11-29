@@ -900,3 +900,10 @@ html, body { overscroll-behavior-y: none; }
 .map-page-top { position: absolute; }
 .map-page-filter { position: absolute; right: 12px; top: 0; width: 44px; height: 44px; background: rgba(0,0,0,.55); }
 @media (min-width: 861px) { .map-page-filter { right: 20px; } }
+/* a newly arrived full-size photo set fades in instead of popping */
+.reel-photos { animation: fadeIn .35s ease both; }
+/* no text selection / callout on controls (long-press on chips selected «1») — fields and descriptions stay selectable */
+button, .chip, .dchip, .seg, .flabel, .flabel-row, .sheet-head, .rs, .reel, .feed-top, .bottom-nav, .sdock, .dpick-btn, .tabline, .feed-tabs, .map-page-top, .lb-facts, .viewer {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+input, textarea, .lb-desc { -webkit-user-select: text; user-select: text; }

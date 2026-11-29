@@ -103,13 +103,13 @@ export default function Feed() {
         }
       }
     }, { root, threshold: [0.6] })
-    root.querySelectorAll<HTMLElement>('.reel-wrap').forEach((el) => io.observe(el))
+    root.querySelectorAll<HTMLElement>('.reel-wrap[data-idx]').forEach((el) => io.observe(el))
     // fallback: settle on the reel nearest to the viewport after scrolling stops
     let tm = 0
     const onScroll = () => {
       clearTimeout(tm)
       tm = window.setTimeout(() => {
-        const wraps = root.querySelectorAll<HTMLElement>('.reel-wrap')
+        const wraps = root.querySelectorAll<HTMLElement>('.reel-wrap[data-idx]')
         const top = root.getBoundingClientRect().top
         let best = 0, bd = Infinity
         wraps.forEach((el) => { const d = Math.abs(el.getBoundingClientRect().top - top); if (d < bd) { bd = d; best = Number(el.dataset.idx) } })
@@ -201,21 +201,21 @@ export default function Feed() {
             </div>
           ))}
           {!loading && items.length === 0 && (
-            <div className="reel feed-empty">
+            <div className="reel-wrap"><div className="reel feed-empty">
               <IconMoodEmpty size={44} />
               <h3>{t.nothing}</h3>
               <p>{t.nothing_sub}</p>
               <button className="btn btn-primary" onClick={() => apply(emptyFilters(f.deal, f.city))}>{t.reset}</button>
-            </div>
+            </div></div>
           )}
           {!loading && items.length > 0 && page >= pages && (
-            <div className="reel feed-end">
+            <div className="reel-wrap"><div className="reel feed-end">
               <h3>{t.r_end}</h3>
               <p>{t.save_hint}</p>
               <button className={`btn ${savedId ? 'btn-ghost' : 'btn-accent'}`} onClick={save}>{savedId ? <IconBellCheck size={18} /> : <IconBell size={18} />}{savedId ? t.saved : t.save_search}</button>
-            </div>
+            </div></div>
           )}
-          {loading && items.length === 0 && <div className="reel reel-ph skeleton" />}
+          {loading && items.length === 0 && <div className="reel-wrap"><div className="reel reel-ph skeleton" /></div>}
         </div>
         {total != null && items.length > 0 && <div className="feed-count tnum">{active + 1} / {num(total)}</div>}
       </div>
