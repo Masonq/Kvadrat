@@ -73,7 +73,7 @@ const uniq = (a: number[]) => [...new Set(a)]
 
 /** Round, human values per deal; finer where people actually look. */
 export const PRICE_TICKS: Record<string, number[]> = {
-  rent: uniq([...range(0, 1000, 50), ...range(1000, 2000, 100), ...range(2000, 5000, 250)]),
+  rent: uniq([...range(0, 3000, 50), ...range(3000, 5000, 250)]),
   daily: uniq([...range(0, 100, 5), ...range(100, 300, 10), ...range(300, 600, 25)]),
   sale: uniq([...range(0, 100_000, 5_000), ...range(100_000, 300_000, 10_000), ...range(300_000, 600_000, 25_000), ...range(600_000, 1_000_000, 50_000)]),
 }
