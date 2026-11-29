@@ -57,119 +57,166 @@ function Finger({ kind, x, y }: { kind: 'up' | 'left' | 'dtap' | 'tap'; x: numbe
   )
 }
 
-/* ---------------- 1. Interactive: learn by doing ---------------- */
-function Interactive({ onDone }: { onDone: () => void }) {
-  const [step, setStep] = useState(0)
-  const steps = [
-    { kind: 'up' as const, t: 'Листай вверх', s: 'Следующая квартира — одним свайпом' },
-    { kind: 'left' as const, t: 'Листай вбок', s: 'Все фото этой квартиры' },
-    { kind: 'dtap' as const, t: 'Дважды тапни', s: 'Квартира сохранится в избранное' },
-    { kind: 'tap' as const, t: 'Нажми «Подробнее»', s: 'Цена к рынку, карта и контакты' },
-  ]
-  const more = useRect(step === 3 ? '.reel.on .reel-more' : null, 6, step)
-  // advance when the user actually performs the gesture
-  useEffect(() => {
-    const feed = document.querySelector('.feed')
-    if (step === 0 && feed) {
-      const st = feed.scrollTop
-      const h = () => { if (Math.abs(feed.scrollTop - st) > 200) setStep(1) }
-      feed.addEventListener('scroll', h, { passive: true }); return () => feed.removeEventListener('scroll', h)
-    }
-    if (step === 1) {
-      const id = setInterval(() => {
-        const s = document.querySelector('.reel.on .reel-photos') as HTMLElement | null
-        if (s && s.scrollLeft > 60) { clearInterval(id); setStep(2) }
-      }, 150)
-      return () => clearInterval(id)
-    }
-    if (step === 2) {
-      let last = 0
-      const h = (e: PointerEvent) => {
-        if (!(e.target as HTMLElement).closest('.reel-photos')) return
-        const n = Date.now(); if (n - last < 320) setTimeout(() => setStep(3), 650); last = n
-      }
-      window.addEventListener('pointerdown', h); return () => window.removeEventListener('pointerdown', h)
-    }
-    if (step === 3) {
-      const h = (e: Event) => { if ((e.target as HTMLElement).closest('.reel-more')) { setStep(4); setTimeout(onDone, 1800) } }
-      window.addEventListener('click', h, true); return () => window.removeEventListener('click', h, true)
-    }
-  }, [step, onDone])
-
-  const W = window.innerWidth, H = window.innerHeight
-  const cur = steps[step]
-  const pos = step === 0 ? { x: W / 2, y: H * 0.52 } : step === 1 ? { x: W / 2, y: H * 0.42 } : step === 2 ? { x: W / 2, y: H * 0.4 } : more ? { x: more.x + more.w / 2, y: more.y + more.h / 2 + 18 } : { x: 80, y: H - 160 }
-  return (
-    <div className="onb-int">
-      <motion.div className="onb-int-dim" animate={{ opacity: step === 3 ? 0.35 : step === 4 ? 0 : 1 }} transition={{ duration: 0.5 }} />
-      {step === 3 && more && <motion.div className="onb-ring" style={{ left: more.x, top: more.y, width: more.w, height: more.h }} initial={{ opacity: 0, scale: 1.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.45, ease: EASE }} />}
-      <AnimatePresence mode="wait">
-        {cur && (
-          <motion.div key={step} className="onb-int-cap" style={step === 3 ? { top: (more?.y || H * 0.6) - 130 } : undefined}
-            initial={{ opacity: 0, y: 24, filter: 'blur(8px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -20, filter: 'blur(8px)' }}
-            transition={{ duration: 0.5, ease: EASE }}>
-            <span className="onb-step">{step + 1} / {steps.length}</span>
-            <h3>{cur.t}</h3><p>{cur.s}</p>
-            <button className="onb-skip" onClick={() => (step < 3 ? setStep(step + 1) : onDone())}>{step < 3 ? 'Дальше' : 'Пропустить'}</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {cur && <Finger key={step} kind={cur.kind} x={pos.x} y={pos.y} />}
-      {step === 2 && <motion.div className="onb-heart" animate={{ scale: [0, 1.2, 1, 1, 0], opacity: [0, 1, 1, 1, 0] }} transition={{ duration: 1.4, repeat: Infinity, repeatDelay: 0.4, delay: 0.3 }}><IconHeartFilled size={96} /></motion.div>}
-      {step === 4 && (
-        <motion.div className="onb-done" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
-          <b>Готово!</b><span>Теперь ты знаешь всё</span>
-        </motion.div>
-      )}
-    </div>
-  )
+/* ---------------- 1. Tour: spotlight + learn-by-doing ---------------- */
+type Step = {
+  target: () => R | null
+  t: string; s: string
+  gesture?: 'up' | 'left' | 'dtap' | 'tap'
+  /** resolves when the user performs the action */
+  wait?: (next: () => void) => () => void
+  pass?: boolean
 }
 
-/* ---------------- 2. Spotlight coach marks ---------------- */
-function Spotlight({ onDone }: { onDone: () => void }) {
-  const steps = [
-    { sel: '.feed-tabs', t: 'Аренда, посуточно или продажа', s: 'Переключай ленту одним тапом' },
-    { sel: '.reel.on .reel-photos', pad: -40, t: 'Листай фото и квартиры', s: 'Вбок — фото, вверх — следующая квартира' },
-    { sel: '.reel.on .reel-side', t: 'Сохрани, найди на карте, поделись', s: 'Избранное доступно на всех устройствах' },
-    { sel: '.reel.on .reel-more', t: 'Всё о квартире', s: 'Цена к рынку района, карта и ссылка на оригинал' },
-    { sel: '.feed-filter', t: 'Фильтры и уведомления', s: 'Сохрани поиск — новые квартиры придут в Telegram' },
-    { sel: '.bottom-nav a:nth-child(2)', t: 'Карта', s: 'Обведи пальцем район — покажем квартиры только там' },
-  ]
+const vh = () => window.visualViewport?.height ?? window.innerHeight
+
+/** Photo area of the active reel: between the progress bars and the price block. */
+function photoRect(): R | null {
+  const reel = document.querySelector('.reel.on') as HTMLElement | null
+  if (!reel) return null
+  const rb = reel.getBoundingClientRect()
+  const bars = document.querySelector('.reel.on .reel-bars, .feed-top') as HTMLElement | null
+  const info = document.querySelector('.reel.on .reel-info') as HTMLElement | null
+  const side = document.querySelector('.reel.on .reel-side') as HTMLElement | null
+  const top = (bars ? bars.getBoundingClientRect().bottom : rb.top + 70) + 14
+  const bottom = Math.min(info ? info.getBoundingClientRect().top : rb.bottom - 200, side ? side.getBoundingClientRect().top : Infinity) - 12
+  return { x: rb.left + 14, y: top, w: rb.width - 28, h: Math.max(120, bottom - top) }
+}
+
+const onFeedScroll = (next: () => void) => {
+  const feed = document.querySelector('.feed')
+  if (!feed) return () => {}
+  const st = feed.scrollTop
+  const h = () => { if (Math.abs(feed.scrollTop - st) > feed.clientHeight * 0.6) next() }
+  feed.addEventListener('scroll', h, { passive: true })
+  return () => feed.removeEventListener('scroll', h)
+}
+
+const STEPS: Step[] = [
+  { target: () => rectOf('.feed-tabs', 6), t: 'Аренда, посуточно, продажа', s: 'Переключай ленту одним тапом.' },
+  { target: photoRect, gesture: 'up', pass: true, t: 'Листай вверх', s: 'Следующая квартира — одним свайпом. Попробуй!', wait: (n) => onFeedScroll(() => setTimeout(n, 450)) },
+  { target: photoRect, gesture: 'left', pass: true, t: 'Листай вбок', s: 'Здесь все фото квартиры. Попробуй!', wait: (n) => {
+    const id = setInterval(() => { const el = document.querySelector('.reel.on .reel-photos') as HTMLElement | null; if (el && el.scrollLeft > 60) { clearInterval(id); setTimeout(n, 350) } }, 120)
+    return () => clearInterval(id)
+  } },
+  { target: photoRect, gesture: 'dtap', pass: true, t: 'Дважды тапни по фото', s: 'Квартира сохранится в избранное.', wait: (n) => {
+    let last = 0
+    const h = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.reel-photos')) return; const t = Date.now(); if (t - last < 320) setTimeout(n, 700); last = t }
+    window.addEventListener('pointerdown', h)
+    return () => window.removeEventListener('pointerdown', h)
+  } },
+  { target: () => rectOf('.reel.on .reel-side', 6), t: 'Сохранить, карта, поделиться', s: 'Избранное доступно на всех устройствах после входа.' },
+  { target: () => rectOf('.reel.on .reel-more', 6), gesture: 'tap', pass: true, t: 'Нажми «Подробнее»', s: 'Цена к рынку района, карта и ссылка на оригинал.', wait: (n) => {
+    // continue once the details sheet has been opened and closed again
+    let opened = false
+    const mo = new MutationObserver(() => {
+      const on = document.body.classList.contains('sheet-open')
+      if (on) opened = true
+      else if (opened) { mo.disconnect(); setTimeout(n, 350) }
+    })
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+    return () => mo.disconnect()
+  } },
+  { target: () => rectOf('.feed-filter', 6), t: 'Фильтры и уведомления', s: 'Сохрани поиск — новые квартиры придут в Telegram.' },
+  { target: () => rectOf('.bottom-nav a:nth-child(2)', 2), t: 'Карта', s: 'Обведи пальцем район — покажем квартиры только там.' },
+]
+
+function Tour({ onDone }: { onDone: () => void }) {
   const [i, setI] = useState(0)
-  const st = steps[i]
-  const r = useRect(st.sel, st.pad ?? 8, i)
-  const W = window.innerWidth, H = window.innerHeight
-  const below = r ? r.y + r.h / 2 < H / 2 : true
-  const tipTop = r ? (below ? r.y + r.h + 16 : undefined) : H / 2
-  const tipBottom = r && !below ? H - r.y + 16 : undefined
-  const arrowX = r ? Math.min(Math.max(r.x + r.w / 2, 36), W - 36) : W / 2
+  const [r, setR] = useState<R | null>(null)
+  const [hidden, setHidden] = useState(false)
+  const [tipH, setTipH] = useState(150)
+  const tipRef = useCallback((el: HTMLDivElement | null) => { if (el) setTipH(el.offsetHeight) }, [])
+  const st = STEPS[i]
+  const next = useCallback(() => setI((k) => { if (k >= STEPS.length - 1) { onDone(); return k } return k + 1 }), [onDone])
+
+  // measure the target (after the feed settles) and keep it in sync
+  useLayoutEffect(() => {
+    let raf = 0
+    const upd = () => { const x = st.target(); if (x) setR(x) }
+    upd()
+    const t1 = setTimeout(upd, 250), t2 = setTimeout(upd, 700)
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(upd) }
+    window.addEventListener('resize', on)
+    window.visualViewport?.addEventListener('resize', on)
+    const feed = document.querySelector('.feed')
+    feed?.addEventListener('scroll', on, { passive: true })
+    return () => { clearTimeout(t1); clearTimeout(t2); cancelAnimationFrame(raf); window.removeEventListener('resize', on); window.visualViewport?.removeEventListener('resize', on); feed?.removeEventListener('scroll', on) }
+  }, [st])
+
+  useEffect(() => (st.wait ? st.wait(next) : undefined), [st, next])
+
+  // hide while a sheet is open (step «Подробнее»)
+  useEffect(() => {
+    const mo = new MutationObserver(() => setHidden(document.body.classList.contains('sheet-open')))
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+    return () => mo.disconnect()
+  }, [])
+
+  const W = window.innerWidth, H = vh()
+  const M = 12
+  // tooltip placement: below, above, or inside the hole — always fully on screen
+  let tipTop = H / 2 - tipH / 2
+  let arrow: 'up' | 'down' | null = null
+  if (r) {
+    const below = H - (r.y + r.h) - M, above = r.y - M
+    if (below >= tipH + 14) { tipTop = r.y + r.h + 14; arrow = 'up' }
+    else if (above >= tipH + 14) { tipTop = r.y - 14 - tipH; arrow = 'down' }
+    else { tipTop = r.y + r.h - tipH - 16 }
+  }
+  tipTop = Math.max(M + 50, Math.min(tipTop, H - tipH - M))
+  const arrowX = r ? Math.min(Math.max(r.x + r.w / 2, 40), W - 40) : W / 2
+  const rx = r ? Math.min(24, r.h / 2) : 0
+  const tr = { duration: 0.55, ease: EASE }
+
   return (
-    <div className="onb-spot" onClick={() => (i < steps.length - 1 ? setI(i + 1) : onDone())}>
+    <motion.div className={`onb-tour ${hidden ? 'off' : ''}`} animate={{ opacity: hidden ? 0 : 1 }} transition={{ duration: 0.25 }}>
       <svg width={W} height={H} className="onb-spot-svg">
         <defs>
           <mask id="onb-hole">
             <rect width={W} height={H} fill="#fff" />
-            {r && <motion.rect fill="#000" initial={false} animate={{ x: r.x, y: r.y, width: r.w, height: r.h, rx: Math.min(22, r.h / 2) }} transition={{ duration: 0.55, ease: EASE }} />}
+            {r && <motion.rect fill="#000" initial={false} animate={{ x: r.x, y: r.y, width: r.w, height: r.h, rx }} transition={tr} />}
           </mask>
         </defs>
-        <rect width={W} height={H} fill="rgba(4,4,8,.74)" mask="url(#onb-hole)" />
-        {r && <motion.rect fill="none" stroke="#ff2d55" strokeWidth={2} initial={false} animate={{ x: r.x, y: r.y, width: r.w, height: r.h, rx: Math.min(22, r.h / 2) }} transition={{ duration: 0.55, ease: EASE }} />}
+        <rect width={W} height={H} fill="rgba(4,4,8,.72)" mask="url(#onb-hole)" />
+        {r && <motion.rect fill="none" stroke="#ff2d55" strokeWidth={2} initial={false} animate={{ x: r.x, y: r.y, width: r.w, height: r.h, rx }} transition={tr} />}
       </svg>
-      {r && <motion.i className="onb-pulse" initial={false} animate={{ left: r.x, top: r.y, width: r.w, height: r.h, borderRadius: Math.min(22, r.h / 2) }} transition={{ duration: 0.55, ease: EASE }} />}
+      {r && <motion.i className="onb-pulse" initial={false} animate={{ left: r.x, top: r.y, width: r.w, height: r.h, borderRadius: rx }} transition={tr} />}
+
+      {/* blockers around the hole; the hole itself passes touches through on «try it» steps */}
+      {r && (st.pass ? (
+        <>
+          <i className="onb-block" style={{ left: 0, top: 0, width: W, height: r.y }} />
+          <i className="onb-block" style={{ left: 0, top: r.y + r.h, width: W, height: Math.max(0, H - r.y - r.h) }} />
+          <i className="onb-block" style={{ left: 0, top: r.y, width: r.x, height: r.h }} />
+          <i className="onb-block" style={{ left: r.x + r.w, top: r.y, width: Math.max(0, W - r.x - r.w), height: r.h }} />
+        </>
+      ) : <i className="onb-block" style={{ inset: 0 }} onClick={next} />)}
+
+      {r && st.gesture && <Finger key={i} kind={st.gesture} x={r.x + r.w / 2} y={st.gesture === 'tap' ? r.y + r.h / 2 + 14 : r.y + r.h / 2} />}
+      {r && st.gesture === 'dtap' && (
+        <motion.div className="onb-heart" style={{ left: r.x + r.w / 2, top: r.y + r.h / 2 - 70 }} animate={{ scale: [0, 0, 1.2, 1, 0], opacity: [0, 0, 1, 1, 0] }} transition={{ duration: 1.4, repeat: Infinity, times: [0, 0.3, 0.45, 0.8, 1] }}>
+          <IconHeartFilled size={72} />
+        </motion.div>
+      )}
+
       <AnimatePresence mode="wait">
-        <motion.div key={i} className="onb-tip" style={{ top: tipTop, bottom: tipBottom }}
-          initial={{ opacity: 0, y: below ? -10 : 10, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}
-          transition={{ duration: 0.35, ease: EASE, delay: 0.12 }} onClick={(e) => e.stopPropagation()}>
-          <i className={`onb-arrow ${below ? 'up' : 'down'}`} style={{ left: arrowX - 16 - 8 }} />
-          <h4>{st.t}</h4><p>{st.s}</p>
+        <motion.div key={i} ref={tipRef} className="onb-tip" style={{ top: tipTop }}
+          initial={{ opacity: 0, y: arrow === 'down' ? 10 : -10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }}
+          transition={{ duration: 0.32, ease: EASE, delay: 0.1 }}>
+          {arrow && <i className={`onb-arrow ${arrow}`} style={{ left: arrowX - 16 - 8 }} />}
+          <div className="onb-tip-h">
+            <h4>{st.t}</h4>
+            {st.wait && <span className="onb-try">Попробуй</span>}
+          </div>
+          <p>{st.s}</p>
           <div className="onb-tip-foot">
-            <div className="onb-dots">{steps.map((_, k) => <motion.i key={k} animate={{ width: k === i ? 18 : 6, opacity: k === i ? 1 : 0.35 }} />)}</div>
+            <div className="onb-dots">{STEPS.map((_, k) => <motion.i key={k} animate={{ width: k === i ? 18 : 6, opacity: k <= i ? 1 : 0.3 }} transition={{ duration: 0.3 }} />)}</div>
             <button className="onb-ghost" onClick={onDone}>Пропустить</button>
-            <button className="onb-next" onClick={() => (i < steps.length - 1 ? setI(i + 1) : onDone())}>{i < steps.length - 1 ? 'Дальше' : 'Начать'}</button>
+            <button className="onb-next" onClick={next}>{i < STEPS.length - 1 ? 'Дальше' : 'Начать'}</button>
           </div>
         </motion.div>
       </AnimatePresence>
-    </div>
+    </motion.div>
   )
 }
 
@@ -304,14 +351,14 @@ function Hints({ onDone }: { onDone: () => void }) {
 }
 
 /* ---------------- Demo shell ---------------- */
-const NAMES = ['Интерактив', 'Спотлайт', 'Сторис', 'Подсказки']
+const NAMES = ['Тур', 'Сторис', 'Подсказки']
 
 export function OnboardingDemo() {
   const [v, setV] = useState<number | null>(() => {
     const q = new URLSearchParams(location.search).get('onb')
     if (q) { try { sessionStorage.setItem('kv_onb', q) } catch { /* */ } }
     const s = q || (() => { try { return sessionStorage.getItem('kv_onb') } catch { return null } })()
-    return s ? Math.min(4, Math.max(1, Number(s) || 1)) : null
+    return s ? Math.min(3, Math.max(1, Number(s) || 1)) : null
   })
   const [run, setRun] = useState(0)
   const [active, setActive] = useState(true)
@@ -324,10 +371,9 @@ export function OnboardingDemo() {
       <AnimatePresence>
         {active && (
           <motion.div key={`${v}-${run}`} className="onb-root" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
-            {v === 1 && <Interactive onDone={done} />}
-            {v === 2 && <Spotlight onDone={done} />}
-            {v === 3 && <Stories onDone={done} />}
-            {v === 4 && <Hints onDone={done} />}
+            {v === 1 && <Tour onDone={done} />}
+            {v === 2 && <Stories onDone={done} />}
+            {v === 3 && <Hints onDone={done} />}
           </motion.div>
         )}
       </AnimatePresence>

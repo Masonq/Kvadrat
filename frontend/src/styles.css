@@ -736,3 +736,18 @@ body.sheet-open .feed { pointer-events: none; }
 .onb-chev i { display: block; height: 9px; }
 .onb-pill-tail { position: absolute; left: 26px; bottom: -6px; width: 12px; height: 12px; background: rgba(255,255,255,.95); rotate: 45deg; border-radius: 2px; }
 .onb-glow { position: absolute; border-radius: 99px; }
+
+/* tour */
+.onb-tour { position: absolute; inset: 0; pointer-events: none; }
+.onb-tour .onb-tip, .onb-block { pointer-events: auto; }
+.onb-block { position: absolute; display: block; }
+.onb-tip { width: auto; }
+.onb-tip-h { display: flex; align-items: center; gap: 8px; }
+.onb-try { flex: none; margin-left: auto; padding: 3px 9px; border-radius: 99px; background: rgba(255,45,85,.12); color: #ff2d55; font-size: 11px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.onb-tour .onb-heart { position: absolute; translate: -50% -50%; top: auto; }
+.onb-finger-wrap { z-index: 2; pointer-events: none; }
+.onb-tour.off, .onb-tour.off * { pointer-events: none !important; }
+.onb-finger { filter: drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(0 4px 14px rgba(0,0,0,.7)); }
+.onb-finger svg { fill: #fff; stroke: #0a0a0f; }
+.onb-ripple { border-color: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.35); }
+.onb-trail { box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
