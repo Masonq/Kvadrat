@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'motion/react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'motion/react'
-import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconMoodEmpty, IconX } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, IconChevronDown, IconMoodEmpty } from '@tabler/icons-react'
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { Reel } from '../components/Reel'
@@ -12,7 +12,7 @@ import { MapView } from '../components/MapView'
 import { Logo } from '../components/ui'
 import { DeskNav } from '../components/Chrome'
 import { fmt } from '../i18n'
-import { num } from '../format'
+import { num, priceParts } from '../format'
 import { pushHistory } from './Search'
 
 const PAGE = 12
@@ -162,7 +162,9 @@ export default function Feed() {
           </button>
           <div className="feed-tabs">
             {(['rent', 'daily', 'sale'] as Deal[]).map((d) => (
-              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>{dealLabel(d)}</button>
+              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>
+                {dealLabel(d)}{f.deal === d && <motion.i layoutId="feed-tab" className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+              </button>
             ))}
           </div>
           <button className="feed-filter" onClick={() => { setDraft(f); setFiltersOpen(true) }} aria-label={t.filters}>
@@ -170,7 +172,7 @@ export default function Feed() {
           </button>
         </div>
 
-        <div className="feed" ref={feed} data-lenis-prevent>
+        <div className={`feed ${loading && page === 1 && items.length ? 'reloading' : ''}`} ref={feed} data-lenis-prevent>
           {items.map((c, i) => (
             <div key={c.id} className="reel-wrap" data-idx={i}>
               {Math.abs(i - active) <= 3 ? (
@@ -203,24 +205,11 @@ export default function Feed() {
         {detail && cur && detail.id === cur.id ? <ListingBody d={detail} /> : <div className="lb"><div className="skeleton" style={{ height: 300 }} /></div>}
       </aside>
 
-      {/* mobile: details sheet */}
-      <AnimatePresence>
-        {detailsOpen && !isDesk && (
-          <>
-            <motion.div className="sheet-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDetailsOpen(false)} />
-            <motion.div className="sheet details-sheet" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 380, damping: 40 }}
-              drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
-              onDragEnd={(_, i) => { if (i.offset.y > 120 || i.velocity.y > 600) setDetailsOpen(false) }}>
-              <div className="sheet-grip" />
-              <button className="details-x" onClick={() => setDetailsOpen(false)} aria-label={t.close}><IconX size={18} /></button>
-              <div className="sheet-body" data-lenis-prevent onPointerDownCapture={(e) => e.stopPropagation()}>
-                {detail ? <ListingBody d={detail} /> : <div className="skeleton" style={{ height: 320, marginTop: 10 }} />}
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      {/* phones: details in a sheet (desktop shows them in the side panel) */}
+      <Sheet open={detailsOpen && !isDesk} onClose={() => setDetailsOpen(false)} className="details-sheet"
+        title={cur ? <span className="tnum">{priceParts(cur.price, cur.deal, t).main}<small> {priceParts(cur.price, cur.deal, t).per}</small></span> : ''}>
+        {detail ? <ListingBody d={detail} noPrice /> : <div className="skeleton" style={{ height: 320, marginTop: 10 }} />}
+      </Sheet>
 
       <Sheet open={!!mapOf} onClose={() => setMapOf(null)} title={mapOf ? (mapOf.district || t.on_map) : ''}>
         {mapOf?.lat && mapOf.lng && (

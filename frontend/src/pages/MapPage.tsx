@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
@@ -32,7 +33,9 @@ export default function MapPage() {
         <div className="map-page-top">
           <div className="feed-tabs">
             {(['rent', 'daily', 'sale'] as Deal[]).map((d) => (
-              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>{t[`deal_${d}`]}</button>
+              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>
+                {t[`deal_${d}`]}{f.deal === d && <motion.i layoutId="map-tab" className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+              </button>
             ))}
           </div>
           {n != null && <button className="map-page-count tnum" onClick={() => nav(`/?${filtersToQuery(f)}`)}>{num(n)} → {t.nav_feed}</button>}

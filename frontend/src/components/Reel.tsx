@@ -59,12 +59,12 @@ function ReelBase({ c, active, isNew, onDetails, onMap }: Props) {
   }
 
   return (
-    <section className="reel" data-id={c.id}>
+    <section className={`reel ${active ? 'on' : ''}`} data-id={c.id}>
       <div className="reel-photos" ref={strip} onClick={onTap}
         onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
         {photos.map((p, i) => (
-          <img key={i} src={p} alt="" referrerPolicy="no-referrer" draggable={false}
-            loading={i === 0 || (active && i < 3) ? 'eager' : 'lazy'} decoding="async" />
+          <div key={i} className="reel-slide"><img src={p} alt="" referrerPolicy="no-referrer" draggable={false}
+            loading={i === 0 || (active && i < 3) ? 'eager' : 'lazy'} decoding="async" /></div>
         ))}
       </div>
       {photos.length > 1 && <div className="reel-bars">{photos.map((_, i) => <i key={i} className={i <= slide ? 'on' : ''} />)}</div>}

@@ -56,7 +56,7 @@ function ListingCardBase({ c, compact }: { c: Card; compact?: boolean }) {
         )}
         <div className="lcard-price">
           <div><b className="tnum">{main}</b>{per && <small> {per}</small>}</div>
-          {compact && <div className="sub">{[c.district, c.m2 ? `${c.m2} ${t.m2}` : null].filter(Boolean).join(' · ')}</div>}
+          {compact && <div className="sub">{[c.district, c.m2 ? `${c.m2} ${t.m2}` : null].filter(Boolean).join(' · ') || '\u00a0'}</div>}
         </div>
         <span className="lcard-go"><IconArrowUpRight size={18} /></span>
       </div>

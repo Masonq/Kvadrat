@@ -39,7 +39,7 @@ function pillImage(fill: string, stroke: string) {
   return { width: w * s, height: h * s, data: new Uint8Array(g.getImageData(0, 0, w * s, h * s).data.buffer) }
 }
 
-export function MapView({ f, onPolygon, interactive = true, single, theme = 'dark', accent = '#8b7bff', onSelect, controls = true }: {
+export function MapView({ f, onPolygon, interactive = true, single, theme = 'dark', accent = '#ff2d55', onSelect, controls = true }: {
   f: Filters
   onPolygon?: (p: [number, number][]) => void
   interactive?: boolean
@@ -73,15 +73,15 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
       m.addImage('pill-good', pillImage('#3ddc97', 'rgba(0,0,0,0.25)'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
       m.addImage('pill-sel', pillImage(accent, '#ffffff'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
       m.addSource('poly', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-      m.addLayer({ id: 'poly-fill', type: 'fill', source: 'poly', paint: { 'fill-color': '#8b7bff', 'fill-opacity': 0.12 } })
-      m.addLayer({ id: 'poly-line', type: 'line', source: 'poly', paint: { 'line-color': '#b3a8ff', 'line-width': 2, 'line-dasharray': [2, 1.5] } })
+      m.addLayer({ id: 'poly-fill', type: 'fill', source: 'poly', paint: { 'fill-color': accent, 'fill-opacity': 0.12 } })
+      m.addLayer({ id: 'poly-line', type: 'line', source: 'poly', paint: { 'line-color': accent, 'line-width': 2, 'line-dasharray': [2, 1.5] } })
       if (single) {
         m.addSource('one', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [single.lng, single.lat] } } })
         if (single.exact) {
-          m.addLayer({ id: 'one-halo', type: 'circle', source: 'one', paint: { 'circle-radius': 22, 'circle-color': '#8b7bff', 'circle-opacity': 0.25 } })
-          m.addLayer({ id: 'one', type: 'circle', source: 'one', paint: { 'circle-radius': 8, 'circle-color': '#fff', 'circle-stroke-color': '#8b7bff', 'circle-stroke-width': 4 } })
+          m.addLayer({ id: 'one-halo', type: 'circle', source: 'one', paint: { 'circle-radius': 22, 'circle-color': accent, 'circle-opacity': 0.25 } })
+          m.addLayer({ id: 'one', type: 'circle', source: 'one', paint: { 'circle-radius': 8, 'circle-color': '#fff', 'circle-stroke-color': accent, 'circle-stroke-width': 4 } })
         } else {
-          m.addLayer({ id: 'one-area', type: 'circle', source: 'one', paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 12, 12, 14.5, 60, 17, 340], 'circle-color': '#8b7bff', 'circle-opacity': 0.18, 'circle-stroke-color': '#b3a8ff', 'circle-stroke-width': 1.5 } })
+          m.addLayer({ id: 'one-area', type: 'circle', source: 'one', paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 12, 12, 14.5, 60, 17, 340], 'circle-color': accent, 'circle-opacity': 0.16, 'circle-stroke-color': accent, 'circle-stroke-opacity': 0.7, 'circle-stroke-width': 1.5 } })
         }
         setLoaded(true)
         return
@@ -183,8 +183,8 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'dar
       g.clearRect(0, 0, r.width, r.height)
       if (pts.length < 2) return
       g.beginPath(); g.moveTo(...pts[0]); pts.forEach((p) => g.lineTo(...p)); g.closePath()
-      g.fillStyle = 'rgba(139,123,255,.16)'; g.fill()
-      g.lineWidth = 2.5; g.strokeStyle = '#b3a8ff'; g.lineJoin = 'round'; g.stroke()
+      g.fillStyle = 'rgba(255,45,85,.16)'; g.fill()
+      g.lineWidth = 2.5; g.strokeStyle = '#ff7a93'; g.lineJoin = 'round'; g.stroke()
     }
     const pd = (e: PointerEvent) => { down = true; pts = [pos(e)]; cv.setPointerCapture(e.pointerId) }
     const pm = (e: PointerEvent) => { if (!down) return; const p = pos(e); const l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 4) { pts.push(p); redraw() } }

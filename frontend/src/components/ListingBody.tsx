@@ -58,7 +58,7 @@ function Spark({ h }: { h: { t: string; p: number }[] }) {
 }
 
 /** Everything about one apartment below its photos. Used in the feed sheet, the desktop side panel and /l/:id. */
-export function ListingBody({ d, showMap = true }: { d: Detail; showMap?: boolean }) {
+export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail; showMap?: boolean; noPrice?: boolean }) {
   const { t, lang, favs, toggleFav, toast } = useStore()
   const [tr, setTr] = useState(d.translation || null)
   const [showTr, setShowTr] = useState(!!d.translation)
@@ -97,8 +97,8 @@ export function ListingBody({ d, showMap = true }: { d: Detail; showMap?: boolea
   return (
     <div className="lb">
       {!d.active && <div className="lb-gone">{t.gone}</div>}
-      <div className="lb-price tnum">{main}<small>{per}</small></div>
-      <h1 className="lb-title">{titleOf(d, t)}</h1>
+      {!noPrice && <div className="lb-price tnum">{main}<small>{per}</small></div>}
+      <h1 className={`lb-title ${noPrice ? 'first' : ''}`}>{titleOf(d, t)}</h1>
       <div className="lb-place"><IconMapPin size={16} />{[placeLine(d), d.address].filter(Boolean).join(', ') || '—'}<span className="dim"> · {ago(d.posted_at, t)}</span></div>
 
       {facts.length > 0 && (
@@ -120,7 +120,7 @@ export function ListingBody({ d, showMap = true }: { d: Detail; showMap?: boolea
       )}
 
       <div className="lb-actions">
-        <button className="btn btn-accent" onClick={() => openExternal(d.url)}>{fmt(t.open_source, sourceName(d))}<IconArrowUpRight size={17} /></button>
+        <button className="btn btn-accent" onClick={() => openExternal(d.url)}><span className="ell">{fmt(t.open_source, sourceName(d))}</span><IconArrowUpRight size={17} /></button>
         <button className={`icon-btn ${fav ? 'on' : ''}`} onClick={() => toggleFav(d.id)} aria-label={t.favorites}>{fav ? <IconHeartFilled size={20} /> : <IconHeart size={20} />}</button>
         <button className="icon-btn" onClick={() => shareListing(d.id, titleOf(d, t), toast, t.copied)} aria-label={t.share}><IconShare3 size={20} /></button>
       </div>

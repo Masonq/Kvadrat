@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useDragControls } from 'motion/react'
+import { createPortal } from 'react-dom'
 import { IconCheck, IconChevronDown, IconX } from '@tabler/icons-react'
 import { lockScroll } from '../motion'
 
@@ -47,40 +48,60 @@ export function Seg<T extends string>({ value, options, onChange, id }: { value:
   )
 }
 
-export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; footer?: ReactNode }) {
+let openSheets = 0
+
+/**
+ * Bottom sheet (centered dialog on desktop). Rendered in a portal above everything,
+ * dragged down by its header only so the content scrolls normally.
+ */
+export function Sheet({ open, onClose, title, children, footer, className = '' }: {
+  open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string
+}) {
+  const controls = useDragControls()
   useEffect(() => {
     if (!open) return
+    openSheets++
     lockScroll(true)
+    document.body.classList.add('sheet-open')
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', k)
-    return () => { lockScroll(false); window.removeEventListener('keydown', k) }
+    return () => {
+      openSheets = Math.max(0, openSheets - 1)
+      if (!openSheets) { lockScroll(false); document.body.classList.remove('sheet-open') }
+      window.removeEventListener('keydown', k)
+    }
   }, [open, onClose])
   const desktop = typeof window !== 'undefined' && window.innerWidth > 860
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
-        <>
-          <motion.div className="sheet-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.div
-            className="sheet" role="dialog" aria-modal
-            initial={desktop ? { opacity: 0, scale: 0.94 } : { y: '100%' }}
-            animate={desktop ? { opacity: 1, scale: 1 } : { y: 0 }}
-            exit={desktop ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
-            transition={{ type: 'spring', stiffness: 380, damping: 40 }}
-            drag={desktop ? false : 'y'} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(_, i) => { if (i.offset.y > 120 || i.velocity.y > 600) onClose() }}
-          >
+        <motion.div key="bd" className="sheet-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none' }}
+          transition={{ duration: 0.25 }} onClick={onClose} />
+      )}
+      {open && (
+        <motion.div
+          key="sheet" className={`sheet ${className}`} role="dialog" aria-modal
+          initial={desktop ? { opacity: 0, scale: 0.95, y: 12 } : { y: '100%' }}
+          animate={desktop ? { opacity: 1, scale: 1, y: 0 } : { y: 0 }}
+          exit={desktop ? { opacity: 0, scale: 0.97, y: 8, pointerEvents: 'none' } : { y: '100%', pointerEvents: 'none' }}
+          transition={{ type: 'spring', stiffness: 420, damping: 42, mass: 0.9 }}
+          drag={desktop ? false : 'y'} dragControls={controls} dragListener={false}
+          dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }}
+          onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 550) onClose() }}
+        >
+          <div className="sheet-handle" onPointerDown={(e) => controls.start(e)}>
             <div className="sheet-grip" />
             <div className="sheet-head">
               <h3>{title}</h3>
-              <button className="icon-btn" onClick={onClose} aria-label="close"><IconX size={18} /></button>
+              <button className="sheet-x" onClick={onClose} aria-label="close"><IconX size={18} /></button>
             </div>
-            <div className="sheet-body" data-lenis-prevent>{children}</div>
-            {footer && <div className="sheet-foot">{footer}</div>}
-          </motion.div>
-        </>
+          </div>
+          <div className="sheet-body" data-lenis-prevent>{children}</div>
+          {footer && <div className="sheet-foot">{footer}</div>}
+        </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
 
@@ -111,13 +132,15 @@ export function DropChip({ label, active, children, icon }: { label: ReactNode; 
 }
 
 export function Toast({ msg }: { msg: string | null }) {
-  return (
+  return createPortal(
     <AnimatePresence>
       {msg && (
-        <motion.div className="toast" initial={{ opacity: 0, y: 20, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}>
+        <motion.div key="toast" className="toast" initial={{ opacity: 0, y: 20, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 34 }}>
           {msg}
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { StoreProvider, useStore } from './store'
 import { BottomNav, Header } from './components/Chrome'
 import { Toast } from './components/ui'
@@ -45,7 +45,7 @@ function Shell() {
           <Route path="/districts" element={<Districts />} />
           <Route path="/faq" element={<Faq />} />
           <Route path="/admin" element={<Admin />} />
-          <Route path="*" element={<Feed />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
       <BottomNav />
