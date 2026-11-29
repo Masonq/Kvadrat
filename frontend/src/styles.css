@@ -819,3 +819,7 @@ html, body { overscroll-behavior-y: none; }
 .draw-bar-x { flex: none; width: 40px; height: 40px; border-radius: 99px; display: grid; place-items: center; background: rgba(255,255,255,.12); color: #fff; }
 .draw-bar-x:active { scale: .9; }
 .draw-hint { display: none; }
+/* iOS zooms into any field with text smaller than 16px — keep fields at 16px on touch devices */
+@media (hover: none) and (pointer: coarse) {
+  input, select, textarea, .input, .select select { font-size: 16px !important; }
+}
