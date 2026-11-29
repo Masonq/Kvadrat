@@ -7,7 +7,7 @@ import { api } from '../api'
 type D = { name: string; lat: number; lng: number; n: number }
 
 /** Mini map of districts: bubbles sized by number of listings, tap to (de)select. */
-export default function DistrictMap({ city, items, selected, onToggle }: { city: string; items: D[]; selected: string[]; onToggle: (name: string) => void }) {
+export default function DistrictMap({ city, items, selected, onToggle, className = 'dmap' }: { city: string; items: D[]; selected: string[]; onToggle: (name: string) => void; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MLMap | null>(null)
   const [ready, setReady] = useState(false)
@@ -31,7 +31,7 @@ export default function DistrictMap({ city, items, selected, onToggle }: { city:
     const b = new maplibregl.LngLatBounds()
     core.forEach((d) => b.extend([d.lng, d.lat]))
     const m = new maplibregl.Map({
-      container: box.current, style: STYLES.dark, bounds: b, fitBoundsOptions: { padding: 34 },
+      container: box.current, style: STYLES.dark, bounds: b, fitBoundsOptions: { padding: { top: 140, bottom: 200, left: 30, right: 30 } },
       attributionControl: false, dragRotate: false, pitchWithRotate: false, cooperativeGestures: false,
     })
     m.touchZoomRotate.disableRotation()
@@ -97,5 +97,5 @@ export default function DistrictMap({ city, items, selected, onToggle }: { city:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, ready, items, shapes])
 
-  return <div className="dmap" ref={box} />
+  return <div className={className} ref={box} />
 }
