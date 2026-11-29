@@ -50,6 +50,9 @@ sudo -u postgres psql -tAc "select 1 from pg_database where datname='kvadrat'" |
 .venv/bin/pip install -q -r backend/requirements.txt
 (cd backend && ../.venv/bin/python -m pytest -q tests) || { echo "TESTS FAILED"; exit 1; }
 (cd backend && ../.venv/bin/python -c "from app.scrape import init_db; init_db(); print('db ok')")
+# district outlines for the filter map (OpenStreetMap via Nominatim; built once, ~1 min)
+(cd backend && timeout 300 ../.venv/bin/python -m app.boundaries 2>&1 | tail -3) || echo "districts: failed (map falls back to bubbles)"
+mkdir -p reports && [ -f backend/data/districts.json ] && python3 -c "import json;d=json.load(open('backend/data/districts.json'));print(json.dumps({c:{'features':len(v['features']),'osm':[f['properties']['name'] for f in v['features'] if not f['properties']['approx']],'approx':[f['properties']['name'] for f in v['features'] if f['properties']['approx']]} for c,v in d.items()},ensure_ascii=False,indent=1))" > reports/districts.json || true
 
 # frontend
 (cd frontend && npm ci --no-audit --no-fund --loglevel=error && npm run build)

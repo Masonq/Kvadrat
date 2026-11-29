@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import html
 import secrets
 import time
@@ -341,6 +342,24 @@ def home(city: str = "beograd", deal: str = "rent", db: Session = Depends(get_db
     }
     _home_cache[key] = (time.time(), out)
     return out
+
+
+_DIST: dict = {"mtime": 0, "data": {}}
+
+
+@app.get("/api/districts/{city}")
+def districts_geo(city: str):
+    """District outlines (OSM; approximate cells where OSM has none) for the filter map."""
+    from .boundaries import OUT
+    if not OUT.exists():
+        raise HTTPException(404, "no boundaries yet")
+    m = OUT.stat().st_mtime
+    if m != _DIST["mtime"]:
+        _DIST.update(mtime=m, data=json.loads(OUT.read_text()))
+    fc = _DIST["data"].get(city)
+    if not fc:
+        raise HTTPException(404, "unknown city")
+    return JSONResponse(fc, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/api/meta")

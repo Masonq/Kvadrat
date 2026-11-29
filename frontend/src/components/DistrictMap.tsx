@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent } from 'maplibre-gl'
 import { STYLES, FONT } from './MapView'
+import { api } from '../api'
 
 type D = { name: string; lat: number; lng: number; n: number }
 
 /** Mini map of districts: bubbles sized by number of listings, tap to (de)select. */
-export default function DistrictMap({ items, selected, onToggle }: { items: D[]; selected: string[]; onToggle: (name: string) => void }) {
+export default function DistrictMap({ city, items, selected, onToggle }: { city: string; items: D[]; selected: string[]; onToggle: (name: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MLMap | null>(null)
   const [ready, setReady] = useState(false)
+  const [shapes, setShapes] = useState(false)
   const toggle = useRef(onToggle)
   toggle.current = onToggle
 
@@ -35,6 +37,21 @@ export default function DistrictMap({ items, selected, onToggle }: { items: D[];
     m.touchZoomRotate.disableRotation()
     m.on('load', () => {
       m.addSource('d', { type: 'geojson', data: data(selected) })
+      m.addSource('shapes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'name' })
+      m.addLayer({ id: 'shape-fill', type: 'fill', source: 'shapes', paint: {
+        'fill-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ff2d55', '#ffffff'],
+        'fill-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 0.38, 0.05],
+        'fill-opacity-transition': { duration: 250 },
+      } })
+      m.addLayer({ id: 'shape-line', type: 'line', source: 'shapes', paint: {
+        'line-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ff2d55', 'rgba(255,255,255,0.35)'],
+        'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2, 1],
+      } })
+      api<{ type: "FeatureCollection"; features: any[] }>(`/api/districts/${city}`).then((fc) => {
+        if (!fc.features?.length || !map.current) return
+        ;(m.getSource('shapes') as GeoJSONSource).setData(fc as any)
+        setShapes(true)
+      }).catch(() => {})
       m.addLayer({ id: 'd-halo', type: 'circle', source: 'd', paint: {
         'circle-radius': ['interpolate', ['linear'], ['get', 'n'], 0, 8, 50, 13, 200, 19, 400, 24],
         'circle-color': ['case', ['get', 'sel'], '#ff2d55', '#ffffff'],
@@ -52,7 +69,8 @@ export default function DistrictMap({ items, selected, onToggle }: { items: D[];
         'text-field': ['to-string', ['get', 'n']], 'text-font': FONT, 'text-size': 10.5, 'text-allow-overlap': true,
       }, paint: { 'text-color': ['case', ['get', 'sel'], '#ffffff', 'rgba(255,255,255,0.9)'] } })
       const click = (e: MapLayerMouseEvent) => { const f = e.features?.[0]; if (f) toggle.current(f.properties!.name as string) }
-      for (const l of ['d-halo', 'd-label']) {
+      m.on('click', 'shape-fill', (e: MapLayerMouseEvent) => { const f = e.features?.[0]; if (f && !m.queryRenderedFeatures(e.point, { layers: ['d-halo'] }).length) toggle.current(f.properties!.name as string) })
+      for (const l of ['d-halo', 'd-label', 'shape-fill']) {
         m.on('click', l, click)
         m.on('mouseenter', l, () => { m.getCanvas().style.cursor = 'pointer' })
         m.on('mouseleave', l, () => { m.getCanvas().style.cursor = '' })
@@ -62,13 +80,22 @@ export default function DistrictMap({ items, selected, onToggle }: { items: D[];
     map.current = m
     return () => { m.remove(); map.current = null; setReady(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.map((d) => d.name).join()])
+  }, [city, items.map((d) => d.name).join()])
 
   useEffect(() => {
     if (!ready || !map.current) return
-    ;(map.current.getSource('d') as GeoJSONSource | undefined)?.setData(data(selected))
+    const m = map.current
+    ;(m.getSource('d') as GeoJSONSource | undefined)?.setData(data(selected))
+    if (shapes) for (const d of items) m.setFeatureState({ source: 'shapes', id: d.name }, { sel: selected.includes(d.name) })
+    if (shapes) {
+      m.setPaintProperty('d-halo', 'circle-radius', ['interpolate', ['linear'], ['get', 'n'], 0, 0, 1, 9, 100, 11, 400, 13])
+      m.setPaintProperty('d-halo', 'circle-opacity', ['case', ['get', 'sel'], 1, 0.9])
+      m.setPaintProperty('d-halo', 'circle-color', ['case', ['get', 'sel'], '#ff2d55', '#1b1b24'])
+      m.setPaintProperty('d-n', 'text-color', '#ffffff')
+      m.setLayoutProperty('d-label', 'text-offset', [0, 1.3])
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, ready, items])
+  }, [selected, ready, items, shapes])
 
   return <div className="dmap" ref={box} />
 }

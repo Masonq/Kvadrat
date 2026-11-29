@@ -99,7 +99,7 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
           {f.districts.length > 0 && <button type="button" className="flabel-reset" onClick={() => upd({ districts: [] })}>{t.clear}</button>}
         </div>
         <Suspense fallback={<div className="dmap lazy-ph" />}>
-          <DistrictMap items={districts} selected={f.districts} onToggle={(name) => upd({ districts: toggle(f.districts, name) })} />
+          <DistrictMap city={f.city} items={districts} selected={f.districts} onToggle={(name) => upd({ districts: toggle(f.districts, name) })} />
         </Suspense>
         <div className="dchips">
           {shownD.map((d) => {
