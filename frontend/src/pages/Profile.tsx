@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  IconBell, IconBrandTelegram, IconChevronRight, IconHeart, IconHelp, IconHistory, IconLogout, IconSettings, IconShieldLock, IconTrash, IconUser, IconHandFinger, IconBuildingEstate, IconRosette, IconUserEdit, IconPlus } from '@tabler/icons-react'
+  IconBell, IconBrandTelegram, IconChevronRight, IconHeart, IconHelp, IconHistory, IconLogout, IconSettings, IconShieldLock, IconTrash, IconUser, IconHandFinger, IconBuildingEstate, IconRosette, IconUserEdit, IconPlus, IconTrendingDown } from '@tabler/icons-react'
 import { api, emptyFilters, filtersToQuery, queryToFilters, type City, type Filters } from '../api'
 import { useStore } from '../store'
 import { resetTours } from '../components/Onboarding'
@@ -29,6 +29,8 @@ export default function Profile() {
   const { t, user, askLogin, logout, favs, city, setCity } = useStore()
   const t2 = useT2()
   const [edit, setEdit] = useState(false)
+  const [alerts, setAlerts] = useState(true)
+  useEffect(() => { if (user) api<{ price_alerts: boolean }>('/api/profile').then((p) => setAlerts(p.price_alerts !== false)).catch(() => {}) }, [user])
   const nav = useNavigate()
   const [searches, setSearches] = useState<Saved[] | null>(null)
   const [hist, setHist] = useState<string[]>([])
@@ -140,6 +142,11 @@ export default function Profile() {
               <IconBell size={22} />
               <div className="grow"><b>{t.notifications}</b><span>{t.notif_sub}</span></div>
               <Toggle on={allOn} onChange={setAll} label={t.notifications} />
+            </div>
+            <div className="prow">
+              <IconTrendingDown size={22} />
+              <div className="grow"><b>{t2.alerts}</b><span>{t2.alerts_s}</span></div>
+              <Toggle on={alerts} onChange={(v) => { setAlerts(v); api('/api/profile', { body: { price_alerts: v } }).catch(() => {}) }} label={t2.alerts} />
             </div>
           </div>
 

@@ -53,6 +53,7 @@ MIGRATIONS = [
     ("users", "avatar", "VARCHAR(200)"), ("users", "slug", "VARCHAR(40) UNIQUE"), ("users", "ref_code", "VARCHAR(12) UNIQUE"),
     ("users", "referred_by", "INTEGER"), ("users", "bump_credits", "INTEGER"), ("users", "partner", "BOOLEAN"),
     ("users", "trusted", "BOOLEAN"), ("users", "banned", "BOOLEAN"),
+    ("favorites", "notified_price", "INTEGER"), ("users", "price_alerts", "BOOLEAN"),
 ]
 
 
@@ -314,8 +315,11 @@ def job(name: str, arg: str | None = None):
             stats["geocoded"] = geocode.run(60)
             post_process(http, stats)
             try:
+                from . import api  # noqa: F401 — loads accounts/engage in the right order (they import api)
                 from . import accounts
                 stats["partners"] = accounts.recheck_partners(30)
+                from . import engage
+                stats["price_drops"] = engage.price_drops()
             except Exception as e:  # never break the crawl because of partner checks
                 stats["partners_err"] = str(e)[:200]
         elif name == "full":

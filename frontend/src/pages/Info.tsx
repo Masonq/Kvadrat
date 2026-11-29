@@ -142,6 +142,35 @@ function Moderation() {
   )
 }
 
+function Reports() {
+  const [g, setG] = useState<any[] | null>(null)
+  const load = () => api<{ groups: any[] }>('/api/admin/reports').then((r) => setG(r.groups)).catch(() => {})
+  useEffect(() => { load() }, [])
+  const act = async (lid: number, action: string) => {
+    setG((x) => (x || []).filter((y) => y.listing.id !== lid))
+    await api(`/api/admin/reports/${lid}`, { body: { action } }).catch(() => {})
+  }
+  const lbl: Record<string, string> = { scam: 'Prevara', gone: 'Izdat/prodat', price: 'Cena', photos: 'Slike', agent: 'Agencija', other: 'Drugo' }
+  if (!g) return null
+  return (
+    <div className="pcard">
+      <h3 className="ph">Reports · {g.length}</h3>
+      {g.length === 0 && <p className="muted" style={{ fontSize: 14 }}>—</p>}
+      {g.map((x) => (
+        <div key={x.listing.id} className="mod-item">
+          <b>{x.listing.title || x.listing.district} · € {x.listing.price} · {x.listing.source}{x.listing.hidden_reason === 'reports' ? ' · скрыто' : ''}</b>
+          {x.items.map((r: any) => <span key={r.id} className="muted">• {lbl[r.reason] || r.reason}{r.text ? ` — ${r.text}` : ''}</span>)}
+          <div className="mod-act">
+            <a className="btn btn-ghost btn-sm" href={`/l/${x.listing.id}`} target="_blank" rel="noreferrer">Open</a>
+            <button className="btn btn-primary btn-sm" onClick={() => act(x.listing.id, 'hide')}>Hide</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => act(x.listing.id, 'dismiss')}>Dismiss</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function Admin() {
   const [d, setD] = useState<AdminData | null>(null)
   const [h, setH] = useState('')
@@ -156,6 +185,7 @@ export function Admin() {
         <p>users {d.users} · searches {d.searches}</p></div></section>
       <div className="wrap" style={{ display: 'grid', gap: 28 }}>
         <Moderation />
+        <Reports />
         {d.ai && (
           <div className="pcard">
             <h3 className="ph">AI / перевод</h3>

@@ -4,6 +4,7 @@ import json
 
 import httpx
 import html
+import re
 import secrets
 import time
 from datetime import timedelta
@@ -275,9 +276,6 @@ def listing(lid: int, lang: str = "sr", db: Session = Depends(get_db)):
         if canon:
             x = canon
     _live_detail(db, x)
-    if x.source == "user":
-        x.views = (x.views or 0) + 1
-        db.commit()
     d = card(x)
     if x.source == "user":
         d["contacts"] = {k: v for k, v in (x.contacts or {}).items() if k != "owner"}
@@ -483,7 +481,11 @@ def fav_add(lid: int, user: User = Depends(need_user), db: Session = Depends(get
     if not db.get(Listing, lid):
         raise HTTPException(404)
     if not db.scalar(select(Favorite).where(Favorite.user_id == user.id, Favorite.listing_id == lid)):
-        db.add(Favorite(user_id=user.id, listing_id=lid))
+        x = db.get(Listing, lid)
+        db.add(Favorite(user_id=user.id, listing_id=lid, notified_price=x.price))
+        if x.source == "user" and x.owner_id != user.id:
+            from .engage import bump_day
+            bump_day(db, lid, "favs")
         db.commit()
     return {"ok": True}
 
@@ -503,7 +505,7 @@ def fav_sync(body: IdsBody, user: User = Depends(need_user), db: Session = Depen
     valid = set(db.scalars(select(Listing.id).where(Listing.id.in_(body.ids[:300]))))
     for i in body.ids[:300]:
         if i in valid and i not in have:
-            db.add(Favorite(user_id=user.id, listing_id=i))
+            db.add(Favorite(user_id=user.id, listing_id=i, notified_price=db.scalar(select(Listing.price).where(Listing.id == i))))
             have.add(i)
     db.commit()
     return {"ids": sorted(have)}
@@ -574,11 +576,12 @@ def share_page(lid: int, db: Session = Depends(get_db)):
         price = f"{int(x.price):,}".replace(",", ".") + per if x.price else ""
         title = html.escape(f"{price} · {x.title or 'Stan'}")
         desc_ = html.escape(", ".join(filter(None, [x.district, x.area, f"{x.m2:g} m²" if x.m2 else None])))
-        img = (x.photos or [""])[0]
-        img = SITE_URL + img if img.startswith("/") else img
+        img = f"{SITE_URL}/api/listings/{x.id}/card.png?f=og&v={int(x.price or 0)}"
         tags = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc_}">'
-                f'<meta property="og:image" content="{html.escape(img)}"><meta name="twitter:card" content="summary_large_image">'
+                f'<meta property="og:image" content="{html.escape(img)}"><meta property="og:image:width" content="1200">'
+                f'<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
                 f'<title>{title} — Kvadrat</title>')
+        page = re.sub(r'<meta property="og:(title|description|image)"[^>]*>', "", page)
         page = page.replace("<title>Kvadrat</title>", "").replace("</head>", tags + "</head>", 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
@@ -591,7 +594,8 @@ def agent_page(slug: str, db: Session = Depends(get_db)):
         n = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status == "active")) or 0
         title = html.escape(f"{u.agency or u.name} — {n} stanova na Kvadrat")
         tags = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="Beograd · Novi Sad">'
-                f'<title>{title}</title>')
+                f'<meta property="og:image" content="{SITE_URL}/og.jpg"><title>{title}</title>')
+        page = re.sub(r'<meta property="og:(title|description|image)"[^>]*>', "", page)
         page = page.replace("<title>Kvadrat</title>", "").replace("</head>", tags + "</head>", 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
@@ -632,3 +636,8 @@ def sitemap(db: Session = Depends(get_db)):
         urls += [f"<url><loc>{SITE_URL}/l/{i}</loc>" + (f"<lastmod>{d.date().isoformat()}</lastmod>" if d else "") + "</url>" for i, d in ids]
         _sm_cache[:] = [time.time(), '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"]
     return Response(_sm_cache[1], media_type="application/xml")
+
+
+from .engage import router as _engage_router  # noqa: E402
+
+app.include_router(_engage_router)

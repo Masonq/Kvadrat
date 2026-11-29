@@ -6,6 +6,7 @@ import { api } from '../api'
 import { useStore } from '../store'
 import { f2, useT2 } from '../i18n2'
 import { LoginGate } from '../components/Auth'
+import { Stats } from '../components/Stats'
 import { num, priceParts, roomsLabel } from '../format'
 
 type Mine = {
@@ -61,6 +62,7 @@ export default function My() {
           <Link to="/post" className="btn btn-accent">{t2.post}</Link>
         </motion.div>
       )}
+      {items && items.length > 0 && <Stats />}
       <div className="my-list">
         <AnimatePresence initial={false}>
           {(items || []).map((x, i) => {

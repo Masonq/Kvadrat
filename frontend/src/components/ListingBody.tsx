@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   IconArrowUpRight, IconBuilding, IconHeart, IconHeartFilled, IconLanguage, IconMapPin, IconRuler2, IconShare3, IconStairs,
-  IconTrendingDown, IconTrendingUp, IconArmchair, IconBrandTelegram, IconBrandWhatsapp, IconPhone, IconMessageCircle, IconRosette, IconDownload, IconChevronRight,
+  IconTrendingDown, IconTrendingUp, IconArmchair, IconBrandTelegram, IconBrandWhatsapp, IconPhone, IconMessageCircle, IconRosette, IconDownload, IconChevronRight, IconFlag, IconCheck,
 } from '@tabler/icons-react'
 import { api, type Detail } from '../api'
 import { useStore } from '../store'
@@ -11,6 +11,8 @@ import { fmt } from '../i18n'
 import { openExternal } from '../tg'
 import { MapView } from './MapView'
 import { useT2 } from '../i18n2'
+import { trackView } from '../track'
+import { Sheet } from './ui'
 import type { Contacts, Owner } from '../api'
 
 const cache = new Map<number, Detail>()
@@ -62,7 +64,7 @@ export function useDetail(id: number | null) {
 }
 
 export function shareListing(id: number, title: string, toast: (s: string) => void, copied: string) {
-  const url = `${location.origin}/l/${id}`
+  const url = `${location.origin}/l/${id}?src=share`
   if (navigator.share) navigator.share({ url, title }).catch(() => {})
   else navigator.clipboard?.writeText(url).then(() => toast(copied)).catch(() => {})
 }
@@ -146,11 +148,47 @@ function ShareImages({ id }: { id: number }) {
   )
 }
 
+const REASONS = ['scam', 'gone', 'price', 'photos', 'agent', 'other'] as const
+
+/** «Report» — anyone can flag a listing; three scam/gone reports hide it until an admin looks. */
+function ReportSheet({ id, open, onClose }: { id: number; open: boolean; onClose: () => void }) {
+  const t2 = useT2()
+  const { toast } = useStore()
+  const [r, setR] = useState<string | null>(null)
+  const [txt, setTxt] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (open) { setR(null); setTxt('') } }, [open])
+  const send = async () => {
+    if (!r) return
+    setBusy(true)
+    await api(`/api/listings/${id}/report`, { body: { reason: r, text: txt } }).catch(() => {})
+    setBusy(false)
+    onClose()
+    toast(t2.rep_thanks)
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title={t2.rep_title}
+      footer={<button className="btn btn-primary" style={{ width: '100%' }} disabled={!r || busy} onClick={send}>{t2.rep_send}</button>}>
+      <div className="rep">
+        {REASONS.map((k) => (
+          <button key={k} type="button" className={`rep-opt ${r === k ? 'on' : ''}`} onClick={() => setR(k)}>
+            <span className="rep-dot">{r === k && <IconCheck size={14} stroke={3} />}</span>{t2[`rep_${k}` as 'rep_scam']}
+          </button>
+        ))}
+        <textarea className="input" rows={3} placeholder={t2.rep_ph} value={txt} onChange={(e) => setTxt(e.target.value)} />
+      </div>
+    </Sheet>
+  )
+}
+
 /** Everything about one apartment below its photos. Used in the feed sheet, the desktop side panel and /l/:id. */
 export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail; showMap?: boolean; noPrice?: boolean }) {
   const { t, lang, favs, toggleFav, toast, user } = useStore()
   const direct = !!d.direct
   const mine = !!user && !!d.owner && d.owner.id === user.id
+  const t2 = useT2()
+  const [rep, setRep] = useState(false)
+  useEffect(() => { if (d.direct && !mine) trackView(d.id) }, [d.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [tr, setTr] = useState(d.translation || null)
   const [showTr, setShowTr] = useState(!!d.translation)
   const [trLoading, setTrLoading] = useState(false)
@@ -214,9 +252,10 @@ export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail;
       {direct && d.contacts && <ContactBtns id={d.id} c={d.contacts} />}
       <div className={`lb-actions ${direct ? 'direct' : ''}`}>
         {!direct && <button className="btn btn-accent" onClick={() => openExternal(d.url)}><span className="ell">{fmt(t.open_source, sourceName(d))}</span><IconArrowUpRight size={17} /></button>}
-        <button className={`icon-btn ${fav ? 'on' : ''}`} onClick={() => toggleFav(d.id)} aria-label={t.favorites}>{fav ? <IconHeartFilled size={20} /> : <IconHeart size={20} />}</button>
-        <button className="icon-btn" onClick={() => shareListing(d.id, titleOf(d, t), toast, t.copied)} aria-label={t.share}><IconShare3 size={20} /></button>
+        <button className={`icon-btn lb-fav ${fav ? 'on' : ''}`} onClick={() => toggleFav(d.id)} aria-label={t.favorites}>{fav ? <IconHeartFilled size={20} /> : <IconHeart size={20} />}</button>
+        <button className="icon-btn lb-share" onClick={() => shareListing(d.id, titleOf(d, t), toast, t.copied)} aria-label={t.share}><IconShare3 size={20} /></button>
       </div>
+      <ReportSheet id={d.id} open={rep} onClose={() => setRep(false)} />
       {!direct && <p className="lb-hint">{t.contact_hint}</p>}
 
       {d.description && (
@@ -285,6 +324,7 @@ export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail;
           </div>
         </section>
       )}
+      {!mine && <button className="lb-report" onClick={() => setRep(true)}><IconFlag size={16} />{t2.rep_title}</button>}
     </div>
   )
 }

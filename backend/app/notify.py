@@ -46,7 +46,7 @@ def caption(x: Listing, lang: str, search_name: str) -> str:
 
 def send_listing(user: User, x: Listing, search_name: str) -> bool:
     lang = user.lang if user.lang in T else "sr"
-    url = f"{SITE_URL}/l/{x.id}"
+    url = f"{SITE_URL}/l/{x.id}?src=bot"
     kb = {"inline_keyboard": [[{"text": T[lang]["open"], "web_app": {"url": url}}],
                               [{"text": T[lang]["source"], "url": x.url}]]}
     photo = photo_for_tg((x.photos or [None])[0])

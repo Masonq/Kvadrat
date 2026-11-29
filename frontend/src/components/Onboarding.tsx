@@ -155,6 +155,8 @@ const TX = {
 "map_t": "Карта",
 "map_s_touch": "Обведи пальцем район — покажем квартиры только там.",
 "map_s_mouse": "Обведи район мышкой — покажем квартиры только там.",
+"post_t": "Разместить квартиру",
+"post_s": "Сдаёте или продаёте? Объявление за 2 минуты, бесплатно — с фото, картой и контактами.",
 "try": "Попробуй",
 "next": "Дальше",
 "start": "Начать",
@@ -195,6 +197,8 @@ const TX = {
 "map_t": "Mapa",
 "map_s_touch": "Ocrtaj prstom kraj — prikazaćemo stanove samo tamo.",
 "map_s_mouse": "Ocrtaj kraj mišem — prikazaćemo stanove samo tamo.",
+"post_t": "Objavi stan",
+"post_s": "Izdajete ili prodajete? Oglas za 2 minuta, besplatno — sa slikama, mapom i kontaktima.",
 "try": "Probaj",
 "next": "Dalje",
 "start": "Počni",
@@ -235,6 +239,8 @@ const TX = {
 "map_t": "Map",
 "map_s_touch": "Draw an area with your finger — we show apartments only there.",
 "map_s_mouse": "Draw an area with the mouse — we show apartments only there.",
+"post_t": "Post a flat",
+"post_s": "Renting out or selling? A listing in 2 minutes, free — with photos, map and contacts.",
 "try": "Try it",
 "next": "Next",
 "start": "Start",
@@ -287,6 +293,7 @@ function feedSteps(): Step[] {
       : { target: () => rectOf('.reel.on .reel-more', 6), gesture: 'tap', pass: true, t: L.more_t, s: L.more_s, wait: waitDetails },
     { target: () => rectOf('.feed-filter', 6), t: L.filt_t, s: L.filt_s },
     { target: () => rectOf(big ? '.feed-rail a[href="/map"]' : '.bottom-nav a[href="/map"]', 2), t: L.map_t, s: touch ? L.map_s_touch : L.map_s_mouse },
+    { target: () => rectOf(big ? '.feed-rail .desk-post' : '.bottom-nav .bn-post', 2), t: L.post_t, s: L.post_s },
   ]
   return steps
 }

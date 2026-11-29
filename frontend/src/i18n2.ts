@@ -2,6 +2,13 @@
 import { useStore } from './store'
 
 const sr = {
+  rep_title: 'Prijavi oglas', rep_btn: 'Prijavi', rep_send: 'Pošalji', rep_ph: 'Detalji (nije obavezno)', rep_thanks: 'Hvala! Proverićemo oglas.',
+  rep_scam: 'Prevara / traže uplatu unapred', rep_gone: 'Već izdat ili prodat', rep_price: 'Cena nije tačna', rep_photos: 'Slike ne odgovaraju', rep_agent: 'Agencija se predstavlja kao vlasnik', rep_other: 'Drugo',
+  st_title: 'Statistika', st_impr: 'Prikazi', st_views: 'Pregledi', st_contacts: 'Kontakti', st_favs: 'U omiljenim', st_src: 'Odakle dolaze', st_empty: 'Podaci se pojavljuju čim neko vidi vaš oglas.',
+  st_7: '7 dana', st_30: '30 dana', st_vs: 'u odnosu na prethodni period',
+  src_feed: 'Feed', src_map: 'Mapa', src_search: 'Pretraga', src_tg: 'Vaš Telegram kanal', src_share: 'Podeljeni link', src_widget: 'Vidžet na sajtu', src_agent: 'Vaša stranica', src_bot: 'Bot obaveštenja', src_direct: 'Direktno',
+  alerts: 'Pad cene u omiljenim', alerts_s: 'Bot javlja kada stan iz omiljenih pojeftini',
+  t_sell: 'Izdajem', t_sell_s: 'Dugoročno, mesečno', t_daily_s: 'Cena po noći', t_sale: 'Prodajem', t_sale_s: 'Ukupna cena', city_h: 'Grad',
   features: 'Pogodnosti', bio: 'O vama', bio_ph: 'Par reči za klijente: iskustvo, delovi grada…', photo: 'Fotografija', change_photo: 'Promeni fotografiju', role: 'Ko ste vi', page_link: 'Adresa stranice', saved: 'Sačuvano', listings_h: 'Oglasi', my_s: 'Statistika, podizanje, izmene', partner_s: 'Besplatna reklama i bez limita', edit_s: 'Ime, kontakti, fotografija', login_cta: 'Prijavi se', login_cta_s: 'Sačuvane pretrage, obaveštenja i objavljivanje stanova',
   // login
   login_title: 'Prijava preko Telegrama',
@@ -31,7 +38,7 @@ const sr = {
   price: 'Cena', area: 'Površina', rooms: 'Sobe', floor: 'Sprat', of_floors: 'od', deposit: 'Depozit',
   furn: 'Nameštaj', furn_yes: 'Namešten', furn_semi: 'Polu', furn_no: 'Prazan',
   feat_pets: 'Kućni ljubimci', feat_elev: 'Lift', feat_park: 'Parking', feat_terr: 'Terasa', feat_ac: 'Klima',
-  ph_add: 'Dodaj fotografije', ph_hint: 'Najmanje 3, do 20. Prva je naslovna — redosled menjate strelicama.',
+  ph_add: 'Dodaj fotografije', ph_hint: 'Najmanje 3, do 20. Prva je naslovna — redosled menjate prevlačenjem (zadržite sliku).',
   ph_cover: 'Naslovna', uploading: 'Otpremanje…',
   desc_ph: 'Opišite stan: stanje, šta je u blizini, uslovi…', ai_btn: 'Sredi tekst uz AI', ai_wait: 'AI piše…',
   contacts_hint: 'Kako da vas kupci kontaktiraju? Bar jedan način.',
@@ -76,6 +83,13 @@ const sr = {
 type Dict = typeof sr
 
 const ru: Dict = {
+  rep_title: 'Пожаловаться', rep_btn: 'Пожаловаться', rep_send: 'Отправить', rep_ph: 'Подробности (необязательно)', rep_thanks: 'Спасибо! Проверим объявление.',
+  rep_scam: 'Мошенничество / просят предоплату', rep_gone: 'Уже сдана или продана', rep_price: 'Неверная цена', rep_photos: 'Фото не соответствуют', rep_agent: 'Агентство выдаёт себя за собственника', rep_other: 'Другое',
+  st_title: 'Статистика', st_impr: 'Показы', st_views: 'Просмотры', st_contacts: 'Контакты', st_favs: 'В избранном', st_src: 'Откуда приходят', st_empty: 'Данные появятся, как только объявление кто-то увидит.',
+  st_7: '7 дней', st_30: '30 дней', st_vs: 'к прошлому периоду',
+  src_feed: 'Лента', src_map: 'Карта', src_search: 'Поиск', src_tg: 'Ваш Telegram-канал', src_share: 'Ссылка, которой поделились', src_widget: 'Виджет на сайте', src_agent: 'Ваша страница', src_bot: 'Уведомления бота', src_direct: 'Напрямую',
+  alerts: 'Снижение цены в избранном', alerts_s: 'Бот напишет, когда квартира из избранного подешевеет',
+  t_sell: 'Сдаю', t_sell_s: 'Надолго, помесячно', t_daily_s: 'Цена за ночь', t_sale: 'Продаю', t_sale_s: 'Полная стоимость', city_h: 'Город',
   features: 'Удобства', bio: 'О себе', bio_ph: 'Пару слов для клиентов: опыт, районы…', photo: 'Фото', change_photo: 'Сменить фото', role: 'Кто вы', page_link: 'Адрес страницы', saved: 'Сохранено', listings_h: 'Объявления', my_s: 'Статистика, поднятие, правки', partner_s: 'Бесплатная реклама и без лимита', edit_s: 'Имя, контакты, фото', login_cta: 'Войти', login_cta_s: 'Сохранённые поиски, уведомления и размещение квартир',
   login_title: 'Вход через Telegram',
   login_sub: 'Откроем наш официальный бот. Там подтвердите вход одним нажатием — и возвращайтесь сюда, вы уже будете в аккаунте.',
@@ -101,7 +115,7 @@ const ru: Dict = {
   price: 'Цена', area: 'Площадь', rooms: 'Комнаты', floor: 'Этаж', of_floors: 'из', deposit: 'Депозит',
   furn: 'Мебель', furn_yes: 'С мебелью', furn_semi: 'Частично', furn_no: 'Без мебели',
   feat_pets: 'Можно с животными', feat_elev: 'Лифт', feat_park: 'Парковка', feat_terr: 'Терраса', feat_ac: 'Кондиционер',
-  ph_add: 'Добавить фото', ph_hint: 'Минимум 3, до 20. Первое — обложка, порядок — стрелками на фото.',
+  ph_add: 'Добавить фото', ph_hint: 'Минимум 3, до 20. Первое — обложка, порядок меняйте перетаскиванием (удерживайте фото).',
   ph_cover: 'Обложка', uploading: 'Загружаем…',
   desc_ph: 'Опишите квартиру: состояние, что рядом, условия…', ai_btn: 'Улучшить текст с ИИ', ai_wait: 'ИИ пишет…',
   contacts_hint: 'Как с вами связаться? Хотя бы один способ.',
@@ -138,6 +152,13 @@ const ru: Dict = {
 }
 
 const en: Dict = {
+  rep_title: 'Report listing', rep_btn: 'Report', rep_send: 'Send', rep_ph: 'Details (optional)', rep_thanks: 'Thanks! We will check it.',
+  rep_scam: 'Scam / asks to pay in advance', rep_gone: 'Already rented or sold', rep_price: 'Wrong price', rep_photos: 'Photos do not match', rep_agent: 'Agency posing as owner', rep_other: 'Other',
+  st_title: 'Statistics', st_impr: 'Impressions', st_views: 'Views', st_contacts: 'Contacts', st_favs: 'Saved', st_src: 'Where they come from', st_empty: 'Numbers appear as soon as someone sees your listing.',
+  st_7: '7 days', st_30: '30 days', st_vs: 'vs previous period',
+  src_feed: 'Feed', src_map: 'Map', src_search: 'Search', src_tg: 'Your Telegram channel', src_share: 'Shared link', src_widget: 'Website widget', src_agent: 'Your page', src_bot: 'Bot alerts', src_direct: 'Direct',
+  alerts: 'Price drops in saved', alerts_s: 'The bot tells you when a saved flat gets cheaper',
+  t_sell: 'Renting out', t_sell_s: 'Long-term, monthly', t_daily_s: 'Price per night', t_sale: 'Selling', t_sale_s: 'Full price', city_h: 'City',
   features: 'Amenities', bio: 'About you', bio_ph: 'A few words for clients: experience, areas…', photo: 'Photo', change_photo: 'Change photo', role: 'Who are you', page_link: 'Page address', saved: 'Saved', listings_h: 'Listings', my_s: 'Stats, bumps, edits', partner_s: 'Free promotion and no limit', edit_s: 'Name, contacts, photo', login_cta: 'Sign in', login_cta_s: 'Saved searches, alerts and posting flats',
   login_title: 'Sign in with Telegram',
   login_sub: 'We will open our official bot. Confirm the sign-in there with one tap — and come back, you will already be signed in.',
@@ -163,7 +184,7 @@ const en: Dict = {
   price: 'Price', area: 'Area', rooms: 'Rooms', floor: 'Floor', of_floors: 'of', deposit: 'Deposit',
   furn: 'Furniture', furn_yes: 'Furnished', furn_semi: 'Partly', furn_no: 'Unfurnished',
   feat_pets: 'Pets allowed', feat_elev: 'Elevator', feat_park: 'Parking', feat_terr: 'Terrace', feat_ac: 'A/C',
-  ph_add: 'Add photos', ph_hint: 'At least 3, up to 20. The first one is the cover — reorder with the arrows.',
+  ph_add: 'Add photos', ph_hint: 'At least 3, up to 20. The first one is the cover — hold and drag to reorder.',
   ph_cover: 'Cover', uploading: 'Uploading…',
   desc_ph: 'Describe the flat: condition, what’s nearby, terms…', ai_btn: 'Polish with AI', ai_wait: 'AI is writing…',
   contacts_hint: 'How can clients reach you? At least one way.',

@@ -56,6 +56,8 @@ mkdir -p reports && [ -f backend/data/districts.json ] && python3 -c "import jso
 
 # frontend
 (cd frontend && npm ci --no-audit --no-fund --loglevel=error && npm run build)
+# link previews need an absolute image url
+sed -i "s#content=\"/og.jpg\"#content=\"https://$DOMAIN/og.jpg\"#" frontend/dist/index.html
 
 # services
 sed "s/__PORT__/$PORT/g" deploy/kvadrat-api.service > /etc/systemd/system/kvadrat-api.service

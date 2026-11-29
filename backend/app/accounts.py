@@ -52,7 +52,7 @@ def profile_dict(u: User, db: Session) -> dict:
     active = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status.in_(("active", "pending")))) or 0
     return {
         **owner_public(u), "lang": u.lang, "phone": u.phone, "contacts": u.contacts or {}, "bio": u.bio,
-        "onboarded": bool(u.onboarded), "ref_code": ensure_ref(u, db), "bump_credits": u.bump_credits or 0,
+        "onboarded": bool(u.onboarded), "price_alerts": u.price_alerts is not False, "ref_code": ensure_ref(u, db), "bump_credits": u.bump_credits or 0,
         "limit": None if u.partner else FREE_LIMIT, "active_count": active,
         "ref_url": f"{SITE_URL}/?ref={u.ref_code}", "page_url": f"{SITE_URL}/a/{u.slug}" if u.slug else None,
     }
@@ -126,6 +126,7 @@ class ProfilePatch(BaseModel):
     onboarded: bool | None = None
     ref: str | None = None
     avatar: str | None = None
+    price_alerts: bool | None = None
 
 
 @router.get("/api/profile")
@@ -155,6 +156,8 @@ def profile_patch(body: ProfilePatch, user: User = Depends(need_user), db: Sessi
         u.avatar = body.avatar or None
     if body.onboarded:
         u.onboarded = True
+    if body.price_alerts is not None:
+        u.price_alerts = body.price_alerts
     if body.ref and not u.referred_by:
         r = db.scalar(select(User).where(User.ref_code == body.ref))
         if r and r.id != u.id:
@@ -389,6 +392,9 @@ def my_save(body: MyListing, user: User = Depends(need_user), db: Session = Depe
     db.commit()
     if go_live:
         publish_effects(db, x, u)
+    else:
+        from .engage import ping_pending
+        ping_pending(x, u)
     return my_dict(x)
 
 
@@ -415,6 +421,11 @@ def my_action(lid: int, action: str, user: User = Depends(need_user), db: Sessio
         if x.status == "closed":
             x.status = "active" if (u.trusted or u.partner) else "pending"
             x.active = x.status == "active"
+            x.hidden_reason = None if x.active else "moderation"
+            if not x.active:
+                from .engage import ping_pending
+                db.commit()
+                ping_pending(x, u)
         x.expires_at = now() + timedelta(days=LIFETIME_DAYS)
     elif action == "delete":
         x.status, x.active = "deleted", False
@@ -444,6 +455,8 @@ def contact_click(lid: int, db: Session = Depends(get_db)):
     x = db.get(Listing, lid)
     if x and x.source == "user":
         x.contact_clicks = (x.contact_clicks or 0) + 1
+        from .engage import bump_day
+        bump_day(db, lid, "contacts")
         db.commit()
     return {"ok": True}
 
@@ -603,9 +616,9 @@ def post_to_channel(ch: Channel, x: Listing, u: User):
     photo = (x.photos or [None])[0]
     if not photo:
         return
-    url = f"{SITE_URL}/l/{x.id}"
+    url = f"{SITE_URL}/l/{x.id}?src=tg"
     kb = {"inline_keyboard": [[{"text": "Detaljnije i kontakt", "url": url}],
-                              [{"text": "Svi stanovi", "url": f"{SITE_URL}/a/{u.slug}" if u.slug else SITE_URL}]]}
+                              [{"text": "Svi stanovi", "url": f"{SITE_URL}/a/{u.slug}?src=tg" if u.slug else SITE_URL}]]}
     r = tgapi.call("sendPhoto", chat_id=ch.chat_id, photo=SITE_URL + photo if photo.startswith("/") else photo,
                    caption=post_text(x)[:1000], parse_mode="HTML", reply_markup=kb)
     if r and r.get("ok"):
@@ -652,13 +665,12 @@ class ModIn(BaseModel):
     reason: str | None = None
 
 
-@router.post("/api/admin/moderation/{lid}")
-def moderate(lid: int, body: ModIn, admin: User = Depends(need_admin), db: Session = Depends(get_db)):
-    x = db.get(Listing, lid)
-    if not x or x.source != "user":
-        raise HTTPException(404)
+def moderate_listing(db: Session, x: Listing, action: str, reason: str | None = None) -> bool:
+    """approve | reject | ban — used by /admin and by the bot buttons."""
+    if x.status != "pending" and action != "ban":
+        return False
     u = db.get(User, x.owner_id)
-    if body.action == "approve":
+    if action == "approve":
         x.status, x.active, x.hidden_reason, x.posted_at = "active", True, None, now()
         ok = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status.in_(("active", "closed")))) or 0
         bad = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status == "rejected")) or 0
@@ -667,14 +679,23 @@ def moderate(lid: int, body: ModIn, admin: User = Depends(need_admin), db: Sessi
         db.commit()
         publish_effects(db, x, u)
         notify_owner(u, x, True)
-    elif body.action == "reject":
-        x.status, x.active, x.reject_reason = "rejected", False, (body.reason or "")[:300]
+    elif action == "reject":
+        x.status, x.active, x.reject_reason = "rejected", False, (reason or "Oglas ne ispunjava pravila sajta")[:300]
         db.commit()
         notify_owner(u, x, False)
-    elif body.action == "ban":
+    elif action == "ban":
         x.status, x.active = "rejected", False
         u.banned = True
         db.commit()
+    return True
+
+
+@router.post("/api/admin/moderation/{lid}")
+def moderate(lid: int, body: ModIn, admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+    x = db.get(Listing, lid)
+    if not x or x.source != "user":
+        raise HTTPException(404)
+    moderate_listing(db, x, body.action, body.reason)
     return {"ok": True}
 
 
@@ -771,6 +792,8 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
     if not x:
         raise HTTPException(404)
     lang = lang if lang in ("sr", "ru", "en") else "sr"
+    if f == "og":
+        return _og_card(x, lang)
     W, H = (1080, 1920) if f == "story" else (1080, 1350)
     ph = [p for p in (x.photos or [])][:3]
     base = Image.new("RGB", (W, H), (10, 10, 15))
@@ -833,6 +856,58 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
     return Response(buf.getvalue(), media_type="image/png",
                     headers={"Cache-Control": "public, max-age=3600",
                              "Content-Disposition": f'inline; filename="kvadrat-{x.id}-{f}.png"'})
+
+
+_og_cache: dict[tuple, tuple[float, bytes]] = {}
+
+
+def _og_card(x: Listing, lang: str) -> Response:
+    """1200×630 link preview (Telegram, WhatsApp, Viber, Facebook): photo right, price and place left."""
+    key = (x.id, lang, x.price, (x.photos or [""])[0])
+    hit = _og_cache.get(key)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return Response(hit[1], media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
+    W, H = 1200, 630
+    base = Image.new("RGB", (W, H), (10, 10, 15))
+    main = _fetch_img((x.photos or [None])[0]) if x.photos else None
+    split = 470
+    if main:
+        base.paste(ImageOps.fit(main, (W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(60)), (0, 0))
+        dark = Image.new("RGB", (W, H), (10, 10, 15))
+        base = Image.blend(base, dark, 0.72)
+        ph = ImageOps.fit(main, (W - split, H), Image.LANCZOS)
+        fade = Image.new("L", (W - split, H), 255)
+        fd = ImageDraw.Draw(fade)
+        for xx in range(0, 200):
+            fd.line([(xx, 0), (xx, H)], fill=int(255 * xx / 200))
+        base.paste(ph, (split, 0), fade)
+    d = ImageDraw.Draw(base)
+    pad = 60
+    tag = DEAL_LBL[lang][x.deal]
+    tw = text_w(tag, 26, 800)
+    d.rounded_rectangle((pad, 70, pad + tw + 40, 70 + 50), 25, fill=(255, 45, 85))
+    draw_text(d, (pad + 20, 79), tag, 26, 800)
+    price = f"€ {int(x.price or 0):,}".replace(",", ".")
+    size = 96 if text_w(price, 96, 800) < split - pad - 20 else 76
+    draw_text(d, (pad, 150), price, size, 800)
+    per = PER_LBL[lang][x.deal]
+    if per:
+        draw_text(d, (pad, 150 + size + 12), per.strip(), 34, 500, (190, 190, 200))
+    place = x.district or ""
+    draw_text(d, (pad, 330), place[:22], 44, 700)
+    facts = " · ".join(filter(None, [ROOMS_LBL[lang].get(x.rooms or 0), f"{int(x.m2)} m²" if x.m2 else None]))
+    draw_text(d, (pad, 392), facts, 34, 500, (200, 200, 210))
+    fy = H - 100
+    d.rounded_rectangle((pad, fy, pad + 48, fy + 48), 9, fill=(255, 255, 255))
+    d.rectangle((pad, fy + 26, pad + 21, fy + 48), fill=(255, 45, 85))
+    draw_text(d, (pad + 66, fy + 2), "Kvadrat", 36, 800)
+    buf = io.BytesIO()
+    base.save(buf, "JPEG", quality=86, optimize=True, progressive=True)
+    data = buf.getvalue()
+    if len(_og_cache) > 500:
+        _og_cache.clear()
+    _og_cache[key] = (time.time(), data)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 # ----------------------------------------------------------------- embeddable widget

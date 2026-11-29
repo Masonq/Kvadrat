@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
-    BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text,
+    BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -98,6 +98,7 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(64))
     lang: Mapped[str] = mapped_column(String(4), default="sr")
     bot_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    price_alerts: Mapped[bool | None] = mapped_column(Boolean)   # None/True = on
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     # account / publishing
     role: Mapped[str | None] = mapped_column(String(12))            # seeker | owner | agent
@@ -156,6 +157,7 @@ class Favorite(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"))
+    notified_price: Mapped[int | None] = mapped_column(Integer)   # last price the user knows about (drop alerts)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -219,3 +221,28 @@ class Channel(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     posts: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Report(Base):
+    """A visitor's complaint about a listing (scam, already rented, wrong price…)."""
+    __tablename__ = "reports"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer)
+    who: Mapped[str] = mapped_column(String(64))            # user id or hashed ip — one report per listing per person
+    reason: Mapped[str] = mapped_column(String(16))         # scam | gone | price | photos | agent | other
+    text: Mapped[str | None] = mapped_column(String(600))
+    status: Mapped[str] = mapped_column(String(10), default="open")   # open | done
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ListingDay(Base):
+    """Per-day counters for apartments posted on Kvadrat (owner stats)."""
+    __tablename__ = "listing_days"
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    impressions: Mapped[int] = mapped_column(Integer, default=0)
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    contacts: Mapped[int] = mapped_column(Integer, default=0)
+    favs: Mapped[int] = mapped_column(Integer, default=0)
+    src: Mapped[dict] = mapped_column(JSONB, default=dict)   # where the views came from: feed, tg, share, widget, agent, bot, direct

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconChevronDown, IconLayoutColumns, IconList, IconMap, IconMoodEmpty } from '@tabler/icons-react'
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type Filters } from '../api'
 import { useStore } from '../store'
+import { setNextSrc } from '../track'
 import { CardSkeleton, ListingCard } from '../components/ListingCard'
 import { FilterPanel, useCount } from '../components/FilterPanel'
 import { MapView } from '../components/MapView'
@@ -196,7 +197,7 @@ export default function Search() {
                 <button className="btn btn-ghost" style={{ marginTop: 20 }} onClick={() => apply(emptyFilters(f.deal, f.city))}>{t.reset}</button>
               </div>
             )}
-            <div className="grid">
+            <div className="grid" onClickCapture={() => setNextSrc('search')}>
               {items.map((c) => <div key={c.id} data-reveal><ListingCard c={c} /></div>)}
               {loading && Array.from({ length: items.length ? 3 : 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
             </div>

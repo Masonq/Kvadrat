@@ -77,6 +77,23 @@ def handle_cb(cb: dict):
             tgapi.call("answerCallbackQuery", callback_query_id=cb["id"])
             if msg:
                 tgapi.call("editMessageText", chat_id=msg["chat"]["id"], message_id=msg["message_id"], text=text)
+        elif data.startswith("mod:"):
+            # one-tap moderation from the admin's Telegram
+            from . import api  # noqa: F401
+            from .accounts import moderate_listing
+            from .config import ADMIN_TG_IDS
+            from .models import Listing
+            if user.tg_id not in ADMIN_TG_IDS:
+                tgapi.call("answerCallbackQuery", callback_query_id=cb["id"], text="—")
+                return
+            _, act, lid = data.split(":")
+            x = db.get(Listing, int(lid))
+            done = bool(x) and moderate_listing(db, x, "approve" if act == "ok" else "reject")
+            note = ("✅ Odobreno" if act == "ok" else "❌ Odbijeno") if done else "Već obrađeno"
+            tgapi.call("answerCallbackQuery", callback_query_id=cb["id"], text=note)
+            if msg:
+                tgapi.call("editMessageText", chat_id=msg["chat"]["id"], message_id=msg["message_id"],
+                           text=(msg.get("text") or "") + f"\n\n{note}")
     finally:
         db.close()
 

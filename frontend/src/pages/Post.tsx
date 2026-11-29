@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import * as maplibregl from 'maplibre-gl'
 import {
-  IconArrowLeft, IconArrowRight, IconCamera, IconCheck, IconChevronLeft, IconChevronRight, IconLoader2, IconMapPin, IconSparkles, IconTrash, IconX,
+  IconArrowLeft, IconArrowRight, IconCamera, IconCheck, IconChevronLeft, IconChevronRight, IconLoader2, IconMapPin, IconSparkles, IconTrash, IconX, IconGripVertical, IconHome, IconMoon, IconKey,
 } from '@tabler/icons-react'
 import { api, type City, type Contacts, type Deal } from '../api'
 import { useStore } from '../store'
@@ -118,8 +121,18 @@ export default function Post() {
             <h2>{steps[step]}</h2>
             {step === 0 && (
               <div className="post-grid">
-                <Seg id="pd" value={d.deal} onChange={(v: Deal) => up({ deal: v })} options={[{ v: 'rent', label: t.deal_rent }, { v: 'daily', label: t.deal_daily }, { v: 'sale', label: t.deal_sale }]} />
-                <Seg id="pc" value={d.city} onChange={(v: City) => up({ city: v, lat: null, lng: null, district: null })} options={[{ v: 'beograd', label: t.city_beograd }, { v: 'novi-sad', label: t.city_novi_sad }]} />
+                <div className="deal-cards">
+                  {([['rent', IconKey, t2.t_sell, t2.t_sell_s], ['daily', IconMoon, t.deal_daily, t2.t_daily_s], ['sale', IconHome, t2.t_sale, t2.t_sale_s]] as const).map(([v, I, title, sub]) => (
+                    <button key={v} type="button" className={`deal-card ${d.deal === v ? 'on' : ''}`} onClick={() => up({ deal: v as Deal })}>
+                      <span className="deal-ic"><I size={24} /></span>
+                      <span className="deal-txt"><b>{title}</b><small>{sub}</small></span>
+                      <span className="ob-check">{d.deal === v && <IconCheck size={15} stroke={3} />}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="pf"><span>{t2.city_h}</span>
+                  <Seg id="pc" value={d.city} onChange={(v: City) => up({ city: v, lat: null, lng: null, district: null })} options={[{ v: 'beograd', label: t.city_beograd }, { v: 'novi-sad', label: t.city_novi_sad }]} />
+                </div>
               </div>
             )}
             {step === 1 && <WhereStep d={d} up={up} />}
@@ -277,32 +290,51 @@ function PhotosStep({ photos, set }: { photos: string[]; set: (p: string[]) => v
       setLoading((x) => x - 1)
     }
   }
-  const move = (i: number, by: number) => { const p = [...photos]; const j = i + by; if (j < 0 || j >= p.length) return; [p[i], p[j]] = [p[j], p[i]]; set(p) }
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 160, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const [dragId, setDragId] = useState<string | null>(null)
+  const onEnd = (e: DragEndEvent) => {
+    setDragId(null)
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    set(arrayMove(photos, photos.indexOf(String(active.id)), photos.indexOf(String(over.id))))
+    navigator.vibrate?.(8)
+  }
   return (
     <div className="post-grid">
       <p className="muted small">{t2.ph_hint}</p>
-      <div className="ph-grid">
-        <AnimatePresence initial={false}>
-          {photos.map((p, i) => (
-            <motion.div layout key={p} className="ph" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={{ type: 'spring', stiffness: 500, damping: 35 }}>
-              <img src={p} alt="" />
-              {i === 0 && <span className="ph-cover">{t2.ph_cover}</span>}
-              <div className="ph-tools">
-                <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="left"><IconChevronLeft size={16} /></button>
-                <button onClick={() => set(photos.filter((x) => x !== p))} aria-label="remove"><IconTrash size={15} /></button>
-                <button onClick={() => move(i, 1)} disabled={i === photos.length - 1} aria-label="right"><IconChevronRight size={16} /></button>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-        {Array.from({ length: loading }, (_, i) => <div key={`l${i}`} className="ph ph-load skeleton"><IconLoader2 size={22} className="spin" /></div>)}
-        {photos.length < 20 && (
-          <button className="ph ph-add" onClick={() => inp.current?.click()}>
-            <IconCamera size={26} /><span>{t2.ph_add}</span>
-          </button>
-        )}
-      </div>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => { setDragId(String(e.active.id)); navigator.vibrate?.(12) }} onDragEnd={onEnd} onDragCancel={() => setDragId(null)}>
+        <SortableContext items={photos} strategy={rectSortingStrategy}>
+          <div className="ph-grid">
+            {photos.map((p, i) => <SortPhoto key={p} id={p} cover={i === 0} label={t2.ph_cover} onRemove={() => set(photos.filter((x) => x !== p))} />)}
+            {Array.from({ length: loading }, (_, i) => <div key={`l${i}`} className="ph ph-load skeleton"><IconLoader2 size={22} className="spin" /></div>)}
+            {photos.length < 20 && (
+              <button className="ph ph-add" onClick={() => inp.current?.click()}>
+                <IconCamera size={26} /><span>{t2.ph_add}</span>
+              </button>
+            )}
+          </div>
+        </SortableContext>
+        <DragOverlay dropAnimation={{ duration: 220, easing: 'cubic-bezier(.32,.72,0,1)' }}>
+          {dragId && <div className="ph ph-lift"><img src={dragId} alt="" /></div>}
+        </DragOverlay>
+      </DndContext>
       <input ref={inp} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+    </div>
+  )
+}
+
+function SortPhoto({ id, cover, label, onRemove }: { id: string; cover: boolean; label: string; onRemove: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  return (
+    <div ref={setNodeRef} className={`ph ph-sort ${isDragging ? 'dragging' : ''}`} style={{ transform: CSS.Transform.toString(transform), transition }} {...attributes} {...listeners}>
+      <img src={id} alt="" draggable={false} />
+      {cover && <span className="ph-cover">{label}</span>}
+      <button className="ph-del" onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onClick={onRemove} aria-label="remove"><IconTrash size={15} /></button>
+      <span className="ph-grip" aria-hidden><IconGripVertical size={14} /></span>
     </div>
   )
 }

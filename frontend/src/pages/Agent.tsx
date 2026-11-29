@@ -4,6 +4,7 @@ import { motion } from 'motion/react'
 import { IconBrandTelegram, IconBrandWhatsapp, IconPhone, IconRosetteDiscountCheck } from '@tabler/icons-react'
 import { api, type Card, type Contacts, type Owner } from '../api'
 import { useStore } from '../store'
+import { setNextSrc } from '../track'
 import { f2, useT2 } from '../i18n2'
 import { ListingCard } from '../components/ListingCard'
 import { openExternal } from '../tg'
@@ -46,7 +47,12 @@ export default function Agent() {
           </div>
         </motion.header>
       )}
-      <div className="grid ag-grid">
+      <div className="grid ag-grid" onClickCapture={(e) => {
+        if (!embed) { setNextSrc('agent'); return }
+        // inside a partner's website: open the flat in a new tab instead of navigating the iframe
+        const a = (e.target as HTMLElement).closest('a')
+        if (a && a.getAttribute('href')?.startsWith('/l/')) { e.preventDefault(); e.stopPropagation(); window.open(`${a.getAttribute('href')}?src=widget`, '_blank', 'noopener') }
+      }}>
         {d.items.map((x, i) => (
           <motion.div key={x.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 8) * 0.04 } }}>
             <ListingCard c={x} />

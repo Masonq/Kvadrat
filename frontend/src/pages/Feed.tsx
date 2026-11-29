@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconChevronDown, IconMoodEmpty } from '@tabler/icons-react'
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
+import { trackImpression } from '../track'
 import { Reel } from '../components/Reel'
 import { ListingBody, peekDetail, prefetchDetail, useDetail } from '../components/ListingBody'
 import { FilterPanel, useCount } from '../components/FilterPanel'
@@ -43,6 +44,7 @@ export default function Feed() {
   const [pages, setPages] = useState(1)
   const [loading, setLoading] = useState(true)
   const [active, setActive] = useState(0)
+  useEffect(() => { const c = items[active]; if (c?.direct) trackImpression(c.id) }, [active, items])
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [mapOf, setMapOf] = useState<Card | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
