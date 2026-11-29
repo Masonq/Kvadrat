@@ -169,7 +169,7 @@ export default function Post() {
       </div>
 
       <div className="post-bar">
-        {step > 0 && <button className="btn btn-ghost" onClick={() => go(step - 1)}><IconChevronLeft size={18} />{t2.back}</button>}
+        <button className="btn btn-ghost" onClick={() => (step ? go(step - 1) : nav(-1))}><IconChevronLeft size={18} />{t2.back}</button>
         {step < steps.length - 1
           ? <button className="btn btn-primary" onClick={() => go(step + 1)}>{t2.next}<IconChevronRight size={18} /></button>
           : <button className="btn btn-accent" onClick={publish} disabled={busy}>{busy ? <><IconLoader2 size={18} className="spin" />{t2.publishing}</> : <>{d.id ? t2.save : t2.publish}<IconArrowRight size={18} /></>}</button>}

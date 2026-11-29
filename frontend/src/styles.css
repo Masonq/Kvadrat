@@ -588,7 +588,8 @@ body.immersive { background: #000; }
 .reel.on .reel-photos img { transform: scale(1.04); }
 .reel-side button, .feed-filter, .feed-city, .reel-more, .icon-btn, .btn, .chip { -webkit-tap-highlight-color: transparent; }
 .reel-side button:active, .feed-filter:active, .reel-more:active { transform: scale(.88); transition: transform .12s; }
-@keyframes pageIn { from { opacity: 0; transform: translateY(10px); } }
+/* opacity only: a transform here would make every position:fixed child (bottom bars, docks) start inside the page and then jump */
+@keyframes pageIn { from { opacity: 0; } }
 @keyframes fadeIn { from { opacity: 0; } }
 .page:not(.feed-page):not(.lp2), .map-page-map { animation: pageIn .4s var(--ease) backwards; }
 .lp2, .feed-col { animation: fadeIn .35s ease backwards; }
@@ -1001,7 +1002,8 @@ body.route-post .bottom-nav { display: none; }
 .post-bar { position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; justify-content: flex-end; padding: 12px var(--pad) calc(12px + var(--safe-b));
   background: linear-gradient(0deg, var(--bg) 60%, rgba(10,10,15,0)); }
 .post-bar .btn { height: 52px; padding: 0 22px; gap: 6px; }
-.post-bar .btn:last-child { flex: 1; max-width: 360px; justify-content: center; }
+.post-bar .btn:last-child { flex: 1; justify-content: center; }
+@media (min-width: 861px) { .post-bar .btn:last-child { max-width: 360px; } }
 @media (min-width: 861px) { .post-bar { left: 50%; right: auto; width: min(720px, 100vw); transform: translateX(-50%); } }
 .check-row { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); cursor: pointer; }
 .check-row input { width: 20px; height: 20px; accent-color: var(--accent); }
