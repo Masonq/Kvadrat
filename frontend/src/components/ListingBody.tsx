@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   IconArrowUpRight, IconBuilding, IconHeart, IconHeartFilled, IconLanguage, IconMapPin, IconRuler2, IconShare3, IconStairs,
@@ -12,6 +12,32 @@ import { openExternal } from '../tg'
 import { MapView } from './MapView'
 
 const cache = new Map<number, Detail>()
+const inflight = new Map<string, Promise<Detail>>()
+
+/** Warm the detail cache so «Подробнее» opens instantly. */
+export function prefetchDetail(id: number, lang: string) {
+  if (cache.has(id)) return Promise.resolve(cache.get(id)!)
+  const k = `${id}:${lang}`
+  if (!inflight.has(k)) inflight.set(k, api<Detail>(`/api/listings/${id}?lang=${lang}`).then((x) => { cache.set(id, x); return x }).finally(() => inflight.delete(k)))
+  return inflight.get(k)!
+}
+
+/** Mounts heavy children (maps) only once they are near the viewport and the UI is idle. */
+function Lazy({ children, h }: { children: ReactNode; h: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || on) return
+    let t = 0
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) { t = window.setTimeout(() => setOn(true), 120); io.disconnect() }
+    }, { rootMargin: '120px' })
+    io.observe(el)
+    return () => { io.disconnect(); clearTimeout(t) }
+  }, [on])
+  return <div ref={ref} style={{ minHeight: h }}>{on ? children : <div className="lazy-ph" style={{ height: h }} />}</div>
+}
 
 export function useDetail(id: number | null) {
   const { lang } = useStore()
@@ -23,11 +49,9 @@ export function useDetail(id: number | null) {
     const hit = cache.get(id)
     setD(hit || null)
     if (hit) return
-    const ac = new AbortController()
-    api<Detail>(`/api/listings/${id}?lang=${lang}`, { signal: ac.signal })
-      .then((x) => { cache.set(id, x); setD(x) })
-      .catch((e) => { if (e.name !== 'AbortError') setErr(true) })
-    return () => ac.abort()
+    let live = true
+    prefetchDetail(id, lang).then((x) => { if (live) setD(x) }).catch(() => { if (live) setErr(true) })
+    return () => { live = false }
   }, [id, lang])
   return { d, err }
 }
@@ -149,7 +173,7 @@ export function ListingBody({ d, showMap = true, noPrice = false }: { d: Detail;
         <section className="lb-sec">
           <h2>{t.on_map}</h2>
           <div className="lb-map">
-            <MapView f={{ deal: d.deal, city: d.city, districts: [], rooms: [], furnished: [], polygon: [] }} single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact }} accent="#ff2d55" />
+            <Lazy h={240}><MapView f={{ deal: d.deal, city: d.city, districts: [], rooms: [], furnished: [], polygon: [] }} single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact }} accent="#ff2d55" /></Lazy>
           </div>
           {!d.geo_exact && <p className="lb-hint left">{t.approx_geo}</p>}
         </section>

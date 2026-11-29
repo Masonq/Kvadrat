@@ -627,3 +627,10 @@ body.immersive { background: #000; }
 .ph { margin: 32px 0 12px; padding-left: 4px; font-size: 19px; }
 .pmain .btn-ghost { margin-top: 28px !important; }
 @media (max-width: 860px) { .pmain { padding: 20px var(--pad) 28px; } }
+/* smoother sheets: no live blur behind a moving layer, isolate repaints */
+.sheet-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(0,0,0,.6); }
+.sheet { transform: translateZ(0); backface-visibility: hidden; contain: layout paint; }
+.sheet-body { contain: content; }
+body.sheet-open .feed { pointer-events: none; }
+.lazy-ph { border-radius: 18px; background: linear-gradient(110deg, var(--surface) 30%, rgba(255,255,255,.05) 50%, var(--surface) 70%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }

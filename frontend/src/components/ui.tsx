@@ -76,7 +76,7 @@ export function Sheet({ open, onClose, title, children, footer, className = '' }
     <AnimatePresence>
       {open && (
         <motion.div key="bd" className="sheet-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: 'none' }}
-          transition={{ duration: 0.25 }} onClick={onClose} />
+          transition={{ duration: 0.3, ease: 'easeOut' }} onClick={onClose} />
       )}
       {open && (
         <motion.div
@@ -84,7 +84,8 @@ export function Sheet({ open, onClose, title, children, footer, className = '' }
           initial={desktop ? { opacity: 0, scale: 0.95, y: 12 } : { y: '100%' }}
           animate={desktop ? { opacity: 1, scale: 1, y: 0 } : { y: 0 }}
           exit={desktop ? { opacity: 0, scale: 0.97, y: 8, pointerEvents: 'none' } : { y: '100%', pointerEvents: 'none' }}
-          transition={{ type: 'spring', stiffness: 420, damping: 42, mass: 0.9 }}
+          transition={desktop ? { duration: 0.28, ease: [0.22, 1, 0.36, 1] } : { duration: 0.46, ease: [0.32, 0.72, 0, 1] }}
+          style={{ willChange: 'transform' }}
           drag={desktop ? false : 'y'} dragControls={controls} dragListener={false}
           dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }}
           onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 550) onClose() }}

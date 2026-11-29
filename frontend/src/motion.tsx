@@ -33,7 +33,8 @@ export function scrollTop(immediate = true) {
 
 export function lockScroll(on: boolean) {
   if (lenis) on ? lenis.stop() : lenis.start()
-  document.documentElement.style.overflow = on ? 'hidden' : ''
+  // only lock when the document itself scrolls; toggling overflow on immersive pages forces a relayout (visible jump on iOS)
+  if (!on || document.documentElement.scrollHeight > window.innerHeight + 1) document.documentElement.style.overflow = on ? 'hidden' : ''
 }
 
 /** Fade/slide-up every [data-reveal] child of the root when it enters the viewport (batched, staggered). */

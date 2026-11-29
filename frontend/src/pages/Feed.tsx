@@ -5,7 +5,7 @@ import { IconAdjustmentsHorizontal, IconBell, IconBellCheck, IconBrandTelegram, 
 import { activeFilterCount, api, emptyFilters, filtersToQuery, queryToFilters, type Card, type City, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { Reel } from '../components/Reel'
-import { ListingBody, useDetail } from '../components/ListingBody'
+import { ListingBody, prefetchDetail, useDetail } from '../components/ListingBody'
 import { FilterPanel, useCount } from '../components/FilterPanel'
 import { Sheet } from '../components/ui'
 import { MapView } from '../components/MapView'
@@ -23,7 +23,7 @@ function loadSeen(): Set<number> {
 }
 
 export default function Feed() {
-  const { t, user, login, loginPending, toast, city, setCity } = useStore()
+  const { t, lang, user, login, loginPending, toast, city, setCity } = useStore()
   const loc = useLocation()
   const nav = useNavigate()
   const { f, sort } = useMemo(() => {
@@ -157,7 +157,13 @@ export default function Feed() {
   useEffect(() => { if (user && loginSheet) { setLoginSheet(false); save() } }, [user]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const cur = items[active] || null
-  const { d: detail } = useDetail(isDesk ? cur?.id ?? null : detailsOpen ? cur?.id ?? null : null)
+  // always load the current reel's details (prefetch) so the sheet opens with content, and keep it during the close animation
+  const { d: detail } = useDetail(cur?.id ?? null)
+  useEffect(() => {
+    if (!cur) return
+    const tm = setTimeout(() => items.slice(active + 1, active + 2).forEach((c) => prefetchDetail(c.id, lang).catch(() => {})), 600)
+    return () => clearTimeout(tm)
+  }, [cur, active, items, lang])
   const nF = activeFilterCount(f)
   const dealLabel = (d: Deal) => t[`deal_${d}`]
 
