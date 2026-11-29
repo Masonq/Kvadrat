@@ -7,7 +7,7 @@ import { useStore } from '../store'
 import { Reel } from '../components/Reel'
 import { ListingBody, peekDetail, prefetchDetail, useDetail } from '../components/ListingBody'
 import { FilterPanel, useCount } from '../components/FilterPanel'
-import { Sheet } from '../components/ui'
+import { Sheet, useSlide } from '../components/ui'
 import { MapView } from '../components/MapView'
 import { Logo } from '../components/ui'
 import { DeskNav } from '../components/Chrome'
@@ -23,7 +23,7 @@ function loadSeen(): Set<number> {
 }
 
 export default function Feed() {
-  const [uid] = useState(() => Math.random().toString(36).slice(2, 9)) // new per mount: React's useId repeats after a remount, so the pill flew in from the old page
+  const [slide, arm] = useSlide()
   const { t, lang, user, login, loginPending, toast, city, setCity } = useStore()
   const loc = useLocation()
   const nav = useNavigate()
@@ -182,8 +182,8 @@ export default function Feed() {
           </button>
           <div className="feed-tabs">
             {(['rent', 'daily', 'sale'] as Deal[]).map((d) => (
-              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>
-                {dealLabel(d)}{f.deal === d && <motion.i layoutId={`feed-tab-${uid}`} className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => { arm(); apply({ ...f, deal: d, price_min: null, price_max: null }) }}>
+                {dealLabel(d)}{f.deal === d && (slide ? <motion.i layoutId={`feed-tab-${slide}`} className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} /> : <i className="tabline" />)}
               </button>
             ))}
           </div>

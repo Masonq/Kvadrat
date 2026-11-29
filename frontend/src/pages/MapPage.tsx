@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { activeFilterCount, emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
 import { useStore } from '../store'
 import { MapView } from '../components/MapView'
-import { Logo, Sheet } from '../components/ui'
+import { Logo, Sheet, useSlide } from '../components/ui'
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import { fmt } from '../i18n'
 import { DeskNav } from '../components/Chrome'
@@ -13,7 +13,7 @@ import { num } from '../format'
 
 /** Full-screen map with the same filters as the feed. */
 export default function MapPage() {
-  const [uid] = useState(() => Math.random().toString(36).slice(2, 9)) // new per mount: React's useId repeats after a remount, so the pill flew in from the old page
+  const [slide, arm] = useSlide()
   const { t, city } = useStore()
   const nav = useNavigate()
   const read = (): Filters => {
@@ -43,8 +43,8 @@ export default function MapPage() {
         <div className="map-page-top">
           <div className="feed-tabs">
             {(['rent', 'daily', 'sale'] as Deal[]).map((d) => (
-              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => apply({ ...f, deal: d, price_min: null, price_max: null })}>
-                {t[`deal_${d}`]}{f.deal === d && <motion.i layoutId={`map-tab-${uid}`} className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => { arm(); apply({ ...f, deal: d, price_min: null, price_max: null }) }}>
+                {t[`deal_${d}`]}{f.deal === d && (slide ? <motion.i layoutId={`map-tab-${slide}`} className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} /> : <i className="tabline" />)}
               </button>
             ))}
           </div>

@@ -34,14 +34,30 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
   )
 }
 
+/**
+ * A sliding highlight (pill / underline) that animates ONLY right after the user picks something.
+ * A permanently «live» layoutId element also animates every layout shift of the page (data loading, page
+ * enter animation) — that is what made the white pill fly across the screen when opening a page.
+ */
+export function useSlide(): [string | null, () => void] {
+  const [uid] = useState(() => Math.random().toString(36).slice(2, 9))
+  const [armed, setArmed] = useState(false)
+  const tm = useRef(0)
+  const arm = () => { setArmed(true); clearTimeout(tm.current); tm.current = window.setTimeout(() => setArmed(false), 700) }
+  useEffect(() => () => clearTimeout(tm.current), [])
+  return [armed ? uid : null, arm]
+}
+
 /** Segmented control with a sliding pill. */
 export function Seg<T extends string>({ value, options, onChange, id }: { value: T; options: { v: T; label: ReactNode }[]; onChange: (v: T) => void; id: string }) {
-  const [uid] = useState(() => Math.random().toString(36).slice(2, 9)) // new per mount: React's useId repeats after a remount, so the pill flew in from the old page
+  const [slide, arm] = useSlide()
   return (
     <div className="seg">
       {options.map((o) => (
-        <button key={o.v} type="button" className={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>
-          {value === o.v && <motion.span layoutId={`seg-${id}-${uid}`} className="seg-bg" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+        <button key={o.v} type="button" className={value === o.v ? 'on' : ''} onClick={() => { arm(); onChange(o.v) }}>
+          {value === o.v && (slide
+            ? <motion.span layoutId={`seg-${id}-${slide}`} className="seg-bg" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />
+            : <span className="seg-bg" />)}
           {o.label}
         </button>
       ))}

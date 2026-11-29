@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { openExternal } from './tg'
 import { api, setToken, hasToken, type City, type User } from './api'
 import { DICTS, detectLang, type Dict, type Lang } from './i18n'
 import { tg, isTg } from './tg'
@@ -11,6 +12,10 @@ interface Store {
   bot: string
   ready: boolean
   login: () => Promise<void>
+  askLogin: (then?: () => void) => void
+  loginOpen: boolean
+  closeLogin: () => void
+  refreshMe: () => Promise<void>
   loginPending: boolean
   logout: () => void
   favs: Set<number>
@@ -34,6 +39,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [bot, setBot] = useState('')
   const [ready, setReady] = useState(false)
   const [loginPending, setLoginPending] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(false)
+  const afterLoginCb = useRef<(() => void) | null>(null)
   const [favs, setFavs] = useState<Set<number>>(new Set(readFavs()))
   const [city, setCityState] = useState<City>(() => (localStorage.getItem('kv_city') as City) || 'beograd')
   const [toastMsg, setToastMsg] = useState<string | null>(null)
@@ -52,6 +59,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const afterLogin = useCallback(async (u: User) => {
     setUser(u)
+    // referral captured from ?ref= on first visit
+    try {
+      const ref = localStorage.getItem('kv_ref')
+      if (ref) { localStorage.removeItem('kv_ref'); api('/api/profile', { body: { ref } }).catch(() => {}) }
+    } catch { /* */ }
+    setLoginOpen(false)
+    const cb = afterLoginCb.current
+    afterLoginCb.current = null
+    if (cb) setTimeout(cb, 300)
     try {
       const r = await api<{ ids: number[] }>('/api/favorites/sync', { body: { ids: [...readFavs()] } })
       const s = new Set(r.ids)
@@ -85,9 +101,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [afterLogin])
 
   const login = useCallback(async () => {
+    // open the tab inside the tap (iOS blocks popups opened after an await), then point it at the bot
+    const w = isTg() ? null : window.open('about:blank', '_blank')
     const r = await api<{ code: string; url: string | null }>('/api/auth/start', { method: 'POST' })
-    if (!r.url) { toast(DICTS[lang].bot_missing); return }
-    window.open(r.url, '_blank')
+    if (!r.url) { w?.close(); toast(DICTS[lang].bot_missing); return }
+    if (isTg()) openExternal(r.url)
+    else if (w) w.location.href = r.url
+    else window.location.href = r.url
     setLoginPending(true)
     clearInterval(poll.current)
     const started = Date.now()
@@ -104,6 +124,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       } catch { clearInterval(poll.current); setLoginPending(false) }
     }, 2000)
   }, [afterLogin, lang, toast])
+
+  const askLogin = useCallback((then?: () => void) => {
+    afterLoginCb.current = then || null
+    setLoginOpen(true)
+  }, [])
+  const closeLogin = useCallback(() => { setLoginOpen(false); afterLoginCb.current = null }, [])
+  const refreshMe = useCallback(async () => {
+    try { const r = await api<{ user: User | null }>('/api/me'); if (r.user) setUser(r.user) } catch { /* */ }
+  }, [])
 
   const logout = useCallback(() => {
     api('/api/logout', { method: 'POST' }).catch(() => {})
@@ -135,7 +164,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(() => ({
     lang, t: DICTS[lang], setLang, user, bot, ready, login, loginPending, logout, favs, toggleFav, city, setCity, toast, toastMsg,
-  }), [lang, setLang, user, bot, ready, login, loginPending, logout, favs, toggleFav, city, setCity, toast, toastMsg])
+    askLogin, loginOpen, closeLogin, refreshMe,
+  }), [lang, setLang, user, bot, ready, login, loginPending, logout, favs, toggleFav, city, setCity, toast, toastMsg, askLogin, loginOpen, closeLogin, refreshMe])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

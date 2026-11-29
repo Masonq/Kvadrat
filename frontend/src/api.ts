@@ -49,10 +49,14 @@ export interface Card {
   lng: number | null
   geo_exact: boolean
   price_drop: number | null
+  direct?: boolean
+  owner?: Owner | null
   active?: boolean
 }
 
 export interface Detail extends Card {
+  contacts?: Contacts
+  status?: string
   description: string | null
   lang: string | null
   url: string
@@ -73,7 +77,9 @@ export interface Detail extends Card {
   similar: Card[]
 }
 
-export interface User { id: number; name: string | null; username: string | null; lang: string; admin: boolean; bot: string }
+export interface User { id: number; name: string | null; username: string | null; lang: string; admin: boolean; bot: string; role: 'seeker' | 'owner' | 'agent' | null; onboarded: boolean; partner: boolean; slug: string | null; avatar: string | null }
+export interface Owner { id: number; name: string | null; agency: string | null; slug: string | null; partner: boolean; avatar: string | null; role: string | null; username: string | null }
+export type Contacts = { telegram?: string; whatsapp?: string; viber?: string; phone?: string }
 
 export const emptyFilters = (deal: Deal = 'rent', city: City = 'beograd'): Filters => ({
   deal, city, districts: [], rooms: [], furnished: [], polygon: [],
