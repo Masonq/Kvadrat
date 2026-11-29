@@ -50,11 +50,11 @@ export function RangeSlider({ ticks, min, max, onChange, format }: {
   return (
     <div className="rs" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div className="rs-track" ref={track}>
-        <motion.div className="rs-fill" animate={{ left: `${pct(a)}%`, right: `${100 - pct(b)}%` }} transition={spring} />
+        <motion.div className="rs-fill" initial={false} animate={{ left: `${pct(a)}%`, right: `${100 - pct(b)}%` }} transition={drag ? { duration: 0.08 } : spring} />
         {(['a', 'b'] as const).map((k) => {
           const i = k === 'a' ? a : b
           return (
-            <motion.div key={k} className={`rs-thumb ${drag === k ? 'on' : ''}`} animate={{ left: `${pct(i)}%`, scale: drag === k ? 1.18 : 1 }} transition={spring}>
+            <motion.div key={k} className={`rs-thumb ${drag === k ? 'on' : ''}`} initial={false} animate={{ left: `${pct(i)}%`, scale: drag === k ? 1.18 : 1 }} transition={drag ? { left: { duration: 0.08 }, scale: spring } : spring}>
               {drag === k && (
                 <motion.span className="rs-bubble tnum" initial={{ opacity: 0, y: 6, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }}>
                   {format(ticks[i], i === 0 && k === 'a' ? 'min' : i === last && k === 'b' ? 'max' : null)}
