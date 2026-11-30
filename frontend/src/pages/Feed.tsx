@@ -34,7 +34,7 @@ export default function Feed() {
       const saved = localStorage.getItem('kv_feed')
       if (saved) return queryToFilters(saved)
     } catch { /* */ }
-    return { f: emptyFilters('rent', city), sort: 'new' }
+    return { f: emptyFilters('rent', city), sort: 'best' }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc.search])
 
@@ -255,7 +255,7 @@ export default function Feed() {
         <div className="fgroup" style={{ display: 'grid', gap: 10, borderBottom: 0 }}>
           <div className="select">
             <select value={sort} onChange={(e) => apply(f, e.target.value)} aria-label={t.sort} style={{ width: '100%', height: 44 }}>
-              {['new', 'price_asc', 'price_desc', 'price_m2', 'deal', 'm2_desc'].map((s) => <option key={s} value={s}>{t.sort}: {(t as any)[`sort_${s}`]}</option>)}
+              {['best', 'new', 'price_asc', 'price_desc', 'price_m2', 'deal', 'm2_desc'].map((s) => <option key={s} value={s}>{t.sort}: {(t as any)[`sort_${s}`]}</option>)}
             </select>
             <IconChevronDown size={14} />
           </div>

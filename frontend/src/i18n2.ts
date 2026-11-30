@@ -2,6 +2,7 @@
 import { useStore } from './store'
 
 const sr = {
+  direct_t: 'Samo na Kvadratu', direct_s: 'Direktno od vlasnika i agenata — proverene objave sa kontaktima', direct_badge: 'Direktno', direct_owner: 'Vlasnik', direct_agent: 'Agent', write: 'Piši',
   rep_title: 'Prijavi oglas', rep_btn: 'Prijavi', rep_send: 'Pošalji', rep_ph: 'Detalji (nije obavezno)', rep_thanks: 'Hvala! Proverićemo oglas.',
   rep_scam: 'Prevara / traže uplatu unapred', rep_gone: 'Već izdat ili prodat', rep_price: 'Cena nije tačna', rep_photos: 'Slike ne odgovaraju', rep_agent: 'Agencija se predstavlja kao vlasnik', rep_other: 'Drugo',
   st_title: 'Statistika', st_impr: 'Prikazi', st_views: 'Pregledi', st_contacts: 'Kontakti', st_favs: 'U omiljenim', st_src: 'Odakle dolaze', st_empty: 'Podaci se pojavljuju čim neko vidi vaš oglas.',
@@ -83,6 +84,7 @@ const sr = {
 type Dict = typeof sr
 
 const ru: Dict = {
+  direct_t: 'Только на Kvadrat', direct_s: 'Напрямую от собственников и риелторов — проверенные объявления с контактами', direct_badge: 'Напрямую', direct_owner: 'Собственник', direct_agent: 'Риелтор', write: 'Написать',
   rep_title: 'Пожаловаться', rep_btn: 'Пожаловаться', rep_send: 'Отправить', rep_ph: 'Подробности (необязательно)', rep_thanks: 'Спасибо! Проверим объявление.',
   rep_scam: 'Мошенничество / просят предоплату', rep_gone: 'Уже сдана или продана', rep_price: 'Неверная цена', rep_photos: 'Фото не соответствуют', rep_agent: 'Агентство выдаёт себя за собственника', rep_other: 'Другое',
   st_title: 'Статистика', st_impr: 'Показы', st_views: 'Просмотры', st_contacts: 'Контакты', st_favs: 'В избранном', st_src: 'Откуда приходят', st_empty: 'Данные появятся, как только объявление кто-то увидит.',
@@ -152,6 +154,7 @@ const ru: Dict = {
 }
 
 const en: Dict = {
+  direct_t: 'Only on Kvadrat', direct_s: 'Straight from owners and agents — checked listings with contacts', direct_badge: 'Direct', direct_owner: 'Owner', direct_agent: 'Agent', write: 'Message',
   rep_title: 'Report listing', rep_btn: 'Report', rep_send: 'Send', rep_ph: 'Details (optional)', rep_thanks: 'Thanks! We will check it.',
   rep_scam: 'Scam / asks to pay in advance', rep_gone: 'Already rented or sold', rep_price: 'Wrong price', rep_photos: 'Photos do not match', rep_agent: 'Agency posing as owner', rep_other: 'Other',
   st_title: 'Statistics', st_impr: 'Impressions', st_views: 'Views', st_contacts: 'Contacts', st_favs: 'Saved', st_src: 'Where they come from', st_empty: 'Numbers appear as soon as someone sees your listing.',

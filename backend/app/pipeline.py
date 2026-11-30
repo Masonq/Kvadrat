@@ -19,7 +19,12 @@ FIELDS = ["url", "source_name", "deal", "city", "district", "area", "address", "
           "advertiser", "title", "description", "lang"]
 
 
+STICKY = ("reports", "moderation")   # set by people, never overwritten by the crawler
+
+
 def quality(x: Listing) -> str | None:
+    if x.hidden_reason in STICKY:
+        return x.hidden_reason
     if x.price is None:
         return "no_price"
     lo, hi = PRICE_RANGE[x.deal]
@@ -31,6 +36,8 @@ def quality(x: Listing) -> str | None:
         return "no_photo"
     if x.city not in ("beograd", "novi-sad"):
         return "no_city"
+    if x.photo_ok is False and x.source != "user":
+        return "bad_photo"
     return None
 
 
@@ -126,8 +133,9 @@ def apply_detail(x: Listing, det: dict):
         if k == "description" and not v.strip():
             continue
         setattr(x, k, v)
-    if det.get("photos"):
+    if det.get("photos") and det["photos"] != x.photos:
         x.photos = det["photos"]
+        x.photo_ok, x.photo_qa = None, None     # new photo set → check again
     if det.get("lat"):
         x.geo_exact = True
     ensure_point(x)
@@ -183,7 +191,8 @@ def is_dup(a: Listing, b: Listing) -> bool:
 
 
 def _canon_score(x: Listing):
-    return (x.active, x.hidden_reason is None, x.source == "user", x.geo_exact, len(x.photos or []) >= 3,
+    return (x.active, x.hidden_reason is None, x.source == "user", x.photo_ok is not False, x.geo_exact,
+            (x.qscore or 0) // 10, len(x.photos or []) >= 3,
             len(x.description or ""), len(x.photos or []), -x.id)
 
 

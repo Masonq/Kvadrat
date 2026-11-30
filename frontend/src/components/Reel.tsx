@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconChevronUp, IconHeart, IconHeartFilled, IconMapPin, IconShare3, IconMap2 } from '@tabler/icons-react'
+import { IconChevronUp, IconHeart, IconHeartFilled, IconMapPin, IconShare3, IconMap2, IconRosette } from '@tabler/icons-react'
+import { useT2 } from '../i18n2'
 import type { Card } from '../api'
 import { useStore } from '../store'
 import { ago, floorLabel, placeLine, priceParts, roomsLabel, titleOf } from '../format'
@@ -20,6 +21,7 @@ interface Props {
 /** One full-screen apartment: photos swipe sideways, tap sides to step, double tap to like. */
 function ReelBase({ c, full, active, isNew, onDetails, onMap }: Props) {
   const { t, favs, toggleFav, toast } = useStore()
+  const t2 = useT2()
   const [slide, setSlide] = useState(0)
   const [burst, setBurst] = useState(0)
   const strip = useRef<HTMLDivElement>(null)
@@ -61,7 +63,7 @@ function ReelBase({ c, full, active, isNew, onDetails, onMap }: Props) {
   }
 
   return (
-    <section className={`reel ${active ? 'on' : ''}`} data-id={c.id}>
+    <section className={`reel ${active ? 'on' : ''} ${c.direct ? 'direct' : ''}`} data-id={c.id}>
       <div className="reel-photos" ref={strip} key={photos[0]} onClick={onTap}
         onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
         {photos.map((p, i) => (
@@ -95,11 +97,21 @@ function ReelBase({ c, full, active, isNew, onDetails, onMap }: Props) {
       </div>
 
       <button className="reel-info" onClick={onDetails}>
+        {c.direct && c.owner && (
+          <div className="reel-author">
+            <span className="avatar">{c.owner.avatar ? <img src={c.owner.avatar} alt="" /> : (c.owner.agency || c.owner.name || '?').slice(0, 1).toUpperCase()}</span>
+            <span className="ra-txt">
+              <b>{c.owner.agency || c.owner.name}{c.owner.partner && <IconRosette size={15} className="ra-pr" />}</b>
+              <small>{c.owner.role === 'agent' ? t2.direct_agent : t2.direct_owner} · Kvadrat</small>
+            </span>
+          </div>
+        )}
         <div className="reel-tags">
+          {c.direct && <span className="direct">{t2.direct_badge}</span>}
           {isNew && <span className="new">{t.r_new}</span>}
           {below && <span className="good">{fmt(t.below_pct, Math.abs(Math.round(c.market_delta!)))}</span>}
           {!below && c.price_drop ? <span className="good">{fmt(t.price_drop, c.price_drop)}</span> : null}
-          {c.advertiser === 'owner' && <span>{t.owner}</span>}
+          {c.advertiser === 'owner' && !c.direct && <span>{t.owner}</span>}
           <span>{ago(c.posted_at, t)}</span>
         </div>
         <div className="reel-price tnum">{main}<small>{per}</small></div>

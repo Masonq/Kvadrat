@@ -7,6 +7,8 @@ import { fmt } from '../i18n'
 import { num, roomsShort } from '../format'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
 import { Check, Seg } from './ui'
+import { useT2 } from '../i18n2'
+import { IconRosette } from '@tabler/icons-react'
 
 export const ROOM_OPTS = [0.5, 1, 1.5, 2, 2.5, 3, 4]
 
@@ -54,6 +56,7 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
   }, [meta, f.city, f.deal])
   const shownD = allD ? districts : districts.slice(0, 10).concat(districts.slice(10).filter((d) => f.districts.includes(d.name)))
 
+  const t2 = useT2()
   const pricePh = f.deal === 'sale' ? ['50 000', '300 000'] : f.deal === 'daily' ? ['20', '150'] : ['300', '1 500']
 
   return (
@@ -66,6 +69,13 @@ export function FilterPanel({ f, set, showDealCity = true }: { f: Filters; set: 
             options={[{ v: 'beograd', label: t.city_beograd }, { v: 'novi-sad', label: t.city_novi_sad }]} />
         </div>
       )}
+      <div className="fgroup">
+        <button type="button" role="switch" aria-checked={!!f.direct} className={`direct-pick ${f.direct ? 'on' : ''}`} onClick={() => upd({ direct: !f.direct })}>
+          <span className="direct-ic"><IconRosette size={20} /></span>
+          <span className="direct-txt"><b>{t2.direct_t}</b><small>{t2.direct_s}</small></span>
+          <span className={`toggle ${f.direct ? 'on' : ''}`} aria-hidden><i /></span>
+        </button>
+      </div>
       <div className="fgroup">
         <span className="flabel">{t.price_any}{f.deal === 'rent' ? ` ${t.per_rent}` : f.deal === 'daily' ? ` ${t.per_daily}` : ''}</span>
         <div className="range">

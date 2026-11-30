@@ -26,6 +26,7 @@ class Filters(BaseModel):
     furnished: list[str] = Field(default_factory=list)  # yes | semi | no
     pets: bool = False
     owner: bool = False
+    direct: bool = False      # only flats posted on Kvadrat by owners / agents
     below_market: bool = False
     exact_geo: bool = False
     polygon: list[list[float]] = Field(default_factory=list)  # [[lng, lat], ...]
@@ -86,6 +87,8 @@ def sql_conditions(f: Filters) -> list[Any]:
         c.append(L.pets.is_(True))
     if f.owner:
         c.append(L.advertiser == "owner")
+    if f.direct:
+        c.append(L.source == "user")
     if f.below_market:
         c.append(L.market_delta <= BELOW_MARKET)
     if f.exact_geo:
@@ -135,6 +138,8 @@ def matches(x: Listing, f: Filters) -> bool:
     if f.pets and x.pets is not True:
         return False
     if f.owner and x.advertiser != "owner":
+        return False
+    if f.direct and x.source != "user":
         return False
     if f.below_market and (x.market_delta is None or x.market_delta > BELOW_MARKET):
         return False

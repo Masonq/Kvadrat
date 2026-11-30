@@ -37,6 +37,9 @@ class Listing(Base):
     lng: Mapped[float | None] = mapped_column(Float)
     geo_exact: Mapped[bool] = mapped_column(Boolean, default=False)
     geo_tried: Mapped[bool | None] = mapped_column(Boolean)  # address geocoding attempted
+    photo_ok: Mapped[bool | None] = mapped_column(Boolean)   # None = not checked yet (photoqa job)
+    photo_qa: Mapped[list | None] = mapped_column(JSONB)     # per photo: {u, s(score), k(kind), h(dhash)}
+    qscore: Mapped[int | None] = mapped_column(Integer)      # 0..100 listing quality, used for ranking
     # listings published on the site by users (source = "user")
     owner_id: Mapped[int | None] = mapped_column(Integer, index=True)
     status: Mapped[str | None] = mapped_column(String(12))   # pending | active | rejected | closed

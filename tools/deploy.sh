@@ -81,6 +81,8 @@ nginx -t && systemctl reload nginx
 
 # first data load runs in background (does not block the deploy)
 if [ ! -f reports/scrape-full.json ]; then systemctl start --no-block kvadrat-full.service; echo "first full crawl started"; fi
+# photo check for listings not checked yet (cover choice, bad photos hidden) — runs in the background
+systemd-run --unit=kvadrat-photoqa-$(date +%s) --collect --working-directory=/opt/kvadrat/backend /opt/kvadrat/.venv/bin/python -m app.scrape photoqa 8000 >/dev/null 2>&1 && echo "photo check started" || true
 
 sleep 2
 echo "api: $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/api/meta)  site: $(curl -s -o /dev/null -w '%{http_code}' https://$DOMAIN/)"

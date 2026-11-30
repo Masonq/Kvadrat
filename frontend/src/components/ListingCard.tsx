@@ -1,6 +1,7 @@
 import { memo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { IconArrowUpRight, IconHeart, IconHeartFilled, IconTrendingDown } from '@tabler/icons-react'
+import { IconArrowUpRight, IconHeart, IconHeartFilled, IconTrendingDown, IconRosette } from '@tabler/icons-react'
+import { useT2 } from '../i18n2'
 import type { Card } from '../api'
 import { useStore } from '../store'
 import { ago, floorLabel, placeLine, priceParts, roomsLabel, titleOf } from '../format'
@@ -19,6 +20,7 @@ export const HeartBtn = ({ id, size = 18 }: { id: number; size?: number }) => {
 
 function ListingCardBase({ c, compact }: { c: Card; compact?: boolean }) {
   const { t } = useStore()
+  const t2 = useT2()
   const [slide, setSlide] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
   const photos = c.photos.length ? c.photos.slice(0, 6) : ['']
@@ -27,7 +29,7 @@ function ListingCardBase({ c, compact }: { c: Card; compact?: boolean }) {
   const meta = [roomsLabel(c.rooms, t), c.m2 ? `${c.m2} ${t.m2}` : null, compact ? null : floorLabel(c, t)].filter(Boolean)
 
   return (
-    <Link to={`/l/${c.id}`} className={`lcard ${c.active === false ? 'gone' : ''}`}>
+    <Link to={`/l/${c.id}`} className={`lcard ${c.active === false ? 'gone' : ''} ${c.direct ? 'direct' : ''}`}>
       <div className="lcard-media"
         onPointerMove={(e) => {
           // desktop only: scrub through photos by moving the cursor across the image (Avito-style).
@@ -48,7 +50,8 @@ function ListingCardBase({ c, compact }: { c: Card; compact?: boolean }) {
         <div className="lcard-top">
           {below && <span className="badge badge-good"><IconTrendingDown size={14} />{fmt(t.below_pct, Math.abs(Math.round(c.market_delta!)))}</span>}
           {!below && c.price_drop ? <span className="badge badge-good">{fmt(t.price_drop, c.price_drop)}</span> : null}
-          {c.advertiser === 'owner' && <span className="badge badge-glass">{t.owner}</span>}
+          {c.direct && <span className="badge badge-direct"><IconRosette size={14} />{t2.direct_badge}{c.owner?.role === 'agent' ? ` · ${t2.direct_agent}` : ` · ${t2.direct_owner}`}</span>}
+          {c.advertiser === 'owner' && !c.direct && <span className="badge badge-glass">{t.owner}</span>}
           <HeartBtn id={c.id} />
         </div>
         {photos.length > 1 && (

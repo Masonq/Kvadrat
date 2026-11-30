@@ -4,6 +4,7 @@
   python -m app.scrape full       nightly: crawl everything, deactivate removed ads
   python -m app.scrape details N  backfill details for N listings
   python -m app.scrape tg         Telegram only
+  python -m app.scrape photoqa N  check photos of N listings (cover choice, bad photos hidden)
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from . import ai, geocode, notify, pipeline
+from . import ai, geocode, notify, photoqa, pipeline
 from .config import REPORTS_DIR
 from .db import Base, engine, session_scope
 from .geo import match_district
@@ -45,6 +46,7 @@ DEFAULT_SOURCES = [
 MIGRATIONS = [
     ("listings", "search_text", "TEXT"),
     ("listings", "geo_tried", "BOOLEAN"),
+    ("listings", "photo_ok", "BOOLEAN"), ("listings", "photo_qa", "JSONB"), ("listings", "qscore", "INTEGER"),
     ("listings", "owner_id", "INTEGER"), ("listings", "status", "VARCHAR(12)"), ("listings", "contacts", "JSONB"),
     ("listings", "expires_at", "TIMESTAMPTZ"), ("listings", "bumped_at", "TIMESTAMPTZ"), ("listings", "views", "INTEGER"),
     ("listings", "contact_clicks", "INTEGER"), ("listings", "reject_reason", "VARCHAR(300)"),
@@ -314,6 +316,7 @@ def job(name: str, arg: str | None = None):
             fetch_details(http, 400, stats)
             stats["geocoded"] = geocode.run(60)
             post_process(http, stats)
+            stats["photoqa"] = photoqa.run(250)
             try:
                 from . import api  # noqa: F401 — loads accounts/engage in the right order (they import api)
                 from . import accounts
@@ -327,6 +330,8 @@ def job(name: str, arg: str | None = None):
             fetch_details(http, 1500, stats)
             stats["geocoded"] = geocode.run(200)
             post_process(http, stats)
+        elif name == "photoqa":
+            stats["photoqa"] = photoqa.run(int(arg or 4000))
         elif name == "geocode":
             stats["geocoded"] = geocode.run(int(arg or 300))
         elif name == "details":

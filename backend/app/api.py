@@ -61,7 +61,11 @@ def _drop(x: Listing):
     return None
 
 
+# «best»: freshness, nudged by quality (up to +60h) and by being posted directly on Kvadrat (+48h)
+BEST = text("listings.posted_at + make_interval(hours => (COALESCE(listings.qscore, 45) * 0.6"
+            " + CASE WHEN listings.source = 'user' THEN 48 ELSE 0 END)::int) DESC")
 SORTS = {
+    "best": [BEST],
     "new": [desc(Listing.posted_at)],
     "price_asc": [Listing.price.asc().nulls_last()],
     "price_desc": [Listing.price.desc().nulls_last()],
@@ -195,7 +199,7 @@ def search(body: SearchBody, db: Session = Depends(get_db)):
     f = body.filters
     conds = sql_conditions(f)
     limit = max(1, min(body.limit, 60))
-    order = SORTS.get(body.sort, SORTS["new"]) + [desc(Listing.id)]
+    order = SORTS.get(body.sort, SORTS["best"]) + [desc(Listing.id)]
     if f.polygon:
         # bbox prefilter in SQL, exact polygon in Python
         rows = db.scalars(select(Listing).where(*conds).order_by(*order).limit(5000)).all()

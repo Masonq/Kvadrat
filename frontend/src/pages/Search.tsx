@@ -61,7 +61,7 @@ function SearchDock({ deal, nFilters, map, onDeal, onFilters, onMap, labels }: {
   )
 }
 
-const SORTS = ['new', 'price_asc', 'price_desc', 'price_m2', 'deal', 'm2_desc'] as const
+const SORTS = ['best', 'new', 'price_asc', 'price_desc', 'price_m2', 'deal', 'm2_desc'] as const
 type View = 'list' | 'map' | 'split'
 
 export function pushHistory(qs: string) {

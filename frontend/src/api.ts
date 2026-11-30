@@ -15,6 +15,7 @@ export interface Filters {
   furnished: string[]
   pets?: boolean
   owner?: boolean
+  direct?: boolean
   below_market?: boolean
   exact_geo?: boolean
   polygon: [number, number][]
@@ -124,10 +125,10 @@ export function filtersToQuery(f: Filters, sort?: string): string {
   if (f.m2_min) p.set('mmin', String(f.m2_min))
   if (f.m2_max) p.set('mmax', String(f.m2_max))
   if (f.furnished.length) p.set('furn', f.furnished.join(','))
-  for (const k of ['not_first', 'not_last', 'pets', 'owner', 'below_market', 'exact_geo'] as const) if (f[k]) p.set(k, '1')
+  for (const k of ['not_first', 'not_last', 'pets', 'owner', 'direct', 'below_market', 'exact_geo'] as const) if (f[k]) p.set(k, '1')
   if (f.polygon.length) p.set('poly', f.polygon.map(([a, b]) => `${a.toFixed(5)},${b.toFixed(5)}`).join(';'))
   if (f.q) p.set('q', f.q)
-  if (sort && sort !== 'new') p.set('sort', sort)
+  if (sort && sort !== 'best') p.set('sort', sort)
   return p.toString()
 }
 
@@ -145,8 +146,8 @@ export function queryToFilters(qs: string): { f: Filters; sort: string } {
     polygon: p.get('poly') ? p.get('poly')!.split(';').map((s) => s.split(',').map(Number) as [number, number]) : [],
     q: p.get('q') || '',
   }
-  for (const k of ['not_first', 'not_last', 'pets', 'owner', 'below_market', 'exact_geo'] as const) if (p.get(k)) f[k] = true
-  return { f, sort: p.get('sort') || 'new' }
+  for (const k of ['not_first', 'not_last', 'pets', 'owner', 'direct', 'below_market', 'exact_geo'] as const) if (p.get(k)) f[k] = true
+  return { f, sort: p.get('sort') || 'best' }
 }
 
 export function activeFilterCount(f: Filters) {
@@ -156,7 +157,7 @@ export function activeFilterCount(f: Filters) {
   if (f.price_min || f.price_max) n++
   if (f.m2_min || f.m2_max) n++
   if (f.furnished.length) n++
-  for (const k of ['not_first', 'not_last', 'pets', 'owner', 'below_market', 'exact_geo'] as const) if (f[k]) n++
+  for (const k of ['not_first', 'not_last', 'pets', 'owner', 'direct', 'below_market', 'exact_geo'] as const) if (f[k]) n++
   if (f.polygon.length) n++
   return n
 }
