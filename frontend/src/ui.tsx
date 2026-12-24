@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Link } from 'react-router-dom'
 import { IconChevronLeft, IconHeart, IconMapPin, IconCircleCheckFilled, IconX } from '@tabler/icons-react'
 import type { Card } from './api'
-import { NET, cityName, dealName, district, num, per, price, shortTitle, size } from './lib'
+import { NET, cityName, dealName, district, per, price, shortTitle, size } from './lib'
 import { useBack, useOver } from './back'
 import { useStore } from './store'
 
