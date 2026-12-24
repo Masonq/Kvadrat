@@ -1,6 +1,7 @@
 """Search filters: one schema, two implementations (SQL for the feed, Python for notifications)."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
@@ -13,6 +14,19 @@ BELOW_MARKET = -7.0  # % below district median
 
 
 AMENITIES = ("elevator", "parking", "terrace", "ac", "pets")
+
+
+_SIZE = re.compile(r"(?<![\d.,])(\d{2,3}(?:[.,]\d)?)\s*(?:(?:kv\b\.?\s*)?(?:m2|m²|m\b|metr\w*)|kvm\b|kv\b\.?|kvadrat\w*)")
+SIZE_GAP = 2      # «75» also finds 73–77 m²
+
+
+def parse_q(q: str) -> tuple[list[str], list[float]]:
+    """Search line → words for the text and sizes in m². «врачар 75 м²» → ["vracar"], [75.0]; a lone number is a size too."""
+    t = fold(q).strip()
+    if re.fullmatch(r"\d{2,3}([.,]\d)?", t):
+        return [], [float(t.replace(",", "."))]
+    sizes = [float(x.replace(",", ".")) for x in _SIZE.findall(t)]
+    return _SIZE.sub(" ", t).split()[:6], sizes
 
 
 class Filters(BaseModel):
@@ -107,8 +121,9 @@ def sql_conditions(f: Filters) -> list[Any]:
     if bb:
         c.append(and_(L.lng >= bb[0], L.lat >= bb[1], L.lng <= bb[2], L.lat <= bb[3]))
     if f.q.strip():
-        for word in fold(f.q).split()[:6]:
-            c.append(L.search_text.contains(word, autoescape=True))
+        words, sizes = parse_q(f.q)
+        c += [L.search_text.contains(w, autoescape=True) for w in words]
+        c += [L.m2.between(n - SIZE_GAP, n + SIZE_GAP) for n in sizes]
     return c
 
 
@@ -163,7 +178,8 @@ def matches(x: Listing, f: Filters) -> bool:
         return False
     if f.q.strip():
         hay = x.search_text or fold(" ".join(filter(None, [x.title, x.district, x.area, x.address, x.description])))
-        if any(w not in hay for w in fold(f.q).split()[:6]):
+        words, sizes = parse_q(f.q)
+        if any(w not in hay for w in words) or any(x.m2 is None or abs(x.m2 - n) > SIZE_GAP for n in sizes):
             return False
     return True
 

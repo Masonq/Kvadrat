@@ -14,6 +14,9 @@ const NEW: F = { deal: 'rent', city: 'beograd', address: '', lat: null, lng: nul
 const LIM: Record<string, [number, number]> = { rent: [80, 20000], sale: [10000, 6000000] }
 const STEPS = ['Где находится', 'О квартире', 'Удобства', 'Фотографии', 'Цена и описание', 'Контакты']
 const n = (s: string) => (s ? Number(s.replace(/\D/g, '')) : null)
+// «57,5» is a normal size: keep one decimal instead of turning it into 575
+const size = (s: string) => s.replace('.', ',').replace(/[^\d,]/g, '').match(/^\d{1,4}(,\d?)?/)?.[0] || ''
+const dec = (s: string) => Number(s.replace(',', '.')) || null
 // photos keep the order they were picked in, whichever finishes uploading first
 let count = 0
 const rank = new Map<string, number>()
@@ -48,12 +51,12 @@ export default function Post() {
     if (id) api('/api/my/listings').then((r) => {
       const x = r.items.find((y: any) => String(y.id) === id)
       if (!x) return nav('/my', { replace: true })
-      setF({ ...NEW, ...Object.fromEntries(Object.keys(NEW).filter((k) => x[k] != null).map((k) => [k, typeof (NEW as any)[k] === 'string' ? String(x[k]) : x[k]])), id: x.id, exact: x.geo_exact, phone: x.contacts.phone || '', telegram: x.contacts.telegram || '' } as F)
+      setF({ ...NEW, ...Object.fromEntries(Object.keys(NEW).filter((k) => x[k] != null).map((k) => [k, typeof (NEW as any)[k] === 'string' ? String(x[k]) : x[k]])), id: x.id, exact: x.geo_exact, phone: x.contacts.phone || '', telegram: x.contacts.telegram || '', m2: size(String(x.m2 ?? '')) } as F)
       setReady(true)
     }).catch((e) => toast(errText(e)))
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const p = n(f.price), m2 = n(f.m2), [lo, hi] = LIM[f.deal] || LIM.rent
+  const p = n(f.price), m2 = dec(f.m2), [lo, hi] = LIM[f.deal] || LIM.rent
   const E = {
     address: f.lat == null && 'Выберите адрес из подсказок', rooms: f.rooms == null && 'Выберите количество комнат', m2: !(m2 && m2 > 10) && 'Площадь должна быть больше 10 м²',
     floor: n(f.floor) != null && n(f.total_floors) != null && n(f.floor)! > n(f.total_floors)! && 'Этаж больше, чем этажей в доме',
@@ -91,7 +94,7 @@ export default function Post() {
           {step === 0 && <><Seg value={f.deal} set={(deal) => set({ deal })} items={[['rent', 'Сдаю'], ['sale', 'Продаю']]} /><Seg value={f.city} set={(city) => set({ city, address: '', lat: null, lng: null })} items={[['beograd', 'Белград'], ['novi-sad', 'Нови-Сад']]} /><Address f={f} set={set} err={e('address')} touch={() => touch('address')} /></>}
           {step === 1 && <>
             <div className={`field ${e('rooms') ? 'bad' : ''}`}><span>Комнаты</span><div className="chips">{[[0.5, 'Студия'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']].map(([v, l]) => <button key={l} className={`chip ${f.rooms === v ? 'on' : ''}`} aria-pressed={f.rooms === v} onClick={() => set({ rooms: v as number })}>{l}</button>)}</div>{e('rooms') && <em>{e('rooms')}</em>}</div>
-            <Field label="Площадь, м²" err={e('m2')}><input inputMode="numeric" value={f.m2} onBlur={() => touch('m2')} onChange={(x) => set({ m2: x.target.value.replace(/\D/g, '').slice(0, 4) })} /></Field>
+            <Field label="Площадь, м²" err={e('m2')}><input inputMode="decimal" value={f.m2} onBlur={() => touch('m2')} onChange={(x) => set({ m2: size(x.target.value) })} /></Field>
             <div className="two"><Field label="Этаж" err={e('floor')}><input inputMode="numeric" value={f.floor} onBlur={() => touch('floor')} onChange={(x) => set({ floor: x.target.value.replace(/\D/g, '').slice(0, 2) })} /></Field><Field label="Этажей в доме"><input inputMode="numeric" value={f.total_floors} onBlur={() => touch('floor')} onChange={(x) => set({ total_floors: x.target.value.replace(/\D/g, '').slice(0, 2) })} /></Field></div>
             <div className="field"><span>Мебель</span><Seg value={f.furnished} set={(furnished) => set({ furnished })} items={[['yes', 'Есть'], ['semi', 'Частично'], ['no', 'Нет']]} /></div></>}
           {step === 2 && <div className="cardb">{AMEN.map((a) => <Switch key={a.id} on={f[a.id]} set={(v) => set({ [a.id]: v } as any)} label={a.name} />)}</div>}

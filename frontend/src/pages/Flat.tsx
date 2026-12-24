@@ -7,7 +7,7 @@ import { api, ApiError, emptyFilters, type Detail } from '../api'
 import { useBack, useOver } from '../back'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
-import { ago, cityName, district, errText, num, per, price, roomsName, sum } from '../lib'
+import { ago, cityName, district, errText, near, num, per, price, roomsName, sum } from '../lib'
 import { MapView } from '../MapView'
 import { useStore } from '../store'
 import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
@@ -70,7 +70,7 @@ export default function Flat() {
         <div className="facts">
           {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : String(d.rooms).replace('.', ',')}</b></span></div>}
           {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{num(d.m2)} м²</b></span></div>}
-          <div><Art n="f_pin" /><span>Район<b>{district(d.district) || cityName(d.city)}</b></span></div>
+          <div><Art n="f_pin" /><span>Район<b>{near(d) || cityName(d.city)}</b></span></div>
         </div>
         {am.length > 0 && <><h2>Удобства</h2><div className="amen">{am.map((a, n) => (
           <motion.div key={a.t} className={a.c} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 + n * 0.04 }}>{a.a ? <Art n={a.a} /> : a.i}<span>{a.t}{a.s && <small>{a.s}</small>}</span></motion.div>
