@@ -17,7 +17,7 @@ from sqlalchemy import and_, case, desc, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .api import BEST, card, current_user, need_admin, need_mod, need_user
+from .api import BEST, TOP, card, current_user, need_admin, need_mod, need_user
 from .config import ROOT, SITE_URL
 from .db import get_db, session_scope
 from .models import Chat, Event, Listing, Message, Provider, PushSub, Review, ServiceRequest, Setting, User, now
@@ -69,7 +69,7 @@ def feed(body: FeedIn, db: Session = Depends(get_db)):
     for deal, p in t["prices"].items():
         m = statistics.median(p)
         score = score + case((and_(L.deal == deal, L.price.between(m * 0.7, m * 1.25)), 2), else_=0)
-    rn = func.row_number().over(partition_by=L.deal, order_by=[desc(score), BEST, desc(L.id)])
+    rn = func.row_number().over(partition_by=L.deal, order_by=[TOP, desc(score), BEST, desc(L.id)])
     q = select(L.id, L.deal, rn.label("rn")).where(*conds).subquery()
     # rent and sale are mixed in the proportion the person looks at them (two to one for a newcomer)
     r, s = t["deals"].get("rent", 0) + 2, t["deals"].get("sale", 0) + 1
@@ -186,7 +186,7 @@ def review_save(pid: int, body: ReviewIn, user: User = Depends(need_user), db: S
     limit(f"review:{user.id}", 20, 86400)
     q = insert(Review).values(provider_id=pid, user_id=user.id, stars=body.stars, text=body.text.strip()[:1000] or None, created_at=now())
     db.execute(q.on_conflict_do_update(index_elements=["provider_id", "user_id"], set_={"stars": q.excluded.stars, "text": q.excluded.text, "created_at": q.excluded.created_at}))
-    add_notice(db, p.user_id, "service", f"Новый отзыв: {body.stars} из 5", body.text.strip()[:200], f"/services/{p.category}")
+    add_notice(db, p.user_id, "service", ("Новый отзыв: {} из 5", body.stars), body.text.strip()[:200], f"/services/{p.category}")
     db.commit()
     return {"ok": True}
 

@@ -136,6 +136,8 @@ def apply_detail(x: Listing, det: dict):
             continue
         if k == "description" and not v.strip():
             continue
+        if k == "description" and x.description and v != x.description:
+            x.translations = {}
         setattr(x, k, v)
     if det.get("photos") and det["photos"] != x.photos:
         x.photos = det["photos"]

@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconArrowsMaximize, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconHeart, IconLanguage, IconMessageCircleFilled, IconPhoneFilled, IconPhoto, IconShare2 } from '@tabler/icons-react'
-import { api, ApiError, emptyFilters, type Detail } from '../api'
+import { IconAlertTriangle, IconArrowsMaximize, IconChevronDown, IconScale, IconTrendingDown, IconTrendingUp, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconHeart, IconLanguage, IconMessageCircleFilled, IconPhoneFilled, IconPhoto, IconShare2 } from '@tabler/icons-react'
+import { api, ApiError, emptyFilters, type Bench, type Detail } from '../api'
 import { useBack, useOver } from '../back'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
-import { ago, cityName, district, errText, near, per, price, roomsName, sum, size } from '../lib'
+import { lang } from '../i18n'
+import { ago, cityName, comma, num, district, errText, near, per, perM2, plural, price, roomsName, sum, size } from '../lib'
 import { MapView } from '../MapView'
 import { useStore } from '../store'
 import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
@@ -25,27 +26,58 @@ function Perks({ items }: { items: Note[] }) {
     <div aria-live="polite" className="perk-l">{p && <motion.p key={p.t} className="perk-x" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}><b>{p.t}</b>{p.x}</motion.p>}</div></>
 }
 
+const FAIR = {
+  ok: { c: 'mint', i: <IconScale size={20} />, x: 'Большая половина похожих квартир стоит примерно столько же.' },
+  low: { c: 'mint', i: <IconTrendingDown size={20} />, x: 'Дешевле, чем похожие квартиры. Спросите, почему: иногда дело в состоянии или шуме, а иногда это просто удача.' },
+  high: { c: 'sand', i: <IconTrendingUp size={20} />, x: 'Дороже, чем похожие квартиры. Возможно, дело в ремонте или виде. Можно попробовать договориться.' },
+  odd: { c: 'coralb', i: <IconAlertTriangle size={20} />, x: 'Почти вдвое дешевле похожих квартир. Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман. Не переводите деньги до просмотра.' },
+}
+/** One line under the price; a tap shows the range it was compared with. */
+function Fair({ b, p, where }: { b: Bench; p: number; where: string }) {
+  useStore()
+  const [on, setOn] = useState(false)
+  const f = FAIR[b.verdict], a = Math.min(b.low, p) * 0.85, z = Math.max(b.high, p) * 1.1, at = (v: number) => `${((v - a) / (z - a)) * 100}%`
+  const pc = Math.abs(b.delta)
+  return (
+    <div className={`fair ${f.c}`}>
+      <button aria-expanded={on} onClick={() => setOn(!on)}>{f.i}<b>{b.verdict === 'ok' ? 'Обычная цена для района' : b.verdict === 'odd' ? 'Намного дешевле обычного' : b.verdict === 'low' ? `На ${pc}% дешевле обычного` : `На ${pc}% дороже обычного`}</b><IconChevronDown size={20} className={on ? 'up' : ''} /></button>
+      {on && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
+        <div className="fair-l" role="img" aria-label={`Похожие квартиры стоят от ${sum(b.low)} до ${sum(b.high)}, эта ${sum(p)}`}><i style={{ left: at(b.low), right: `calc(100% - ${at(b.high)})` }} /><em style={{ left: at(p) }} /></div>
+        <p><b>Обычно {sum(b.low)} – {sum(b.high)}</b>{f.x}</p>
+        <small>Сравнили с похожими по площади: {where}, {num(b.n)} {plural(b.n, 'объявление', 'объявления', 'объявлений')}</small>
+      </motion.div>}
+    </div>
+  )
+}
+
 export default function Flat() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { need, toast, cur } = useStore()
-  const { d, setD, err, reload } = useLoad(() => api<Detail>(`/api/listings/${id}?lang=ru`), [id])
+  const { need, toast } = useStore()
+  const { d, setD, err, reload } = useLoad(() => api<Detail>(`/api/listings/${id}?lang=${lang}`), [id])
   const [map, setMap] = useState(false)
   const [menu, setMenu] = useState(false)
   const [report, setReport] = useState(false)
   const [busy, setBusy] = useState('')
   const [full, setFull] = useState(false)
+  const [orig, setOrig] = useState(false)
   useTitle(d ? roomsName(d.rooms) : '')
+  // a foreign description is translated by itself; the original is one tap away
+  useEffect(() => { if (d && String(d.id) === id && d.can_translate && !d.translation && d.description) translate(d, true) }, [d?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setFull(false)
+    setFull(false); setOrig(false)
     api(`/api/listings/${id}/track`, { body: { kind: 'view', src: 'direct' } }).catch(() => {})
     hit('view', Number(id)); markViewed(Number(id))
   }, [id])
+  async function translate(x: Detail, quiet = false) {
+    setBusy('tr')
+    try { const t = await api(`/api/listings/${x.id}/translate?lang=${lang}`, { method: 'POST' }); setD((y) => (y && y.id === x.id ? { ...y, translation: t } : y)) } catch { if (!quiet) toast('Перевод сейчас недоступен. Попробуйте позже') } finally { setBusy('') }
+  }
   if (err) return <main className="page">{(err as ApiError).status === 404 ? <Empty art="h_zh" title="Объявление не найдено" text="Возможно, его уже сняли с публикации."><button className="btn peach" onClick={() => nav('/search')}>К поиску</button></Empty> : <Failed retry={reload} />}</main>
   if (!d || String(d.id) !== id && !d.id) return <main className="page flatp"><div className="hero sk" /><div className="pad"><i className="sk ln" /><i className="sk ln w60" /><i className="sk ln w40" /></div></main>
 
-  const ru = d.translation?.description || (d.lang === 'ru' ? d.description : null)
-  const desc = ru || d.description
+  const tr = d.translation?.description
+  const desc = (!orig && tr) || d.description
   const called = () => hit('contact', d.id)
   const chat = () => need(async () => {
     setBusy('chat'); called()
@@ -55,10 +87,6 @@ export default function Flat() {
     setMenu(false)
     const u = `${location.origin}/l/${d.id}?src=share`
     try { if (navigator.share) await navigator.share({ title: roomsName(d.rooms), url: u }); else { await navigator.clipboard.writeText(u); toast('Ссылка скопирована') } } catch { /* closed */ }
-  }
-  const translate = async () => {
-    setBusy('tr')
-    try { const t = await api(`/api/listings/${d.id}/translate?lang=ru`, { method: 'POST' }); setD({ ...d, translation: t }) } catch { toast('Перевод сейчас недоступен. Попробуйте позже') } finally { setBusy('') }
   }
   const tel = d.contacts?.phone?.replace(/[^\d+]/g, '')
   const heat = d.heating ? HEAT[d.heating.toLowerCase()] : ''
@@ -79,11 +107,12 @@ export default function Flat() {
       <div className="flat-b">
         <p className="dream">{d.active ? 'Квартира вашей мечты' : 'Уже снято с публикации'} {d.active && <Art n="f_leaf" w={16} className="sway" />}</p>
         <h1 className="clamp2">{roomsName(d.rooms)}</h1>
-        <div className="ttl"><p className="big"><b>{price(d.price)}</b>{d.deal !== 'sale' && d.price != null && <span>{per(d.deal)}</span>}{d.price_m2 && d.deal !== 'daily' && <small>{cur === 'eur' && d.price_m2 < 100 ? `${(Math.round(d.price_m2 * 10) / 10).toLocaleString('ru-RU')} €` : sum(d.price_m2)} за м²</small>}</p><button className="share" aria-label="Поделиться" onClick={share}><IconShare2 size={20} /><span>Поделиться</span></button></div>
+        <div className="ttl"><p className="big"><b>{price(d.price)}</b>{d.deal !== 'sale' && d.price != null && <span>{per(d.deal)}</span>}{d.price_m2 && d.deal !== 'daily' && <small>{perM2(d.price_m2)} за м²</small>}</p><button className="share" aria-label="Поделиться" onClick={share}><IconShare2 size={20} /><span>Поделиться</span></button></div>
         {d.price_drop && <p className="drop">Цена снизилась на {sum(d.price_drop)}</p>}
         {!!d.deposit && <p className="dep">Залог {sum(d.deposit)}</p>}
+        {d.bench && <Fair key={`f${d.id}`} b={d.bench} p={d.price!} where={district(d.district)} />}
         <div className="facts">
-          {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : String(d.rooms).replace('.', ',')}</b></span></div>}
+          {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : comma(d.rooms)}</b></span></div>}
           {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{size(d.m2)} м²</b></span></div>}
           <div><Art n="f_pin" /><span>Район<b>{near(d) || cityName(d.city)}</b></span></div>
         </div>
@@ -103,7 +132,8 @@ export default function Flat() {
         </div>
         {desc && <><h2>Описание</h2><Text t={desc} cut={!full} />
           {desc.length > 320 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
-          {!ru && d.can_translate && <Btn className="soft" busy={busy === 'tr'} onClick={translate}><IconLanguage size={20} />Перевести на русский</Btn>}</>}
+          {tr ? <button className="linkb trl" onClick={() => setOrig(!orig)}><IconLanguage size={19} />{orig ? 'Показать перевод' : 'Показать оригинал'}</button>
+            : d.can_translate && (busy === 'tr' ? <p className="soft trl"><i className="spin" />Переводим описание...</p> : <Btn className="soft" onClick={() => translate(d)}><IconLanguage size={20} />Перевести на русский</Btn>)}</>}
         {d.lat != null && d.lng != null && <><h2>На карте</h2><button className="minimap" onClick={() => setMap(true)} aria-label="Открыть карту">
           <MapView f={{ ...emptyFilters(), city: d.city }} still single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact, district: d.placed ? null : d.district }} /><span className="minimap-t"><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</small></span><i><IconArrowsMaximize size={20} /></i></button></>}
         <p className="soft">Обновлено {ago(d.posted_at)}{d.owner?.name ? ` · ${d.owner.agency || d.owner.name}` : ''}</p>

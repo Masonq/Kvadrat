@@ -1,0 +1,9 @@
+[Unit]
+Description=Kvart: copy of the database and photos
+After=postgresql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kvart/backend
+ExecStart=/opt/kvart/.venv/bin/python -m app.backup
+TimeoutStartSec=2h

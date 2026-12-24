@@ -58,6 +58,8 @@ MIGRATIONS = [
     ("users", "email", "VARCHAR(160) UNIQUE"), ("users", "pass_hash", "VARCHAR(200)"), ("users", "is_admin", "BOOLEAN"), ("users", "is_mod", "BOOLEAN"),
     ("users", "prefs", "JSONB"), ("saved_searches", "seen_at", "TIMESTAMPTZ"),
     ("favorites", "notified_price", "INTEGER"), ("users", "price_alerts", "BOOLEAN"),
+    ("listings", "top_until", "TIMESTAMPTZ"), ("listings", "color_until", "TIMESTAMPTZ"), ("users", "ghost", "BOOLEAN"),
+    ("providers", "claim", "VARCHAR(32) UNIQUE"),
 ]
 
 
@@ -299,6 +301,34 @@ def reparse_tg(limit: int, stats: dict):
 
 # ----------------------------------------------------------------- jobs
 
+def translate_new(limit: int | None = None) -> dict:
+    """Russian texts are ready before anybody opens the page. Without a key the free service gets a small, slow portion."""
+    import time
+    from .extra import untranslated
+    limit = limit or (90 if ai.enabled() else 25)
+    done = bad = 0
+    with session_scope() as s:
+        ids = list(s.scalars(select(Listing.id).where(*untranslated()).order_by(Listing.posted_at.desc()).limit(limit)))
+    for i in ids:
+        with session_scope() as s:
+            x = s.get(Listing, i)
+            title, text, lang = x.title or "", x.description or "", x.lang or "sr"
+        tr = ai.translate(title, text, "ru", lang)
+        if not tr:
+            bad += 1
+            if bad >= 3:        # the service is tired: the next run goes on from here
+                break
+            continue
+        with session_scope() as s:
+            x = s.get(Listing, i, with_for_update=True)
+            if x and (x.description or "") == text:
+                x.translations = {**(x.translations or {}), "ru": tr}
+                done += 1
+        if not ai.enabled():
+            time.sleep(1.5)
+    return {"done": done, "failed": bad}
+
+
 def post_process(http: Http, stats: dict):
     with session_scope() as s:
         stats["merged"] = pipeline.dedup_pending(s, http, limit=1500)
@@ -353,6 +383,7 @@ def job(name: str, arg: str | None = None):
                 stats["search_notices"] = kvart.search_notices()
                 from . import more
                 stats["eur_rsd"] = more.refresh_rate()
+                stats["translated"] = translate_new()
             except Exception as e:  # never break the crawl because of partner checks
                 stats["partners_err"] = str(e)[:200]
         elif name == "full":

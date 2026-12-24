@@ -5,7 +5,7 @@ import { IconArrowRight, IconChevronDown, IconMessageCircleFilled, IconPhoneFill
 import { useBack } from '../back'
 import { api, upload } from '../api'
 import { hit } from '../device'
-import { CATS, ago, catName, errText, plural } from '../lib'
+import { CATS, ago, catName, comma, errText, plural } from '../lib'
 import { useStore } from '../store'
 import { Art, Avatar, Btn, Empty, Failed, Field, Sheet, Top, useLoad, useTitle } from '../ui'
 
@@ -44,9 +44,9 @@ export function Category() {
       {err ? <Failed retry={reload} /> : !d ? [0, 1].map((i) => <div key={i} className="mine sk" />) : !d.items.length ? <Empty art="s_plant" title="Мастеров пока нет" text="Оставьте заявку: её увидят мастера, когда появятся в этом разделе."><Link className="btn mint" to={`/services/provider?cat=${cat}`}>Я мастер</Link></Empty>
         : d.items.map((p) => (
           <article key={p.id} className="master"><div><Avatar src={p.photo} name={p.name} size={64} /><span><b>{p.name}</b>
-            <button className="rate" onClick={() => setRev(p)}>{p.reviews ? <><IconStarFilled size={16} />{String(p.avg).replace('.', ',')} · {p.reviews} {plural(p.reviews, 'отзыв', 'отзыва', 'отзывов')}</> : 'Отзывов пока нет'}</button>
+            <button className="rate" onClick={() => setRev(p)}>{p.reviews ? <><IconStarFilled size={16} />{comma(p.avg)} · {p.reviews} {plural(p.reviews, 'отзыв', 'отзыва', 'отзывов')}</> : 'Отзывов пока нет'}</button>
             {p.area && <small>{p.area}</small>}{p.price && <strong>{p.price}</strong>}</span></div><p>{p.about}</p>
-            {user?.id !== p.user_id && <div className="two">{p.phone && <a className="btn peach" href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} onClick={() => hit('contact', `m${p.id}`)}><IconPhoneFilled size={20} />Позвонить</a>}<button className="btn mint" onClick={() => write(p.id)}><IconMessageCircleFilled size={20} />Написать</button></div>}</article>))}
+            {user?.id !== p.user_id && <div className={p.unclaimed ? 'one' : 'two'}>{p.phone && <a className="btn peach" href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} onClick={() => hit('contact', `m${p.id}`)}><IconPhoneFilled size={20} />Позвонить</a>}{!p.unclaimed && <button className="btn mint" onClick={() => write(p.id)}><IconMessageCircleFilled size={20} />Написать</button>}</div>}</article>))}
       <Reviews p={rev} onClose={() => setRev(null)} changed={reload} />
     </main>
   )
@@ -69,7 +69,7 @@ function Reviews({ p, onClose, changed }: { p: any; onClose: () => void; changed
   return (
     <Sheet open={!!p} onClose={onClose} title="Отзывы">
       {err ? <Failed retry={load} /> : !d ? <div className="mine sk" /> : <>
-        {d.n > 0 && <div className="avg"><b>{String(d.avg).replace('.', ',')}</b><span><Stars n={Math.round(d.avg)} /><small>{d.n} {plural(d.n, 'отзыв', 'отзыва', 'отзывов')}</small></span></div>}
+        {d.n > 0 && <div className="avg"><b>{comma(d.avg)}</b><span><Stars n={Math.round(d.avg)} /><small>{d.n} {plural(d.n, 'отзыв', 'отзыва', 'отзывов')}</small></span></div>}
         {d.can ? <form className="revf" onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/providers/${p.id}/reviews`, { body: f }), 'Спасибо за отзыв') }}><h3>{mine ? 'Ваш отзыв' : 'Оцените работу'}</h3><Stars n={f.stars} set={(stars) => setF({ ...f, stars })} />
           <textarea rows={3} maxLength={1000} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} placeholder="Что понравилось, что нет" aria-label="Текст отзыва" /><Btn busy={busy} disabled={!f.stars}>{mine ? 'Обновить отзыв' : 'Отправить отзыв'}</Btn></form>
           : <p className="soft">Отзыв могут оставить те, кто переписывался с мастером на Kvart.</p>}

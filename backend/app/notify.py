@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import tgapi
-from .config import BOT_TOKEN, SITE_URL
+from .config import SITE_URL, key
 from .filters import Filters, matches
 from .i18n_bot import T, fmt_price, rooms_label
 from .models import Listing, SavedSearch, SentNotice, User, now
@@ -63,7 +63,7 @@ def send_listing(user: User, x: Listing, search_name: str) -> bool:
 
 
 def run(s: Session, max_sends: int = 300) -> dict:
-    if not BOT_TOKEN:
+    if not key("BOT_TOKEN"):
         return {"skipped": "no BOT_TOKEN"}
     fresh = s.scalars(select(Listing).where(
         Listing.notified.is_(False), Listing.active.is_(True), Listing.is_canonical.is_(True),

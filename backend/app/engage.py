@@ -29,7 +29,10 @@ AUTO_HIDE = 3   # distinct «scam» / «gone» reports hide a listing until an a
 # ----------------------------------------------------------------- admin pings
 
 def notify_admins(text: str, buttons: list | None = None):
-    for aid in ADMIN_TG_IDS:
+    from .db import session_scope
+    with session_scope() as s:
+        ids = set(s.scalars(select(User.tg_id).where(User.is_admin.is_(True), User.tg_id.is_not(None))))
+    for aid in ids | set(ADMIN_TG_IDS):
         tgapi.call("sendMessage", chat_id=aid, text=text, parse_mode="HTML", disable_web_page_preview=True,
                    **({"reply_markup": {"inline_keyboard": buttons}} if buttons else {}))
 
@@ -225,7 +228,7 @@ def price_drops(limit: int = 200) -> dict:
             if u.price_alerts is False or (u.prefs or {}).get("prices") is False or sent >= limit:
                 continue
             from .kvart import add_notice
-            add_notice(s, u.id, "price", "Квартира из избранного подешевела", f"Было {old:,.0f} €, стало {x.price:,.0f} €".replace(",", " "), f"/l/{x.id}")
+            add_notice(s, u.id, "price", "Квартира из избранного подешевела", ("Было {} €, стало {} €", *(f"{v:,.0f}".replace(",", " ") for v in (old, x.price))), f"/l/{x.id}")
             if not u.tg_id:
                 continue
             t = DROP_T.get(u.lang, DROP_T["sr"])

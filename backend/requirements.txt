@@ -14,3 +14,4 @@ pillow-heif==0.*
 fonttools==4.*
 python-multipart==0.*
 pywebpush==2.*
+redis==5.*

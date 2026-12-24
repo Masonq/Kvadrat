@@ -5,10 +5,11 @@ import logging
 import time
 
 from . import tgapi
-from .api import upsert_user
+from .api import is_mod, upsert_user
+from .say import say
 from urllib.parse import urlparse
 
-from .config import BOT_TOKEN, SITE_URL
+from .config import SITE_URL, key
 
 SITE_HOST = urlparse(SITE_URL).netloc
 from .db import SessionLocal
@@ -39,6 +40,22 @@ def handle(msg: dict):
     try:
         user = upsert_user(db, frm)
         lang = user.lang if user.lang in T else lang
+        if msg.get("successful_payment"):
+            from . import promo
+            if promo.paid(msg):
+                tgapi.call("sendMessage", chat_id=chat, text=say(lang, "Спасибо! Продвижение включено"),
+                           reply_markup={"inline_keyboard": [[{"text": say(lang, "Мои объявления"), "url": SITE_URL + "/my"}]]})
+            return
+        if text.startswith(("/paysupport", "/support")):
+            tgapi.call("sendMessage", chat_id=chat, text=say(lang, "Вопрос об оплате? Опишите его одним сообщением и начните со слова «Оплата». Мы ответим и, если нужно, вернём звёзды."))
+            return
+        if text.lower().startswith(("оплата", "uplata", "payment")):
+            from html import escape
+            from .engage import notify_admins
+            who = f"@{frm['username']}" if frm.get("username") else escape(frm.get("first_name") or "") + f" (id {frm['id']})"
+            notify_admins(f"💬 <b>Вопрос об оплате</b> от {who}\n\n{escape(text[:1500])}")
+            tgapi.call("sendMessage", chat_id=chat, text=say(lang, "Передали. Ответим вам в Telegram."))
+            return
         if text.startswith("/start login_"):
             # explicit consent: the site never asks for a phone or a code — the user confirms here, in Telegram
             code = text.split("login_", 1)[1].strip()
@@ -83,7 +100,7 @@ def handle_cb(cb: dict):
             from .accounts import moderate_listing
             from .config import ADMIN_TG_IDS
             from .models import Listing
-            if user.tg_id not in ADMIN_TG_IDS:
+            if user.tg_id not in ADMIN_TG_IDS and not is_mod(user):
                 tgapi.call("answerCallbackQuery", callback_query_id=cb["id"], text="—")
                 return
             _, act, lid = data.split(":")
@@ -100,17 +117,16 @@ def handle_cb(cb: dict):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    if not BOT_TOKEN:
-        log.warning("BOT_TOKEN is empty — bot idle")
-        while True:
-            time.sleep(3600)
+    while not key("BOT_TOKEN"):      # the owner may add it in the admin at any moment
+        time.sleep(20)
+    token = key("BOT_TOKEN")
     me = tgapi.call("getMe") or {}
     log.info("bot @%s", (me.get("result") or {}).get("username"))
     tgapi.call("setChatMenuButton", menu_button={"type": "web_app", "text": "Kvart", "web_app": {"url": SITE_URL + "/"}})
     tgapi.call("deleteWebhook")
     offset = 0
-    while True:
-        r = tgapi.call("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query"])
+    while key("BOT_TOKEN") == token:      # another token: systemd starts the bot again
+        r = tgapi.call("getUpdates", offset=offset, timeout=30, allowed_updates=["message", "callback_query", "pre_checkout_query"])
         if not r or not r.get("ok"):
             time.sleep(3)
             continue
@@ -119,6 +135,11 @@ def main():
             try:
                 if "message" in upd:
                     handle(upd["message"])
+                elif "pre_checkout_query" in upd:
+                    from . import promo
+                    q = upd["pre_checkout_query"]
+                    no = promo.check(q)
+                    tgapi.call("answerPreCheckoutQuery", pre_checkout_query_id=q["id"], ok=not no, **({"error_message": no} if no else {}))
                 elif "callback_query" in upd:
                     handle_cb(upd["callback_query"])
             except Exception:

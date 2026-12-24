@@ -5,7 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconCurrentLocation, IconMinus, IconPencil, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
 import { api, type Card, type Filters } from './api'
-import { district as ruName, money, num, toCur } from './lib'
+import { district as ruName, money, num, toCur, comma } from './lib'
 
 maplibregl.setWorkerUrl(workerUrl)
 
@@ -54,7 +54,7 @@ const FAR = 12.2      // farther: whole districts, closer: houses
 
 function short(p: number | null) {
   if (p == null) return '?'
-  const v = toCur(p), one = (x: number) => (Math.round(x * 10) / 10).toString().replace('.', ',')
+  const v = toCur(p), one = (x: number) => comma(Math.round(x * 10) / 10)
   if (money.cur === 'rsd') return v >= 1e6 ? `${one(v / 1e6)} млн` : `${Math.round(v / 1000)} тыс`
   return v >= 1e6 ? `${one(v / 1e6)} млн €` : v >= 1e4 ? `${Math.round(v / 1000)} тыс €` : `${num(v)} €`
 }

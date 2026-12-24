@@ -11,9 +11,11 @@ import Search from './pages/Search'
 import Auth from './pages/Auth'
 import { Category, ProviderForm, Request, Services, ServicesMine } from './pages/Services'
 import { Article, Articles, Legal, Onboarding } from './pages/Info'
+import { Claim, Reset } from './pages/Links'
 import { Favorites, My, Notices, Profile, Searches, Settings } from './pages/Me'
 const Flat = lazy(() => import('./pages/Flat'))
 const MapPage = lazy(() => import('./pages/MapPage'))
+const Compare = lazy(() => import('./pages/Compare'))
 const Post = lazy(() => import('./pages/Post'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Chats = lazy(() => import('./pages/Chats').then((m) => ({ default: m.Chats })))
@@ -54,7 +56,7 @@ function Fab() {
   }, [])
   return <Link to="/post" className={`fab ${off ? 'off' : ''}`} aria-hidden={off} tabIndex={off ? -1 : 0} aria-label="Разместить объявление"><IconPlus size={28} stroke={2.4} /></Link>
 }
-const FULL = /^\/(chats\/|post|login|admin|map)/
+const FULL = /^\/(chats\/|post|login|reset|claim|admin|map)/
 
 export default function App() {
   const l = useLocation()
@@ -70,7 +72,7 @@ export default function App() {
           <Route path="/services" element={<Services />} /><Route path="/services/mine" element={<Mine><ServicesMine /></Mine>} /><Route path="/services/request" element={<Mine><Request /></Mine>} /><Route path="/services/provider" element={<Mine><ProviderForm /></Mine>} /><Route path="/services/:cat" element={<Category />} />
           <Route path="/chats" element={<Mine><Chats /></Mine>} /><Route path="/chats/:id" element={<Mine><Chat /></Mine>} /><Route path="/favorites" element={<Favorites />} />
           <Route path="/profile" element={<Profile />} /><Route path="/my" element={<Mine><My /></Mine>} /><Route path="/post" element={<Mine><Post key="new" /></Mine>} /><Route path="/post/:id" element={<Mine><Post key="edit" /></Mine>} />
-          <Route path="/notices" element={<Mine><Notices /></Mine>} /><Route path="/searches" element={<Mine><Searches /></Mine>} /><Route path="/settings" element={<Prefilled />} /><Route path="/login" element={<Auth />} />
+          <Route path="/notices" element={<Mine><Notices /></Mine>} /><Route path="/searches" element={<Mine><Searches /></Mine>} /><Route path="/settings" element={<Prefilled />} /><Route path="/login" element={<Auth />} /><Route path="/reset" element={<Reset />} /><Route path="/claim/:code" element={<Claim />} /><Route path="/compare" element={<Compare />} />
           <Route path="/articles" element={<Articles />} /><Route path="/articles/:slug" element={<Article />} /><Route path="/legal/:slug" element={<Legal />} /><Route path="/admin" element={<Admin />} />
           <Route path="*" element={<main className="page"><Empty art="h_zh" title="Страница не найдена"><button className="btn peach" onClick={() => nav('/')}>На главную</button></Empty></main>} />
         </Routes></Suspense>

@@ -7,7 +7,7 @@ import re
 
 import httpx
 
-from .config import AI_MODEL, OPENROUTER_API_KEY
+from .config import AI_MODEL, key
 
 log = logging.getLogger("ai")
 
@@ -35,11 +35,11 @@ Use null when unknown. Never invent values."""
 
 
 def enabled() -> bool:
-    return bool(OPENROUTER_API_KEY)
+    return bool(key("OPENROUTER_API_KEY"))
 
 
 def _chat(messages: list[dict], max_tokens: int = 900, json_mode: bool = False) -> str | None:
-    if not OPENROUTER_API_KEY:
+    if not key("OPENROUTER_API_KEY"):
         return None
     body = {"model": AI_MODEL, "messages": messages, "max_tokens": max_tokens, "temperature": 0}
     if json_mode:
@@ -47,7 +47,7 @@ def _chat(messages: list[dict], max_tokens: int = 900, json_mode: bool = False) 
     try:
         r = httpx.post(
             "https://openrouter.ai/api/v1/chat/completions",
-            headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "X-Title": "Kvart"},
+            headers={"Authorization": "Bearer " + key("OPENROUTER_API_KEY"), "X-Title": "Kvart"},
             json=body, timeout=60,
         )
         if r.status_code != 200:
@@ -168,10 +168,10 @@ def _translate_llm(title: str, description: str, target: str) -> dict | None:
 
 def key_info() -> dict:
     """Balance / limits of the OpenRouter key (for /admin)."""
-    if not OPENROUTER_API_KEY:
+    if not key("OPENROUTER_API_KEY"):
         return {"key": False}
     try:
-        r = httpx.get("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}"}, timeout=10)
+        r = httpx.get("https://openrouter.ai/api/v1/key", headers={"Authorization": "Bearer " + key("OPENROUTER_API_KEY")}, timeout=10)
         d = r.json().get("data", {}) if r.status_code == 200 else {}
         return {"key": True, "http": r.status_code, "usage": d.get("usage"), "limit": d.get("limit"),
                 "limit_remaining": d.get("limit_remaining"), "free_tier": d.get("is_free_tier"), "model": AI_MODEL}

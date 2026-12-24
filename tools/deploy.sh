@@ -2,8 +2,14 @@
 # Kvart — idempotent deploy for Ubuntu 24.04. Run from /opt/kvart:  bash tools/deploy.sh
 set -euo pipefail
 APP=/opt/kvart
-DOMAIN=${DOMAIN:-kvart.89-208-113-147.sslip.io}
+FIRST=kvart.89-208-113-147.sslip.io
 cd "$APP"
+# the owner's domain comes from the admin («Подключения»); it is used only when it already leads to this server
+OWN=$(python3 -c "import json;print(json.load(open('.keys.json')).get('DOMAIN',''))" 2>/dev/null || true)
+if [ -z "${DOMAIN:-}" ] && [ -n "$OWN" ]; then
+  if [ "$(getent ahostsv4 "$OWN" | awk 'NR==1{print $1}')" = "$(getent ahostsv4 "$FIRST" | awk 'NR==1{print $1}')" ]; then DOMAIN=$OWN; else echo "domain $OWN does not lead here yet, keeping $FIRST"; fi
+fi
+DOMAIN=${DOMAIN:-$FIRST}
 mkdir -p reports media
 # keep the port chosen on the first run; otherwise take the first free one
 PORT=${PORT:-$(grep -hs '^PORT=' .env | cut -d= -f2 || true)}
@@ -20,6 +26,9 @@ if [ -n "${PKGS:-}" ]; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y -qq nodejs
 fi
+
+# shared counters and caches; the site works without it too, so a failure here stops nothing
+if ! ss -ltnH "sport = :6379" | grep -q .; then DEBIAN_FRONTEND=noninteractive apt-get install -y -qq redis-server >/dev/null 2>&1 || echo "redis: not installed, using memory"; fi
 
 # database
 sudo -u postgres psql -tAc "select 1 from pg_roles where rolname='kvart'" | grep -q 1 || \
@@ -41,6 +50,8 @@ ENV
   chmod 600 .env
   echo "created .env"
 fi
+sed -i "s#^SITE_URL=.*#SITE_URL=https://$DOMAIN#" .env
+grep -q '^REDIS_URL=' .env || echo 'REDIS_URL=redis://127.0.0.1:6379/7' >> .env
 sudo -u postgres psql -tAc "select 1 from pg_database where datname='kvart'" | grep -q 1 || \
   sudo -u postgres createdb -O kvart kvart
 
@@ -49,6 +60,10 @@ sudo -u postgres psql -tAc "select 1 from pg_database where datname='kvart'" | g
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -r backend/requirements.txt
 (cd backend && ../.venv/bin/python -m pytest -q tests) || { echo "TESTS FAILED"; exit 1; }
+# a copy before the database changes; the first deploy has nothing to copy
+if sudo -u postgres psql -d kvart -tAc "select 1 from pg_tables where tablename='listings'" | grep -q 1; then
+  (cd backend && ../.venv/bin/python -m app.backup before-deploy) || { echo "BACKUP FAILED: the update is stopped, the site keeps working"; exit 1; }
+fi
 (cd backend && ../.venv/bin/python -c "from app.scrape import init_db; init_db(); print('db ok')")
 # district outlines for the filter map (OpenStreetMap via Nominatim; built once, ~1 min)
 (cd backend && timeout 300 ../.venv/bin/python -m app.boundaries 2>&1 | tail -3) || echo "districts: failed (map falls back to bubbles)"
@@ -61,12 +76,14 @@ sed -i "s#content=\"/og.jpg\"#content=\"https://$DOMAIN/og.jpg\"#" frontend/dist
 
 # services
 sed "s/__PORT__/$PORT/g" deploy/kvart-api.service > /etc/systemd/system/kvart-api.service
-cp deploy/kvart-bot.service deploy/kvart-tick.service deploy/kvart-tick.timer deploy/kvart-full.service deploy/kvart-full.timer /etc/systemd/system/
+cp deploy/kvart-bot.service deploy/kvart-tick.service deploy/kvart-tick.timer deploy/kvart-full.service deploy/kvart-full.timer deploy/kvart-backup.service deploy/kvart-backup.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now kvart-tick.timer kvart-full.timer >/dev/null
+systemctl enable --now kvart-tick.timer kvart-full.timer kvart-backup.timer >/dev/null
 systemctl enable kvart-api >/dev/null
 systemctl restart kvart-api
-if grep -q '^BOT_TOKEN=.' .env; then systemctl enable kvart-bot >/dev/null; systemctl restart kvart-bot; else echo "bot: no token yet, skipped"; fi
+# waits quietly until the owner adds a token in the admin
+systemctl enable kvart-bot >/dev/null
+systemctl restart kvart-bot
 
 # nginx + https
 sed "s/__DOMAIN__/$DOMAIN/g; s/__PORT__/$PORT/g" deploy/nginx.conf > /etc/nginx/sites-available/kvart
@@ -76,6 +93,17 @@ if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
   certbot --nginx -d "$DOMAIN" -n --agree-tos --register-unsafely-without-email --redirect || echo "certbot failed"
 else
   certbot install --nginx -d "$DOMAIN" --cert-name "$DOMAIN" -n --redirect >/dev/null 2>&1 || true
+fi
+if [ "$DOMAIN" != "$FIRST" ] && [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
+  echo "no certificate for $DOMAIN yet, going back to $FIRST"
+  exec env DOMAIN="$FIRST" bash tools/deploy.sh
+fi
+if [ "$DOMAIN" != "$FIRST" ]; then
+  sed "s/__OLD__/$FIRST/g; s/__DOMAIN__/$DOMAIN/g" deploy/redirect.conf > /etc/nginx/sites-available/kvart-first
+  ln -sf /etc/nginx/sites-available/kvart-first /etc/nginx/sites-enabled/kvart-first
+  if nginx -t; then systemctl reload nginx; certbot install --nginx -d "$FIRST" --cert-name "$FIRST" -n --redirect >/dev/null 2>&1 || true; else rm -f /etc/nginx/sites-enabled/kvart-first; fi
+else
+  rm -f /etc/nginx/sites-enabled/kvart-first
 fi
 nginx -t && systemctl reload nginx
 

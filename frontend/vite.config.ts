@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { i18n } from './i18n.plugin.mjs'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [i18n(), react()],
   worker: { format: 'es' },
   server: {
     host: true,
@@ -17,7 +18,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string) {
-          if (id.includes('maplibre-gl')) return 'map'
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react'      // otherwise it lands in the map file and drags it to every page
+          if (id.includes('maplibre-gl') && !id.includes('.css')) return 'map'
           if (/node_modules\/(gsap|lenis|motion|framer-motion)/.test(id)) return 'anim'
         },
       },

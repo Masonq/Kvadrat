@@ -32,11 +32,12 @@ export function Photo({ src, className = '', eager }: { src?: string; className?
 
 export function FlatCard({ c, i = 0 }: { c: Card; i?: number }) {
   return (
-    <motion.div className="flat" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '80px' }} transition={{ duration: 0.35, delay: Math.min(i % 8, 5) * 0.04 }}>
+    <motion.div className={`flat ${c.color ? 'hot' : ''}`} initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '80px' }} transition={{ duration: 0.35, delay: Math.min(i % 8, 5) * 0.04 }}>
       <Link to={`/l/${c.id}`} className="flat-in">
         <div className="flat-ph">
           <Photo src={c.photos[0]} />
           <span className={`tag ${c.deal}`}><Art n="h_phouse" w={16} />{dealName(c.deal)}</span>
+          {c.top && <span className="promo">Реклама</span>}
           {c.active === false && <span className="gone">Снято с публикации</span>}
         </div>
         <div className="flat-tx">

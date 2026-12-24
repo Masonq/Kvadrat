@@ -5,7 +5,6 @@ import hashlib
 import hmac
 import re
 import secrets
-import time
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -14,12 +13,13 @@ from sqlalchemy import and_, desc, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import tgapi
+from . import cache, tgapi
 from .api import _session_for, card, current_user, is_admin, me_dict, need_admin, need_mod, need_user
 from .articles import ARTICLES
 from .config import ADMIN_CODE, SITE_URL
 from .db import get_db
 from .filters import Filters, polygon_ok, sql_conditions
+from .say import deep, say
 from .models import (AuthSession, Chat, Favorite, Listing, Message, Notice, Provider, Report, SavedSearch,
                      ServiceRequest, User, now)
 
@@ -33,19 +33,12 @@ CATEGORIES = {
 
 # ----------------------------------------------------------------- limits
 
-_hits: dict[str, list[float]] = {}
+_hits = cache.hits
 
 
 def limit(key: str, n: int, seconds: int):
-    """At most n calls per window. In memory per worker: enough to stop guessing and spam."""
-    t = time.time()
-    if len(_hits) > 20000:
-        _hits.clear()
-    h = [x for x in _hits.get(key, []) if t - x < seconds]
-    if len(h) >= n:
+    if not cache.allow(key, n, seconds):
         raise HTTPException(429, "too often")
-    h.append(t)
-    _hits[key] = h
 
 
 def ip_of(req: Request) -> str:
@@ -71,6 +64,7 @@ class Reg(BaseModel):
     email: str
     password: str
     name: str = ""
+    lang: str = "ru"
     agree: bool = False
 
 
@@ -93,7 +87,7 @@ def register(body: Reg, req: Request, db: Session = Depends(get_db)):
         raise HTTPException(400, "password")
     if db.scalar(select(User.id).where(User.email == e)):
         raise HTTPException(409, "exists")
-    u = User(email=e, name=body.name.strip()[:120], pass_hash=hash_pw(body.password), lang="ru")
+    u = User(email=e, name=body.name.strip()[:120], pass_hash=hash_pw(body.password), lang=body.lang if body.lang in ("ru", "sr", "en") else "ru")
     db.add(u)
     try:
         db.commit()
@@ -161,7 +155,7 @@ def become_admin(body: Code, req: Request, user: User | None = Depends(current_u
         u.is_admin = True
         db.commit()
         return {"user": me_dict(u)}
-    u = db.scalar(select(User).where(User.is_admin.is_(True), User.email.is_(None), User.tg_id.is_(None)).order_by(User.id))
+    u = db.scalar(select(User).where(User.is_admin.is_(True), User.email.is_(None)).order_by(User.id))
     if not u:
         u = User(name="Администратор", is_admin=True, lang="ru")
         db.add(u)
@@ -195,7 +189,17 @@ def account_delete(user: User = Depends(need_user), db: Session = Depends(get_db
 
 # ----------------------------------------------------------------- notices
 
-def add_notice(db: Session, uid: int, kind: str, title: str, text: str | None = None, link: str | None = None):
+def tell_admins(title: str, text: str, link: str):
+    from .db import session_scope
+    with session_scope() as s:
+        for uid in s.scalars(select(User.id).where(User.is_admin.is_(True))):
+            add_notice(s, uid, "news", title, text, link)
+
+
+def add_notice(db: Session, uid: int, kind: str, title: str | tuple, text: str | tuple | None = None, link: str | None = None):
+    """A tuple is a text with gaps: ("Новый отзыв: {} из 5", 4)."""
+    lang = db.scalar(select(User.lang).where(User.id == uid))
+    title, text = (say(lang, *v) if isinstance(v, tuple) else say(lang, v) if v else v for v in (title, text))
     # one unread notice per place: it is refreshed instead of piling up
     n = db.scalar(select(Notice).where(Notice.user_id == uid, Notice.kind == kind, Notice.link == link, Notice.read.is_(False))) if link else None
     if not n:
@@ -278,7 +282,7 @@ def chat_open(body: ChatIn, user: User = Depends(need_user), db: Session = Depen
         title = x.title if x else ""
     elif body.topic == "provider":
         p = db.get(Provider, body.id)
-        host, title = (p.user_id, f"{CATEGORIES[p.category]}: {p.name}") if p and p.status == "active" else (None, "")
+        host, title = (p.user_id, f"{CATEGORIES[p.category]}: {p.name}") if p and p.status == "active" and not p.claim else (None, "")
     elif body.topic == "request":
         r = db.get(ServiceRequest, body.id)
         host, title = (r.user_id, f"Заявка: {CATEGORIES[r.category].lower()}") if r and r.status == "open" else (None, "")
@@ -387,10 +391,10 @@ def chat_send(cid: int, body: MsgIn, user: User = Depends(need_user), db: Sessio
     # one ping per unread streak: to the phone and to Telegram
     if first and other and (other.prefs or {}).get("messages") is not False:
         from .more import push
-        push(other.id, person(user)["name"], text or "Фото", f"/chats/{cid}")
+        push(other.id, person(user)["name"], text or say(other.lang, "Фото"), f"/chats/{cid}")
     if first and other and other.tg_id and not other.bot_blocked and (other.prefs or {}).get("messages") is not False:
-        tgapi.call("sendMessage", chat_id=other.tg_id, text=f"Новое сообщение от {person(user)['name']}\n{c.title}\n\n{(text or 'Фото')[:200]}",
-                   reply_markup={"inline_keyboard": [[{"text": "Ответить", "url": f"{SITE_URL}/chats/{cid}"}]]})
+        tgapi.call("sendMessage", chat_id=other.tg_id, text=f"{say(other.lang, 'Новое сообщение от {}', person(user)['name'])}\n{c.title}\n\n{(text or say(other.lang, 'Фото'))[:200]}",
+                   reply_markup={"inline_keyboard": [[{"text": say(other.lang, "Ответить"), "url": f"{SITE_URL}/chats/{cid}"}]]})
     return msg_dict(m, user.id)
 
 
@@ -409,7 +413,7 @@ def chat_block(cid: int, user: User = Depends(need_user), db: Session = Depends(
 def provider_dict(p: Provider, u: User | None = None) -> dict:
     return {"id": p.id, "category": p.category, "name": p.name, "about": p.about, "area": p.area, "price": p.price,
             "phone": p.phone, "photo": p.photo, "status": p.status, "reason": p.reason, "user_id": p.user_id,
-            "since": p.created_at.isoformat()}
+            "since": p.created_at.isoformat(), "unclaimed": bool(p.claim)}
 
 
 def request_dict(r: ServiceRequest, u: User | None) -> dict:
@@ -504,10 +508,10 @@ def request_create(body: RequestIn, user: User = Depends(need_user), db: Session
     db.add(r)
     db.flush()
     n = 0
-    for p in db.scalars(select(Provider).where(Provider.category == body.category, Provider.status == "active", Provider.user_id != user.id).limit(300)):
+    for p in db.scalars(select(Provider).where(Provider.category == body.category, Provider.status == "active", Provider.claim.is_(None), Provider.user_id != user.id).limit(300)):
         u = db.get(User, p.user_id)
         if (u.prefs or {}).get("services") is not False:
-            add_notice(db, p.user_id, "service", f"Новая заявка: {CATEGORIES[r.category].lower()}", r.text[:200], f"/services/mine?r={r.id}")
+            add_notice(db, p.user_id, "service", ("Новая заявка: {}", CATEGORIES[r.category]), r.text[:200], f"/services/mine?r={r.id}")
         n += 1
     db.commit()
     return {"id": r.id, "masters": n}
@@ -526,16 +530,16 @@ def request_close(rid: int, user: User = Depends(need_user), db: Session = Depen
 # ----------------------------------------------------------------- articles
 
 @router.get("/api/articles")
-def articles():
-    return {"items": [{k: a[k] for k in ("slug", "title", "lead", "icon")} for a in ARTICLES]}
+def articles(lang: str = "ru"):
+    return {"items": [{k: say(lang, a[k]) for k in ("slug", "title", "lead", "icon")} for a in ARTICLES]}
 
 
 @router.get("/api/articles/{slug}")
-def article(slug: str):
+def article(slug: str, lang: str = "ru"):
     a = next((a for a in ARTICLES if a["slug"] == slug), None)
     if not a:
         raise HTTPException(404)
-    return a
+    return deep(lang, a)
 
 
 # ----------------------------------------------------------------- admin panel
@@ -550,7 +554,7 @@ def panel(admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     oldest = db.scalar(select(func.min(Listing.first_seen)).where(Listing.source == "user", Listing.status == "pending"))
     return {
         "live": n(Listing, *live), "new_day": n(Listing, *live, Listing.first_seen > day), "own": n(Listing, *live, Listing.source == "user"),
-        "users": n(User), "users_week": n(User, User.created_at > week), "messages_day": n(Message, Message.created_at > day),
+        "users": n(User, User.ghost.is_not(True)), "users_week": n(User, User.created_at > week, User.ghost.is_not(True)), "messages_day": n(Message, Message.created_at > day),
         "favs": n(Favorite), "pending": n(Listing, Listing.source == "user", Listing.status == "pending"),
         "pending_oldest": oldest.isoformat() if oldest else None,
         "masters_pending": n(Provider, Provider.status == "pending"), "masters": n(Provider, Provider.status == "active"),
@@ -604,7 +608,7 @@ def admin_request_hide(rid: int, admin: User = Depends(need_admin), db: Session 
 
 @router.get("/api/admin/users")
 def admin_users(q: str = "", admin: User = Depends(need_admin), db: Session = Depends(get_db)):
-    s = select(User)
+    s = select(User).where(User.ghost.is_not(True))
     if q.strip():
         like = "%" + re.sub(r"([%_\\])", r"\\\1", q.strip()) + "%"
         s = s.where(or_(User.name.ilike(like), User.email.ilike(like), User.username.ilike(like), User.phone.ilike(like)))

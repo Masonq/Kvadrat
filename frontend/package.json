@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "texts": "node i18n.plugin.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -25,9 +25,10 @@ from sqlalchemy.orm import Session
 
 from . import ai, pipeline, tgapi
 from .api import MEDIA, card, current_user, is_admin, need_admin, need_mod, need_user
-from .config import BOT_USERNAME, SITE_URL
+from .config import SITE_URL, bot_name
 from .db import get_db
 from .geo import BEOGRAD, NOVI_SAD, fold, haversine_m
+from .say import say
 from .models import Channel, Listing, PartnerLink, User, now
 
 router = APIRouter()
@@ -484,7 +485,7 @@ def agent(slug: str, db: Session = Depends(get_db)):
 def check_link(pl: PartnerLink) -> str:
     """ok | missing | review — is there a link to us on the user's channel/site?"""
     host = SITE_HOST.split(":")[0]
-    needles = {host, host.replace("www.", "")} | ({f"t.me/{BOT_USERNAME.lower()}"} if BOT_USERNAME else set())
+    needles = {host, host.replace("www.", "")} | ({f"t.me/{bot_name().lower()}"} if bot_name() else set())
     try:
         if pl.kind == "instagram":
             return "review"
@@ -519,7 +520,7 @@ def partner(user: User = Depends(need_user), db: Session = Depends(get_db)):
     chans = db.scalars(select(Channel).where(Channel.user_id == u.id).order_by(Channel.id)).all()
     invited = db.scalar(select(func.count()).where(User.referred_by == u.id)) or 0
     return {
-        "partner": bool(u.partner), "bot": BOT_USERNAME, "site": SITE_URL, "host": SITE_HOST,
+        "partner": bool(u.partner), "bot": bot_name(), "site": SITE_URL, "host": SITE_HOST,
         "links": [{"id": l.id, "kind": l.kind, "url": l.url, "status": l.status,
                    "checked_at": l.checked_at.isoformat() if l.checked_at else None} for l in links],
         "channels": [{"id": c.id, "title": c.title, "username": c.username, "active": c.active, "posts": c.posts or 0} for c in chans],
@@ -728,8 +729,8 @@ def notify_owner(u: User, x: Listing, ok: bool):
     if not u.tg_id:
         return
     url = f"{SITE_URL}/l/{x.id}" if ok else f"{SITE_URL}/my"
-    text = (f"✅ Ваше объявление опубликовано: {x.title}" if ok else f"Объявление не прошло проверку: {x.title}\n{x.reject_reason or ''}").strip()
-    tgapi.call("sendMessage", chat_id=u.tg_id, text=text, reply_markup={"inline_keyboard": [[{"text": "Открыть", "url": url}]]})
+    text = (f"✅ {say(u.lang, 'Объявление опубликовано')}: {x.title}" if ok else f"{say(u.lang, 'Объявление не прошло проверку')}: {x.title}\n{x.reject_reason or ''}").strip()
+    tgapi.call("sendMessage", chat_id=u.tg_id, text=text, reply_markup={"inline_keyboard": [[{"text": say(u.lang, "Открыть"), "url": url}]]})
 
 
 # ----------------------------------------------------------------- share cards (stories / posts)

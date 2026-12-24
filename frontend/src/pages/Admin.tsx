@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { IconAlertTriangle, IconBrandTelegram, IconBuildingCommunity, IconChartBar, IconCheck, IconChevronRight, IconCircleCheckFilled, IconClipboardList, IconClock, IconDatabaseImport, IconDotsVertical, IconExternalLink, IconEye, IconFlag, IconHeart, IconHome, IconHomeCheck, IconLayoutDashboard, IconMenu2, IconMessage, IconPhone, IconPlus, IconSearch, IconTool, IconUserPlus, IconUsers, IconX, IconAdjustments, IconArrowLeft } from '@tabler/icons-react'
+import { IconRocket, IconPlugConnected, IconMail, IconLanguage, IconCloudUpload, IconWorld, IconFileText, IconDatabase, IconShare2, IconAlertTriangle, IconBrandTelegram, IconBuildingCommunity, IconChartBar, IconCheck, IconChevronRight, IconCircleCheckFilled, IconClipboardList, IconClock, IconDatabaseImport, IconDotsVertical, IconExternalLink, IconEye, IconFlag, IconHeart, IconHome, IconHomeCheck, IconLayoutDashboard, IconMenu2, IconMessage, IconPhone, IconPlus, IconSearch, IconTool, IconUserPlus, IconUsers, IconX, IconAdjustments, IconArrowLeft } from '@tabler/icons-react'
 import { api } from '../api'
 import { before, leave } from '../back'
 import { Gallery } from '../Gallery'
-import { ago, catName, dealName, district, errText, num, per, plural, price, roomsName, sum, size } from '../lib'
+import { CATS, ago, catName, dealName, district, errText, num, per, plural, price, roomsName, sum, size } from '../lib'
 import { useStore } from '../store'
-import { Avatar, Btn, Failed, Photo, Sheet, Top, useLoad, useTitle } from '../ui'
+import { Avatar, Btn, Failed, Field, Photo, Sheet, Top, useLoad, useTitle } from '../ui'
 
 type Icon = typeof IconHome
 const TABS: [string, string, Icon, boolean][] = [
   ['sum', 'Обзор', IconLayoutDashboard, true], ['queue', 'Объявления', IconHomeCheck, true], ['masters', 'Мастера', IconTool, true], ['reqs', 'Заявки', IconClipboardList, false],
-  ['users', 'Люди', IconUsers, false], ['stat', 'Метрики', IconChartBar, false], ['src', 'Сбор', IconDatabaseImport, false], ['cfg', 'Пороги', IconAdjustments, false]]
+  ['users', 'Люди', IconUsers, false], ['stat', 'Метрики', IconChartBar, false], ['src', 'Сбор', IconDatabaseImport, false], ['promo', 'Продвижение', IconRocket, false], ['con', 'Подключения', IconPlugConnected, false], ['cfg', 'Пороги', IconAdjustments, false]]
 const WHY = ['Чужие фото или водяные знаки', 'Неверная цена', 'Неверный адрес', 'Мало информации', 'Дубликат', 'Похоже на обман', 'Квартира уже сдана', 'Запрещённый текст']
 const REP: Record<string, string> = { scam: 'Обман', gone: 'Уже сдано', price: 'Другая цена', photos: 'Чужие фото', agent: 'Агент', other: 'Другое' }
 const day = (x: string) => new Date(x + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
@@ -56,7 +56,7 @@ export default function Admin() {
       <aside className="a-side"><Link to="/" className="logo"><img src="/art/h_zh.webp?v=2" alt="" />Kvart</Link><nav>{tabs.map((t) => <Item key={t[0]} t={t} />)}</nav><Link to="/" className="a-nav a-exit"><IconArrowLeft size={22} /><span>На сайт</span></Link></aside>
       <main className="a-main">
         <header className="a-top">{tab !== 'sum' && <button className="round" aria-label="Назад к обзору" onClick={() => go('sum')}><IconArrowLeft size={22} /></button>}<h1>{tabs.find((t) => t[0] === tab)![1]}</h1>{tab === 'sum' && <Link to="/" className="a-site"><IconHome size={18} />На сайт</Link>}</header>
-        {tab === 'sum' ? <Overview p={p} go={go} full={user.admin} /> : tab === 'queue' ? <Queue show={sp.get('show') || 'wait'} setShow={(show) => setSp({ t: 'queue', show }, { replace: true })} p={p} /> : tab === 'masters' ? <Masters /> : tab === 'reqs' ? <Reqs /> : tab === 'users' ? <Users /> : tab === 'stat' ? <Stat /> : tab === 'src' ? <Src /> : <Cfg />}
+        {tab === 'sum' ? <Overview p={p} go={go} full={user.admin} /> : tab === 'queue' ? <Queue show={sp.get('show') || 'wait'} setShow={(show) => setSp({ t: 'queue', show }, { replace: true })} p={p} /> : tab === 'masters' ? <Masters /> : tab === 'reqs' ? <Reqs /> : tab === 'users' ? <Users /> : tab === 'stat' ? <Stat /> : tab === 'src' ? <Src /> : tab === 'promo' ? <Promo /> : tab === 'con' ? <Con /> : <Cfg />}
       </main>
       <nav className="a-bar" aria-label="Разделы админки">{tabs.slice(0, 3).map((t) => <Item key={t[0]} t={t} />)}{rest.length > 0 && <button className={`a-nav ${rest.some((t) => t[0] === tab) ? 'on' : ''}`} onClick={() => setMore(true)}><IconMenu2 size={22} /><span>Ещё</span></button>}</nav>
       <Sheet open={more} onClose={() => setMore(false)} title="Разделы"><div className="a-more">{rest.map((t) => { const I = t[2]; return <button key={t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => go(t[0])}><i><I size={24} /></i>{t[1]}</button> })}</div></Sheet>
@@ -153,7 +153,9 @@ function Masters() {
   const [why, setWhy] = useState('')
   const { d, err, reload } = useLoad<{ items: any[] }>(() => api(`/api/admin/providers?status=${st}`), [st])
   const act = async (id: number, action: string, reason?: string) => { try { await api(`/api/admin/providers/${id}`, { body: { action, reason } }); toast(action === 'approve' ? 'Анкета опубликована' : 'Анкета отклонена'); reload() } catch (e) { toast(errText(e)) } }
-  return <><Pills v={st} set={setSt} items={[['pending', 'На проверке'], ['active', 'Опубликованы'], ['rejected', 'Отклонены']]} />
+  const [add, setAdd] = useState(false)
+  return <><div className="a-addm"><Btn className="peach" onClick={() => setAdd(true)}><IconPlus size={20} />Добавить мастера</Btn></div><AddMaster open={add} onClose={() => { setAdd(false); reload() }} />
+    <Pills v={st} set={setSt} items={[['pending', 'На проверке'], ['active', 'Опубликованы'], ['rejected', 'Отклонены']]} />
     {err ? <Failed retry={reload} /> : !d ? <Wait /> : !d.items.length ? <Nothing t={st === 'pending' ? 'Новых анкет нет' : 'Здесь пусто'} /> : <div className="a-queue">{d.items.map((p) => <article className="a-card a-item a-person" key={p.id}><div className="a-body"><div className="a-by top"><Avatar src={p.photo} name={p.name} size={54} /><span><b>{p.name}</b><small>{catName(p.category)}</small></span></div><Clamp t={p.about} />
       <dl><div><dt>Районы</dt><dd>{p.area || 'не указаны'}</dd></div><div><dt>Цена</dt><dd>{p.price || 'не указана'}</dd></div><div><dt>Телефон</dt><dd>{p.phone || 'нет'}</dd></div></dl>{p.reason && <p className="error">{p.reason}</p>}
       <div className="a-acts">{p.status !== 'active' && <Btn className="mint" onClick={() => act(p.id, 'approve')}><IconCheck size={20} />Одобрить</Btn>}{p.status !== 'rejected' && <Btn className="soft" onClick={() => { setNo(p.id); setWhy('') }}>Отклонить</Btn>}</div></div></article>)}</div>}
@@ -229,4 +231,92 @@ function Cfg() {
   const dirty = d.items.some((i: any) => v[i.key] !== i.value)
   return <>{Group({ t: 'Дубликаты', x: `Когда два объявления считать одной квартирой. Ваши решения: одинаковые ${d.decisions.same}, разные ${d.decisions.different}.`, keys: '^dup' })}{Group({ t: 'Предупреждения', x: 'Когда показывать модератору пометку на объявлении.', keys: '^(price|short)' })}
     <div className="a-save"><Btn disabled={!dirty} onClick={() => api('/api/admin/settings', { body: { values: v } }).then(() => { toast('Сохранено'); reload() }).catch((e) => toast(errText(e)))}>Сохранить</Btn></div></>
+}
+
+const FRESH = { category: '', name: '', about: '', area: '', price: '', phone: '' }
+/** For a master who agreed by phone or in a chat: the card is live at once, the link hands it over to him. */
+function AddMaster({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { toast } = useStore()
+  const [f, setF] = useState(FRESH)
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (open) { setF(FRESH); setLink('') } }, [open])
+  const ok = f.category && f.name.trim().length > 1 && f.about.trim().length > 19 && f.phone.replace(/\D/g, '').length > 7
+  const save = async () => { setBusy(true); try { setLink((await api('/api/admin/masters', { body: f })).link) } catch (e) { toast(errText(e)) } finally { setBusy(false) } }
+  const text = `Здравствуйте! Разместили вашу анкету на Kvart, как договорились. По ссылке можно её забрать, поправить или удалить: ${link}`
+  const send = async () => { try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Текст скопирован') } } catch { /* closed */ } }
+  return <Sheet open={open} onClose={onClose} title={link ? 'Анкета на сайте' : 'Новый мастер'} foot={link ? <Btn onClick={send}><IconShare2 size={20} />Отправить мастеру</Btn> : <Btn busy={busy} disabled={!ok} onClick={save}>Опубликовать</Btn>}>
+    {link ? <><p>Отправьте мастеру это сообщение. Он заберёт анкету себе и сможет отвечать в чате. Пока не забрал, люди звонят ему по телефону.</p><p className="a-link">{text}</p></> : <>
+      <p className="soft">Добавляйте только тех, кто согласился. Имя и телефон увидят все.</p>
+      <div className="chips">{[...CATS, { id: 'other', name: 'Другое' }].map((c) => <button key={c.id} className={`chip ${f.category === c.id ? 'on' : ''}`} onClick={() => setF({ ...f, category: c.id })}>{c.name}</button>)}</div>
+      <Field label="Имя"><input value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+      <Field label="Телефон"><input type="tel" value={f.phone} maxLength={32} placeholder="+381" onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+      <Field label="Что умеет" hint={`${f.about.trim().length} из 20 минимум`}><textarea rows={4} maxLength={1000} value={f.about} onChange={(e) => setF({ ...f, about: e.target.value })} /></Field>
+      <div className="two"><Field label="Районы"><input value={f.area} maxLength={120} onChange={(e) => setF({ ...f, area: e.target.value })} placeholder="Весь город" /></Field><Field label="Цена"><input value={f.price} maxLength={80} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="от 20 €" /></Field></div></>}
+  </Sheet>
+}
+
+const KIND: Record<string, string> = { top: 'Первым в поиске', color: 'Цветная карточка' }
+function Promo() {
+  const { toast } = useStore()
+  const { d, err, reload } = useLoad<any>(() => api('/api/admin/promo'), [])
+  const { d: st, setD: setSt } = useLoad<any>(() => api('/api/admin/settings'), [])
+  const [v, setV] = useState<Record<string, string>>({})
+  const [l, setL] = useState('')
+  const [ask, setAsk] = useState<any>(null)
+  if (err) return <Failed retry={reload} />
+  if (!d || !st) return <Wait />
+  const val = (k: string) => st.items.find((i: any) => i.key === k)
+  const save = (values: Record<string, number>, t = 'Сохранено') => api('/api/admin/settings', { body: { values } }).then((r) => { setSt(r); setV({}); toast(t) }).catch((e) => toast(errText(e)))
+  const on = val('promo_on').value >= 1, lid = Number(l.match(/(\d+)\D*$/)?.[1] || 0)
+  const gift = (kind: string) => api('/api/admin/promo', { body: { listing: lid, kind } }).then((r) => { toast(`Включено на ${r.days} ${plural(r.days, 'день', 'дня', 'дней')}`); setL(''); reload() }).catch(() => toast('Такого активного объявления нет'))
+  const bad = Object.entries(v).some(([k, x]) => !(+x >= val(k).min && +x <= val(k).max))
+  return <>
+    <Card title="Платное продвижение"><p className="soft">Люди платят звёздами Telegram, звёзды приходят боту. {d.bot ? '' : 'Сначала подключите бота в разделе «Подключения».'}</p>
+      <button className="switch" role="switch" aria-checked={on && d.bot} disabled={!d.bot} onClick={() => save({ promo_on: on ? 0 : 1 }, on ? 'Продвижение выключено' : 'Кнопка «Продвинуть» появилась у объявлений')}><span>Продавать продвижение</span><i /></button>
+      {['top', 'color'].map((k) => <div className="two" key={k}>{[['stars', 'звёзд'], ['days', 'дней']].map(([p, u]) => { const id = `promo_${k}_${p}`; return <Field key={id} label={`${KIND[k]}, ${u}`} hint={`от ${val(id).min} до ${val(id).max}`}><input inputMode="numeric" value={v[id] ?? val(id).value} onChange={(e) => setV({ ...v, [id]: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></Field> })}</div>)}
+      <Btn disabled={!Object.keys(v).length || bad} onClick={() => save(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, +x])))}>Сохранить</Btn></Card>
+    <Card title="Продвинуть бесплатно"><Field label="Ссылка на объявление или его номер"><input value={l} onChange={(e) => setL(e.target.value)} placeholder="/l/123" /></Field><div className="acts"><button className="chip" disabled={!lid} onClick={() => gift('top')}><IconRocket size={17} />Первым в поиске</button><button className="chip" disabled={!lid} onClick={() => gift('color')}>Цветная карточка</button></div></Card>
+    <Card title="Заказы">{!d.items.length ? <p className="soft">Пока пусто.</p> : d.items.map((o: any) => <article className="a-row in" key={o.id}><span className="a-ic"><IconRocket size={20} /></span><div className="a-row-t"><b>{KIND[o.kind]}, {o.days} дн. <i className={`st ${o.status === 'refunded' ? 'grey' : 'mint'}`}>{{ paid: `${o.stars} ★`, gift: 'подарок', refunded: 'возврат' }[o.status as string]}</i></b><small>{[o.title || 'объявление удалено', o.by, ago(o.at)].filter(Boolean).join(' · ')}</small></div>{o.status !== 'refunded' && <button className="linkb" onClick={() => setAsk(o)}>{o.status === 'paid' ? 'Вернуть' : 'Снять'}</button>}</article>)}</Card>
+    <Sheet open={!!ask} onClose={() => setAsk(null)} title={ask?.status === 'paid' ? 'Вернуть звёзды?' : 'Снять продвижение?'} foot={<><button className="linkb" onClick={() => setAsk(null)}>Отмена</button><Btn onClick={() => api(`/api/admin/promo/${ask.id}/refund`, { method: 'POST' }).then(() => { toast('Готово'); setAsk(null); reload() }).catch((e) => toast(errText(e)))}>{ask?.status === 'paid' ? 'Вернуть' : 'Снять'}</Btn></>}><p>{ask?.status === 'paid' ? `Человек получит обратно ${ask.stars} ★, продвижение закончится.` : 'Объявление вернётся на обычное место.'}</p></Sheet>
+  </>
+}
+
+type Fd = [name: string, label: string, hint?: string, ph?: string]
+const CON: { g: string; t: string; I: Icon; x: string; need: string; how: string[]; f: Fd[] }[] = [
+  { g: 'bot', t: 'Бот Telegram', I: IconBrandTelegram, x: 'Вход без пароля, уведомления о квартирах и сообщениях, оплата продвижения', need: 'BOT_TOKEN', how: ['Откройте в Telegram @BotFather и отправьте /newbot', 'Придумайте имя и адрес бота', 'Скопируйте токен из ответа и вставьте сюда'], f: [['BOT_TOKEN', 'Токен бота', undefined, '123456789:AA…']] },
+  { g: 'ai', t: 'Перевод и помощь с текстом', I: IconLanguage, x: 'Хороший перевод описаний заранее и точный разбор постов из Telegram', need: 'OPENROUTER_API_KEY', how: ['Зайдите на openrouter.ai и пополните баланс', 'В разделе Keys создайте ключ, лучше с лимитом', 'Вставьте его сюда'], f: [['OPENROUTER_API_KEY', 'Ключ OpenRouter', undefined, 'sk-or-…']] },
+  { g: 'mail', t: 'Почта', I: IconMail, x: 'Письма для восстановления пароля', need: 'MAIL_PASS', how: ['Нужен отдельный ящик, например в Gmail', 'Включите в нём двухэтапную проверку', 'Создайте «Пароль приложения» на myaccount.google.com/apppasswords', 'Вставьте его сюда. Обычный пароль от почты не подойдёт'], f: [['MAIL_USER', 'Адрес почты', undefined, 'kvart@gmail.com'], ['MAIL_PASS', 'Пароль приложения'], ['MAIL_HOST', 'Сервер отправки', 'Для Gmail, Яндекса и Mail.ru оставьте пустым']] },
+  { g: 'domain', t: 'Свой домен', I: IconWorld, x: 'Короткий адрес вместо цифр. Старый адрес будет вести на новый', need: 'DOMAIN', how: ['Купите домен у любого регистратора', 'Добавьте запись A с адресом 89.208.113.147', 'Впишите домен сюда, потом один раз обновите сайт командой'], f: [['DOMAIN', 'Домен', undefined, 'kvart.rs']] },
+  { g: 's3', t: 'Хранилище копий', I: IconCloudUpload, x: 'Копии базы и фотографий вне сервера', need: 'S3_SECRET', how: ['Подойдёт любое S3-хранилище: Backblaze B2, Cloudflare R2, Selectel', 'Создайте закрытую корзину (bucket)', 'Создайте ключ с правом читать и писать только в неё'], f: [['S3_ENDPOINT', 'Адрес', undefined, 's3.eu-central-003.backblazeb2.com'], ['S3_BUCKET', 'Корзина'], ['S3_REGION', 'Регион', 'Для Cloudflare оставьте пустым', 'eu-central-003'], ['S3_KEY', 'Ключ (Key ID)'], ['S3_SECRET', 'Секрет']] },
+  { g: 'legal', t: 'Кто ведёт сайт', I: IconFileText, x: 'Имя и почта для политики конфиденциальности. Их увидят все', need: 'LEGAL_EMAIL', how: ['Закон требует, чтобы человек знал, кому писать о своих данных'], f: [['LEGAL_NAME', 'Имя или название'], ['LEGAL_EMAIL', 'Почта для вопросов']] },
+]
+function Con() {
+  const { toast } = useStore()
+  const { d, setD, err, reload } = useLoad<any>(() => api('/api/admin/connections'), [])
+  const [c, setC] = useState<(typeof CON)[number] | null>(null)
+  const [v, setV] = useState<Record<string, string>>({})
+  const [bad, setBad] = useState('')
+  const [busy, setBusy] = useState('')
+  if (err) return <Failed retry={reload} />
+  if (!d) return <Wait />
+  const open = (x: (typeof CON)[number]) => { setC(x); setV({}); setBad('') }
+  const send = async (off = false) => {
+    setBusy('s'); setBad('')
+    try { setD(await api('/api/admin/connections', { body: { group: c!.g, values: off ? Object.fromEntries(c!.f.map((f) => [f[0], ''])) : v } })); toast(off ? 'Отключено' : c!.g === 'mail' ? 'Подключено. Письмо для проверки уже в ящике' : 'Подключено'); setC(null) } catch (e) { setBad(errText(e)) } finally { setBusy('') }
+  }
+  const set = (n: string) => d.fields[n].set
+  const note: Record<string, string> = { bot: d.bot && `@${d.bot}`, ai: d.untranslated ? `Ждут перевода: ${num(d.untranslated)}` : 'Всё переведено', mail: d.fields.MAIL_USER.value, domain: d.fields.DOMAIN.value && (d.site.endsWith('//' + d.fields.DOMAIN.value) ? d.fields.DOMAIN.value : `${d.fields.DOMAIN.value}: включится после обновления сайта`), s3: d.fields.S3_BUCKET.value, legal: d.fields.LEGAL_EMAIL.value }
+  const b = d.backup, old = !b.at || Date.now() - +new Date(b.at) > 36 * 36e5
+  return <>
+    <div className="a-cons">{CON.map((x) => <button key={x.g} className="a-con" onClick={() => open(x)}><i><x.I size={24} /></i><span><b>{x.t}</b><small>{set(x.need) ? note[x.g] : x.x}</small></span><em className={`st ${set(x.need) ? 'mint' : 'sand'}`}>{set(x.need) ? 'Работает' : 'Подключить'}</em></button>)}</div>
+    <Card title="Резервные копии"><div className="a-kv">{old ? <IconAlertTriangle size={20} className="a-warn-i" /> : <IconDatabase size={20} />}<span>{b.at ? `Последняя ${ago(b.at)}` : 'Копий ещё нет'}</span>{b.size > 0 && <small>{b.size > 1e6 ? `${num(b.size / 1e6)} МБ` : `${num(b.size / 1e3)} КБ`}</small>}<b>{b.n}</b></div>
+      <p className="soft">Делается каждую ночь и перед каждым обновлением. {b.outside ? 'Копии уходят и во внешнее хранилище.' : 'Сейчас копии лежат на том же сервере. Подключите хранилище, чтобы они пережили и поломку сервера.'}</p>
+      <Btn className="soft" busy={busy === 'b'} onClick={async () => { setBusy('b'); try { const r = await api('/api/admin/backup', { method: 'POST' }); setD({ ...d, backup: r }); toast('Копия готова') } catch (e) { toast(errText(e)) } finally { setBusy('') } }}>Сделать копию сейчас</Btn></Card>
+    <Sheet open={!!c} onClose={() => setC(null)} title={c?.t || ''} foot={c && <>{set(c.need) && <button className="linkb" onClick={() => send(true)}>Отключить</button>}<Btn busy={busy === 's'} disabled={!Object.values(v).some((x) => x.trim())} onClick={() => send()}>Проверить и сохранить</Btn></>}>
+      {c && <form className="form" onSubmit={(e) => { e.preventDefault(); send() }}><ol className="a-how">{c.how.map((h) => <li key={h}>{h}</li>)}</ol>
+        {c.f.map(([n, l, h, ph]) => <Field key={n} label={l} hint={h || (d.fields[n].set && d.fields[n].value.startsWith('…') ? `Сейчас ${d.fields[n].value}` : undefined)}><input value={v[n] ?? (d.fields[n].value.startsWith('…') ? '' : d.fields[n].value)} placeholder={ph} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { setV({ ...v, [n]: e.target.value }); setBad('') }} /></Field>)}
+        {bad && <p className="error" role="alert">{bad}</p>}<button hidden /></form>}
+    </Sheet>
+  </>
 }

@@ -1,8 +1,11 @@
 import type { Card, Deal } from './api'
+import { lang, locale } from './i18n'
 
 export const num = (n: number) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ')
+/** 4.5 → «4,5» everywhere but in English */
+export const comma = (n: number | string) => (lang === 'en' ? String(n) : String(n).replace('.', ','))
 /** 57.5 → «57,5» */
-export const size = (m: number) => m.toLocaleString('ru-RU', { maximumFractionDigits: 1 })
+export const size = (m: number) => m.toLocaleString(locale(), { maximumFractionDigits: 1 })
 // everything is stored in euro; dinars are only shown
 export type Cur = 'eur' | 'rsd'
 export const money = { cur: 'eur' as Cur, rate: 117.2 }
@@ -11,15 +14,19 @@ export const toCur = (eur: number) => (money.cur === 'rsd' ? eur * money.rate : 
 export const toEur = (v: number) => (money.cur === 'rsd' ? v / money.rate : v)
 const nice = (v: number) => (money.cur === 'eur' ? v : v >= 100000 ? Math.round(v / 1000) * 1000 : v >= 10000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10)
 export const sum = (eur: number) => `${num(nice(toCur(eur)))} ${sign()}`
+/** A square metre: cents matter while the price is small. */
+export const perM2 = (p: number) => (money.cur === 'eur' && p < 100 ? `${comma(Math.round(p * 10) / 10)} €` : sum(p))
 export const price = (p: number | null) => (p == null ? 'Цена по запросу' : sum(p))
 export const per = (d: Deal) => ({ rent: '/мес', daily: '/сутки', sale: '' })[d]
 export const dealName = (d: Deal) => ({ rent: 'Аренда', daily: 'Посуточно', sale: 'Продажа' })[d]
 
 export function plural(n: number, one: string, few: string, many: string) {
+  if (lang === 'en') return n === 1 ? one : many
   const a = n % 100, b = n % 10
   return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many
 }
 
+// i18n-off
 const DISTRICTS: Record<string, string> = {
   'Stari grad': 'Стари-Град', Vračar: 'Врачар', 'Savski venac': 'Савски-Венац', Palilula: 'Палилула', Zvezdara: 'Звездара', Voždovac: 'Вождовац',
   Čukarica: 'Чукарица', Rakovica: 'Раковица', 'Novi Beograd': 'Новый Белград', Zemun: 'Земун', Surčin: 'Сурчин', Grocka: 'Гроцка', Obrenovac: 'Обреновац',
@@ -28,19 +35,23 @@ const DISTRICTS: Record<string, string> = {
   Rotkvarija: 'Ротквария', Sajmište: 'Саймиште', Satelit: 'Сателит', Klisa: 'Клиса', Petrovaradin: 'Петроварадин', 'Sremska Kamenica': 'Сремска-Каменица',
   Veternik: 'Ветерник', Futog: 'Футог', 'Avijatičarsko naselje': 'Авиятичарско-Населье', Banatić: 'Банатич',
 }
-export const district = (d?: string | null) => (d ? DISTRICTS[d] || d : '')
+// i18n-on
+export const district = (d?: string | null) => (d ? (lang === 'ru' && DISTRICTS[d]) || d : '')
 export const cityName = (c: string) => (c === 'novi-sad' ? 'Нови-Сад' : 'Белград')
 
+const SOBAN: Record<number, string> = { 1: 'Jednosoban', 1.5: 'Jednoiposoban', 2: 'Dvosoban', 2.5: 'Dvoiposoban', 3: 'Trosoban', 3.5: 'Troiposoban', 4: 'Četvorosoban', 4.5: 'Četvoroiposoban' }
 export function roomsName(r: number | null) {
   if (r == null) return 'Квартира'
   if (r <= 0.5) return 'Студия'
-  return `${r >= 5 ? '5+' : String(r).replace('.', ',')}-комнатная квартира`
+  if (lang === 'sr') return `${SOBAN[r] || 'Višesoban'} stan`
+  return `${r >= 5 ? '5+' : comma(r)}-комнатная квартира`
 }
 export const shortTitle = (c: Pick<Card, 'rooms' | 'm2'>) =>
-  (c.rooms == null ? 'Квартира' : c.rooms <= 0.5 ? 'Студия' : `${String(c.rooms).replace('.', ',')}-${c.rooms % 1 ? 'комн.' : 'комнатная'}`) + (c.m2 ? `, ${size(c.m2)} м²` : '')
+  (c.rooms == null ? 'Квартира' : c.rooms <= 0.5 ? 'Студия' : lang === 'sr' ? SOBAN[c.rooms] || 'Višesoban' : c.rooms % 1 ? `${comma(c.rooms)}-комн.` : `${c.rooms}-комнатная`) + (c.m2 ? `, ${size(c.m2)} м²` : '')
 /** People look for «Дорчол», not for its municipality; areas we have no Russian name for stay out. */
 export const near = (c: Pick<Card, 'district' | 'area'>) => {
   const a = c.area?.split('(')[0].trim() || ''
+  if (lang !== 'ru') return a || district(c.district)
   return DISTRICTS[a] || (a.startsWith('Dorćol') ? DISTRICTS['Dorćol'] : '') || district(c.district)
 }
 export const place = (c: Pick<Card, 'district' | 'area' | 'city'>) => [near(c), cityName(c.city)].filter(Boolean).join(', ')
@@ -52,18 +63,19 @@ export function ago(iso?: string | null) {
   if (m < 60) return `${Math.round(m)} мин назад`
   if (m < 1440) return `${Math.round(m / 60)} ч назад`
   const d = Math.round(m / 1440)
-  return d < 30 ? `${d} ${plural(d, 'день', 'дня', 'дней')} назад` : new Date(iso).toLocaleDateString('ru-RU')
+  return d < 30 ? `${d} ${plural(d, 'день', 'дня', 'дней')} назад` : new Date(iso).toLocaleDateString(locale())
 }
 export function dayName(iso: string) {
   const d = new Date(iso), t = new Date()
   const diff = Math.round((+new Date(t.toDateString()) - +new Date(d.toDateString())) / 864e5)
-  return diff === 0 ? 'Сегодня' : diff === 1 ? 'Вчера' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+  return diff === 0 ? 'Сегодня' : diff === 1 ? 'Вчера' : d.toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
 }
-export const time = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+export const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
 export const NET = 'Не удалось загрузить данные. Проверьте интернет и попробуйте снова'
 export function errText(e: unknown) {
   const x = e as { status?: number; message?: string }
+  if (x.message?.startsWith('say:')) return x.message.slice(4)      // the server explains it better
   if (x.status === 0) return 'Нет сети. Проверьте интернет и попробуйте снова'
   const M: Record<string, string> = {
     email: 'Проверьте адрес почты', name: 'Напишите, как вас зовут', password: 'Пароль: минимум 8 символов', exists: 'Эта почта уже зарегистрирована. Попробуйте войти',
@@ -73,6 +85,8 @@ export function errText(e: unknown) {
     'not an image': 'Это не фотография', 'too small': 'Фото слишком маленькое', 'too big': 'Фото больше 20 МБ', wait: 'Поднимать можно раз в сутки',
     provider: 'Отвечать на заявки могут только мастера с проверенной анкетой', self: 'Это ваше объявление', blocked: 'Переписка закрыта', code: 'Код не подошёл', reason: 'Выберите причину',
     fields: 'Заполните все поля', review: 'Отзыв можно оставить после переписки с мастером', auth: 'Сессия истекла. Войдите снова',
+    link: 'Ссылка устарела. Запросите новое письмо', mail: 'Письма пока не отправляются. Напишите нам через Telegram', tg_used: 'Этот Telegram уже занят другим аккаунтом Kvart',
+    have_card: 'У вас уже есть анкета в этом разделе', stars: 'Telegram сейчас не отвечает. Попробуйте позже',
   }
   return M[x.message || ''] || 'Что-то пошло не так. Попробуйте ещё раз'
 }

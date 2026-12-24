@@ -57,7 +57,7 @@ export function Hello() {
       </motion.div>
       <motion.div className="hi-house" initial={{ opacity: 0, y: 18, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 170, damping: 17, delay: 0.08 }}><Art n="h_house" /></motion.div>
       <div className="hi-card">
-        <div className="hi-seg" role="radiogroup" aria-label="Что ищете">{[['rent', 'Снять'], ['sale', 'Купить']].map(([v, l]) => (
+        <div className="hi-seg" role="radiogroup" aria-label="Что ищете">{[['rent', 'Снять||жильё'], ['sale', 'Купить']].map(([v, l]) => (
           <button key={v} role="radio" aria-checked={deal === v} className={deal === v ? 'on' : ''} onClick={() => pick(v)}>{deal === v && <motion.i layoutId="hi" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}<span>{l}{n && n[v] > 0 && <small>{num(n[v])}</small>}</span></button>))}</div>
         <div className="hi-find"><button onClick={() => nav(`/search?deal=${deal}&focus=1`)}>Район, улица или метраж</button><button className="hi-go" aria-label="Показать квартиры" onClick={() => nav(`/search?deal=${deal}`)}><IconSearch size={22} stroke={2.4} /></button></div>
       </div>

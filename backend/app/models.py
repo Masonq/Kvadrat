@@ -88,6 +88,8 @@ class Listing(Base):
     notified: Mapped[bool] = mapped_column(Boolean, default=False)
     detail_done: Mapped[bool] = mapped_column(Boolean, default=False)
     dedup_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    top_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))      # promotion: first places
+    color_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))    # promotion: coloured card
     detail_tries: Mapped[int] = mapped_column(Integer, default=0)
     raw: Mapped[dict] = mapped_column(JSONB, default=dict)
     search_text: Mapped[str | None] = mapped_column(Text)
@@ -123,6 +125,7 @@ class User(Base):
     partner: Mapped[bool | None] = mapped_column(Boolean)           # verified link / autopost → «Партнёр»
     trusted: Mapped[bool | None] = mapped_column(Boolean)           # skips moderation
     banned: Mapped[bool | None] = mapped_column(Boolean)
+    ghost: Mapped[bool | None] = mapped_column(Boolean)             # holds the card of a master the owner added; nobody signs in to it
 
 
 class AuthSession(Base):
@@ -317,6 +320,7 @@ class Provider(Base):
     photo: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(10), default="pending")   # pending | active | rejected | hidden
     reason: Mapped[str | None] = mapped_column(String(300))
+    claim: Mapped[str | None] = mapped_column(String(32), unique=True)   # the master has not taken the card yet
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -383,4 +387,27 @@ class PushSub(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     p256dh: Mapped[str] = mapped_column(String(200))
     auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ResetLink(Base):
+    """«Забыли пароль?»: only a hash of the link is kept, it works once and for an hour."""
+    __tablename__ = "reset_links"
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PromoOrder(Base):
+    """A paid (Telegram Stars) or gifted promotion of a listing."""
+    __tablename__ = "promo_orders"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    listing_id: Mapped[int | None] = mapped_column(ForeignKey("listings.id", ondelete="SET NULL"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(8))             # top | color
+    days: Mapped[int] = mapped_column(Integer)
+    stars: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(10), default="new")   # new | paid | gift | refunded
+    payer: Mapped[int | None] = mapped_column(BigInteger)            # Telegram id: needed for a refund
+    charge: Mapped[str | None] = mapped_column(String(200), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -17,8 +17,8 @@ from pydantic import BaseModel
 from sqlalchemy import and_, desc, func, select, text
 from sqlalchemy.orm import Session
 
-from . import ai, pipeline, tgapi, tgtext
-from .config import ADMIN_TG_IDS, BOT_USERNAME, ROOT, SITE_URL
+from . import ai, cache, mail, market, pipeline, tgapi, tgtext
+from .config import ADMIN_TG_IDS, ROOT, SITE_URL, bot_name
 from .db import get_db
 from .filters import Filters, describe, polygon_ok, sql_conditions
 from .geo import DISTRICTS, district_point
@@ -50,6 +50,7 @@ def card(x: Listing) -> dict:
         "lat": x.lat, "lng": x.lng, "geo_exact": x.geo_exact,
         "price_drop": _drop(x),
         "direct": x.source == "user",
+        "top": bool(x.top_until and x.top_until > now()), "color": bool(x.color_until and x.color_until > now()),
         "owner": (x.contacts or {}).get("owner") if x.source == "user" else None,
     }
 
@@ -71,8 +72,10 @@ BEST = text("listings.posted_at + make_interval(hours => (COALESCE(listings.qsco
             " + CASE WHEN listings.source = 'user' THEN 48 ELSE 0 END"
             # until the crawler has fetched the full-size photos and checked them, the card has only a small preview
             " - CASE WHEN listings.photo_ok IS NULL AND listings.source <> 'user' THEN 96 ELSE 0 END)::int) DESC")
+# promoted listings stand first; the card says so
+TOP = text("(listings.top_until IS NOT NULL AND listings.top_until > now()) DESC")
 SORTS = {
-    "best": [BEST],
+    "best": [TOP, BEST],
     "new": [desc(Listing.posted_at)],
     "price_asc": [Listing.price.asc().nulls_last()],
     "price_desc": [Listing.price.desc().nulls_last()],
@@ -143,7 +146,7 @@ def upsert_user(db: Session, tg: dict) -> User:
 
 def me_dict(u: User) -> dict:
     return {"id": u.id, "name": u.name, "username": u.username, "lang": u.lang,
-            "admin": is_admin(u), "mod": is_mod(u), "email": u.email, "tg": u.tg_id is not None, "prefs": u.prefs or {}, "phone": u.phone, "bot": BOT_USERNAME, "role": u.role, "onboarded": bool(u.onboarded),
+            "admin": is_admin(u), "mod": is_mod(u), "email": u.email, "tg": u.tg_id is not None, "prefs": u.prefs or {}, "phone": u.phone, "bot": bot_name(), "role": u.role, "onboarded": bool(u.onboarded),
             "partner": bool(u.partner), "slug": u.slug, "avatar": u.avatar}
 
 
@@ -165,7 +168,7 @@ def auth_start(db: Session = Depends(get_db)):
     code = secrets.token_urlsafe(12).replace("-", "x").replace("_", "y")
     db.add(LoginCode(code=code))
     db.commit()
-    return {"code": code, "url": f"https://t.me/{BOT_USERNAME}?start=login_{code}" if BOT_USERNAME else None}
+    return {"code": code, "url": f"https://t.me/{bot_name()}?start=login_{code}" if bot_name() else None}
 
 
 @app.get("/api/auth/poll")
@@ -184,7 +187,7 @@ def auth_poll(code: str, db: Session = Depends(get_db)):
 @app.get("/api/me")
 def me(user: User | None = Depends(current_user), db: Session = Depends(get_db)):
     from .more import eur_rsd
-    return {"user": me_dict(user) if user else None, "bot": BOT_USERNAME, "rate": eur_rsd(db)}
+    return {"user": me_dict(user) if user else None, "bot": bot_name(), "mail": mail.ready(), "rate": eur_rsd(db)}
 
 
 class MePatch(BaseModel):
@@ -279,9 +282,6 @@ def listings_batch(body: IdsBody, db: Session = Depends(get_db)):
     return {"items": [dict(card(rows[i]), active=rows[i].active) for i in ids if i in rows]}
 
 
-_tr_cache_guard: dict[int, float] = {}
-
-
 def _live_detail(db: Session, x: Listing):
     """Opened before the crawler got to it: fetch full photos/description now (one quick request)."""
     if x.detail_done or (x.detail_tries or 0) >= 4:
@@ -338,6 +338,7 @@ def listing(lid: int, lang: str = "ru", db: Session = Depends(get_db), user: Use
         if x.group_id else []
     d["also_on"] = [{"source": o.source, "source_name": o.source_name, "url": o.url, "price": o.price,
                      "active": o.active} for o in others]
+    d["bench"] = market.bench(db, x)
     # district benchmark
     if x.deal != "daily" and x.district:
         med = db.execute(text("""SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price_m2), count(*)
@@ -366,32 +367,30 @@ def translate(lid: int, lang: str, db: Session = Depends(get_db)):
     if not x or lang not in ("sr", "ru", "en"):
         raise HTTPException(404)
     tr = (x.translations or {}).get(lang)
+    clean = lambda t: {**t, "description": readable(x, t.get("description"))}      # noqa: E731
     if tr:
-        return tr
-    last = _tr_cache_guard.get(lid, 0)
-    if time.time() - last < 5:
+        return clean(tr)
+    if not cache.allow(f"tr:{lid}", 1, 5):
         raise HTTPException(429)
-    _tr_cache_guard[lid] = time.time()
     tr = ai.translate(x.title or "", x.description or "", lang, x.lang or "sr")
     if not tr:
         raise HTTPException(503, "translation unavailable")
     x.translations = {**(x.translations or {}), lang: tr}
     db.commit()
-    return tr
+    return clean(tr)
 
 
 # ----------------------------------------------------------------- home & meta
 
-_home_cache: dict[str, tuple[float, dict]] = {}
 SITE_SOURCES = ("4zida", "cityexpert")
 
 
 @app.get("/api/home")
 def home(city: str = "beograd", deal: str = "rent", db: Session = Depends(get_db)):
     key = f"{city}:{deal}"
-    hit = _home_cache.get(key)
-    if hit and time.time() - hit[0] < 120:
-        return hit[1]
+    hit = cache.get("home:" + key)
+    if hit:
+        return hit
     f = Filters(city=city, deal=deal)
     base = sql_conditions(f)
     total = db.scalar(select(func.count()).select_from(Listing).where(*base)) or 0
@@ -413,7 +412,7 @@ def home(city: str = "beograd", deal: str = "rent", db: Session = Depends(get_db
         "districts": [{"name": r[0], "count": r[1], "median_m2": round(r[2] or 0, 1) if deal != "daily" else None,
                        "median_price": round(r[3] or 0)} for r in dist],
     }
-    _home_cache[key] = (time.time(), out)
+    cache.put("home:" + key, out, 120)
     return out
 
 
@@ -446,7 +445,7 @@ def meta(db: Session = Depends(get_db)):
     return {
         "districts": {city: [{"name": k, "lat": v[0], "lng": v[1]} for k, v in table.items()]
                       for city, table in DISTRICTS.items()},
-        "counts": c, "bot": BOT_USERNAME,
+        "counts": c, "bot": bot_name(),
     }
 
 
@@ -690,3 +689,7 @@ app.include_router(_kvart_router)
 app.include_router(_review_router)
 from .more import router as _more_router  # noqa: E402
 app.include_router(_more_router)
+from .extra import router as _extra_router  # noqa: E402
+from .promo import router as _promo_router  # noqa: E402
+app.include_router(_extra_router)
+app.include_router(_promo_router)

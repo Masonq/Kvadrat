@@ -12,16 +12,17 @@ export interface Card {
   price: number | null; price_m2: number | null; m2: number | null; rooms: number | null; floor: number | null; total_floors: number | null
   furnished: string | null; pets: boolean | null; photos: string[]; photo_count: number; posted_at: string | null; title: string | null
   source: string; source_name: string | null; lat: number | null; lng: number | null; geo_exact: boolean
-  direct?: boolean; owner?: Owner | null; active?: boolean; price_drop: number | null
+  direct?: boolean; owner?: Owner | null; active?: boolean; price_drop: number | null; top?: boolean; color?: boolean
 }
+export interface Bench { low: number; mid: number; high: number; n: number; delta: number; verdict: 'ok' | 'low' | 'high' | 'odd' }
 export interface Detail extends Card {
   contacts?: { phone?: string; telegram?: string; whatsapp?: string; viber?: string }
   placed: boolean; status?: string; mine?: boolean; description: string | null; lang: string | null; url: string
   elevator: boolean | null; parking: boolean | null; terrace: boolean | null; ac: boolean | null; heating: string | null; deposit: number | null
-  translation?: { title: string; description: string }; can_translate: boolean; similar: Card[]
+  translation?: { title: string; description: string }; can_translate: boolean; similar: Card[]; bench: Bench | null
 }
 export interface User {
-  id: number; name: string | null; email: string | null; username: string | null; tg: boolean; admin: boolean; mod: boolean; avatar: string | null; phone: string | null
+  id: number; name: string | null; email: string | null; username: string | null; tg: boolean; admin: boolean; mod: boolean; lang: string; avatar: string | null; phone: string | null
   prefs: Record<string, boolean>
 }
 

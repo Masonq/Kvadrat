@@ -77,7 +77,7 @@ def test_dedup_and_quality():
 
 def test_init_data(monkeypatch):
     from app import tgapi
-    monkeypatch.setattr(tgapi, "BOT_TOKEN", "123:ABC")
+    monkeypatch.setenv("BOT_TOKEN", "123:ABC")
     data = {"auth_date": str(int(time.time())), "user": json.dumps({"id": 7, "first_name": "M"})}
     check = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
     secret = hmac.new(b"WebAppData", b"123:ABC", hashlib.sha256).digest()
