@@ -38,7 +38,12 @@ export function roomsName(r: number | null) {
 }
 export const shortTitle = (c: Pick<Card, 'rooms' | 'm2'>) =>
   (c.rooms == null ? 'Квартира' : c.rooms <= 0.5 ? 'Студия' : `${String(c.rooms).replace('.', ',')}-${c.rooms % 1 ? 'комн.' : 'комнатная'}`) + (c.m2 ? `, ${size(c.m2)} м²` : '')
-export const place = (c: Pick<Card, 'district' | 'city'>) => [district(c.district), cityName(c.city)].filter(Boolean).join(', ')
+/** People look for «Дорчол», not for its municipality; areas we have no Russian name for stay out. */
+export const near = (c: Pick<Card, 'district' | 'area'>) => {
+  const a = c.area?.split('(')[0].trim() || ''
+  return DISTRICTS[a] || (a.startsWith('Dorćol') ? DISTRICTS['Dorćol'] : '') || district(c.district)
+}
+export const place = (c: Pick<Card, 'district' | 'area' | 'city'>) => [near(c), cityName(c.city)].filter(Boolean).join(', ')
 
 export function ago(iso?: string | null) {
   if (!iso) return ''

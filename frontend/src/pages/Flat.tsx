@@ -1,19 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconArrowsMaximize, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconFlame, IconHeart, IconLanguage, IconMessageCircleFilled, IconPaw, IconPhoneFilled, IconPhoto, IconShare2, IconSnowflake, IconSofa, IconStairs } from '@tabler/icons-react'
+import { IconArrowsMaximize, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconFlame, IconHeart, IconLanguage, IconMessageCircleFilled, IconPaw, IconPhoneFilled, IconPhoto, IconShare2, IconSofa, IconSofaOff, IconStairs } from '@tabler/icons-react'
 import { api, ApiError, emptyFilters, type Detail } from '../api'
 import { useBack, useOver } from '../back'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
-import { ago, cityName, district, errText, per, price, roomsName, sum, size } from '../lib'
+import { ago, cityName, district, errText, near, per, price, roomsName, sum, size } from '../lib'
 import { MapView } from '../MapView'
 import { useStore } from '../store'
 import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
 
 const REASONS = [['scam', 'Похоже на обман'], ['gone', 'Уже сдано или продано'], ['price', 'Другая цена'], ['photos', 'Чужие или неверные фото'], ['agent', 'Агент выдаёт себя за хозяина'], ['other', 'Другое']]
 const HEAT: Record<string, string> = { centralno: 'Центральное', gas: 'Газовое', struja: 'Электрическое', ta: 'Накопительная печь', klima: 'Кондиционер', podno: 'Тёплый пол' }
+
+type Perk = { t: string; x: string; c: string; a?: string; i?: ReactNode; n?: string }
+/** Only pictures in an even grid; a tap tells what the picture means and why it matters. */
+function Perks({ items }: { items: Perk[] }) {
+  const [on, setOn] = useState(-1)
+  const p = items[on]
+  return <><h2>Удобства</h2>
+    <div className="perks">{items.map((a, i) => <button key={a.t} className={`${a.c} ${i === on ? 'on' : ''}`} aria-label={a.t} aria-expanded={i === on} title={a.t} onClick={() => setOn(i === on ? -1 : i)}>{a.a ? <Art n={a.a} /> : a.i}{a.n && <em>{a.n}</em>}</button>)}</div>
+    <div className={`perk-x ${p ? p.c : ''}`} aria-live="polite">{p ? <motion.p key={p.t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}><b>{p.t}</b>{p.x}</motion.p> : <span>Нажмите на значок, и мы расскажем о нём</span>}</div></>
+}
 
 export default function Flat() {
   const { id } = useParams()
@@ -51,14 +61,18 @@ export default function Flat() {
     try { const t = await api(`/api/listings/${d.id}/translate?lang=ru`, { method: 'POST' }); setD({ ...d, translation: t }) } catch { toast('Перевод сейчас недоступен. Попробуйте позже') } finally { setBusy('') }
   }
   const tel = d.contacts?.phone?.replace(/[^\d+]/g, '')
+  const heat = d.heating ? HEAT[d.heating.toLowerCase()] : ''
   const am = [
-    d.terrace && { t: 'Балкон', a: 'f_balc', c: 'peach' }, d.elevator && { t: 'Лифт', a: 'f_lift', c: 'peach' }, d.parking && { t: 'Парковка', a: 'f_park', c: 'sand' },
-    d.ac && { t: 'Кондиционер', i: <IconSnowflake size={24} />, c: 'mint' }, d.pets && { t: 'Можно с питомцем', i: <IconPaw size={24} />, c: 'lilac' },
-    d.furnished === 'yes' && { t: 'С мебелью', i: <IconSofa size={24} />, c: 'sand' }, d.furnished === 'no' && { t: 'Без мебели', i: <IconSofa size={24} />, c: 'sand' },
-    d.heating && { t: 'Отопление', s: HEAT[d.heating.toLowerCase()], i: <IconFlame size={24} />, c: 'peach' },
-    d.floor != null && { t: d.floor <= 0 ? 'Первый этаж' : `${d.floor} этаж`, s: d.total_floors ? `из ${d.total_floors}` : undefined, i: <IconStairs size={24} />, c: 'lilac' },
-    d.deposit && { t: 'Залог', s: sum(d.deposit), a: 'h_key', c: 'mint' },
-  ].filter(Boolean) as { t: string; s?: string; a?: string; i?: any; c: string }[]
+    d.terrace && { t: 'Балкон', a: 'f_balc', c: 'peach', x: 'Есть балкон или терраса: можно сушить вещи и пить кофе на воздухе.' },
+    d.elevator && { t: 'Лифт', a: 'f_lift', c: 'mint', x: 'В доме есть лифт. Удобно с коляской, чемоданами и покупками.' },
+    d.parking && { t: 'Парковка', a: 'f_park', c: 'sand', x: 'Есть место для машины. Уточните, входит ли оно в цену.' },
+    d.ac && { t: 'Кондиционер', a: 's_ac', c: 'mint', x: 'Летом в Белграде бывает очень жарко, с ним намного легче.' },
+    d.pets && { t: 'Можно с питомцем', i: <IconPaw size={30} />, c: 'lilac', x: 'Хозяин не против животных. Заранее скажите, какой у вас питомец.' },
+    d.furnished === 'yes' && { t: 'С мебелью', i: <IconSofa size={30} />, c: 'sand', x: 'Мебель уже есть. Спросите, что именно останется в квартире.' },
+    d.furnished === 'no' && { t: 'Без мебели', i: <IconSofaOff size={30} />, c: 'sand', x: 'Квартира пустая, мебель понадобится своя.' },
+    d.heating && { t: `Отопление${heat ? `: ${heat.toLowerCase()}` : ''}`, i: <IconFlame size={30} />, c: 'peach', x: 'Спросите хозяина, сколько выходит в месяц зимой: сумма сильно зависит от вида отопления.' },
+    d.floor != null && { t: `${d.floor <= 0 ? 'Нижний этаж' : `${d.floor} этаж`}${d.total_floors ? ` из ${d.total_floors}` : ''}`, i: <IconStairs size={30} />, n: `${Math.max(0, d.floor)}${d.total_floors ? `/${d.total_floors}` : ''}`, c: 'lilac', x: d.floor <= 0 ? 'Квартира на уровне земли. По-сербски это «приземље», нулевой этаж.' : 'В Сербии этажи считают с нулевого: сербский первый этаж это наш второй. Если это важно, уточните у хозяина.' },
+  ].filter(Boolean) as Perk[]
   return (
     <main className="page flatp">
       <Photos d={d} onMenu={() => setMenu(true)} />
@@ -67,14 +81,13 @@ export default function Flat() {
         <h1 className="clamp2">{roomsName(d.rooms)}</h1>
         <div className="ttl"><p className="big"><b>{price(d.price)}</b>{d.deal !== 'sale' && d.price != null && <span>{per(d.deal)}</span>}{d.price_m2 && d.deal !== 'daily' && <small>{cur === 'eur' && d.price_m2 < 100 ? `${(Math.round(d.price_m2 * 10) / 10).toLocaleString('ru-RU')} €` : sum(d.price_m2)} за м²</small>}</p><button className="share" aria-label="Поделиться" onClick={share}><IconShare2 size={20} /><span>Поделиться</span></button></div>
         {d.price_drop && <p className="drop">Цена снизилась на {sum(d.price_drop)}</p>}
+        {!!d.deposit && <p className="dep">Залог {sum(d.deposit)}</p>}
         <div className="facts">
           {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : String(d.rooms).replace('.', ',')}</b></span></div>}
           {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{size(d.m2)} м²</b></span></div>}
-          <div><Art n="f_pin" /><span>Район<b>{district(d.district) || cityName(d.city)}</b></span></div>
+          <div><Art n="f_pin" /><span>Район<b>{near(d) || cityName(d.city)}</b></span></div>
         </div>
-        {am.length > 0 && <><h2>Удобства</h2><div className="amen">{am.map((a, n) => (
-          <motion.div key={a.t} className={a.c} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 + n * 0.04 }}>{a.a ? <Art n={a.a} /> : a.i}<span>{a.t}{a.s && <small>{a.s}</small>}</span></motion.div>
-        ))}</div></>}
+        {am.length > 0 && <Perks key={d.id} items={am} />}
         <div className="contact">
           <h2>Связаться <IconHeart size={18} className="coral beat" /></h2>
           {d.mine ? <button className="btn mint wide" onClick={() => nav(`/post/${d.id}`)}>Редактировать объявление</button>

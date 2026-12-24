@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Link } from 'react-router-dom'
 import { IconChevronLeft, IconHeart, IconMapPin, IconCircleCheckFilled, IconX } from '@tabler/icons-react'
 import type { Card } from './api'
-import { NET, cityName, dealName, district, per, price, shortTitle, size } from './lib'
+import { NET, cityName, dealName, near, per, price, shortTitle, size } from './lib'
 import { useBack, useOver } from './back'
 import { useStore } from './store'
 
@@ -41,7 +41,7 @@ export function FlatCard({ c, i = 0 }: { c: Card; i?: number }) {
         </div>
         <div className="flat-tx">
           <b className="flat-t"><span>{shortTitle({ ...c, m2: null })}</span>{c.m2 && <i>, {size(c.m2)} м²</i>}</b>
-          <span className="flat-pl"><IconMapPin size={14} /><span>{c.district ? <><i>{district(c.district)}</i><i>, {cityName(c.city)}</i></> : cityName(c.city)}</span></span>
+          <span className="flat-pl"><IconMapPin size={14} /><span>{near(c) ? <><i>{near(c)}</i><i>, {cityName(c.city)}</i></> : cityName(c.city)}</span></span>
           <span className="flat-p"><strong>{price(c.price)}</strong>{c.price != null && <small>{per(c.deal)}</small>}{c.direct && <IconCircleCheckFilled size={17} className="ok" aria-label="Проверено" />}</span>
         </div>
       </Link>
