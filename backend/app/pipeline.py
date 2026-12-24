@@ -36,6 +36,10 @@ def quality(x: Listing) -> str | None:
         return "no_photo"
     if x.city not in ("beograd", "novi-sad"):
         return "no_city"
+    if x.geo_exact and x.lat is not None and x.source != "user":
+        from .geocode import far
+        if far(x.city, x.lat, x.lng):
+            return "other_city"         # a house in Zrenjanin from a Belgrade channel
     if x.photo_ok is False and x.source != "user":
         return "bad_photo"
     return None

@@ -84,6 +84,8 @@ if [ ! -f reports/scrape-full.json ]; then systemctl start --no-block kvart-full
 # photo check for listings not checked yet (cover choice, bad photos hidden) — runs in the background
 systemd-run --unit=kvart-photoqa-$(date +%s) --collect --working-directory=/opt/kvart/backend /opt/kvart/.venv/bin/python -m app.scrape photoqa 8000 >/dev/null 2>&1 && echo "photo check started" || true
 
+systemd-run --unit=kvart-texts-$(date +%s) --collect --working-directory=/opt/kvart/backend /opt/kvart/.venv/bin/python -m app.scrape texts >/dev/null 2>&1 && echo "texts, prices and map points are being refreshed" || true
+
 sleep 2
 echo "api: $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/api/meta)  site: $(curl -s -o /dev/null -w '%{http_code}' https://$DOMAIN/)"
 systemctl --no-pager --lines=0 status kvart-api | grep -E 'Active|●' || true

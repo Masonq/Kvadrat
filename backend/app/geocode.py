@@ -58,6 +58,54 @@ def lookup(client: httpx.Client, s, addr: str, city: str, district: str | None):
     return hit
 
 
+def links(limit: int = 400, seconds: int = 120) -> dict:
+    """Telegram posts carry a Google Maps link: the exact house without any guessing."""
+    from . import tgtext
+    stats = {"tried": 0, "exact": 0, "far": 0, "miss": 0}
+    t0 = time.time()
+    with httpx.Client(headers={"User-Agent": "Mozilla/5.0"}, timeout=10) as client:
+        with session_scope() as s:
+            ids = [x.id for x in s.scalars(select(Listing).where(Listing.source == "tg", Listing.active.is_(True), Listing.geo_exact.is_not(True))
+                                           .order_by(Listing.id.desc()).limit(3000)) if not (x.raw or {}).get("gl") and tgtext.LINK.search(x.description or "")][:limit]
+        for lid in ids:
+            if time.time() - t0 > seconds:
+                break
+            stats["tried"] += 1
+            with session_scope() as s:
+                x = s.get(Listing, lid)
+                try:
+                    p, addr = tgtext.resolve(client, x.description or "")
+                except httpx.HTTPError:
+                    stats["miss"] += 1
+                    continue            # the network: try again next time
+                x.raw = {**(x.raw or {}), "gl": 1}
+                if p:
+                    place(x, *p)
+                    stats["far" if x.hidden_reason == "other_city" else "exact"] += 1
+                else:
+                    if addr and not x.address:
+                        x.address = addr[:200]
+                        x.geo_tried = None
+                    stats["miss"] += 1
+            time.sleep(0.15)
+    return stats
+
+
+def far(city: str, lat: float, lng: float) -> bool:
+    _, clat, clng, radius = CITY[city]
+    return haversine_m(lat, lng, clat, clng) > radius * 1.3
+
+
+def place(x: Listing, lat: float, lng: float):
+    from . import api  # noqa: F401 — has to be loaded before accounts
+    from .accounts import district_at
+    from .pipeline import quality
+    x.lat, x.lng, x.geo_exact = lat, lng, True
+    if not far(x.city, lat, lng):
+        x.district = district_at(x.city, lat, lng) or x.district
+    x.hidden_reason = quality(x)
+
+
 def run(limit: int = 60) -> dict:
     stats = {"tried": 0, "exact": 0, "street": 0, "miss": 0}
     t0 = time.time()

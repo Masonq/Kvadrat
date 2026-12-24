@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { motion } from 'motion/react'
-import { IconBrandTelegram, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconFlame, IconHeart, IconLanguage, IconMessageCircleFilled, IconPaw, IconPhoneFilled, IconPhoto, IconShare2, IconSnowflake, IconSofa, IconStairs } from '@tabler/icons-react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { IconArrowsMaximize, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconFlame, IconHeart, IconLanguage, IconMessageCircleFilled, IconPaw, IconPhoneFilled, IconPhoto, IconShare2, IconSnowflake, IconSofa, IconStairs } from '@tabler/icons-react'
 import { api, ApiError, emptyFilters, type Detail } from '../api'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
@@ -20,6 +21,7 @@ export default function Flat() {
   const { d, setD, err, reload } = useLoad(() => api<Detail>(`/api/listings/${id}?lang=ru`), [id])
   const [i, setI] = useState(0)
   const [gal, setGal] = useState(false)
+  const [map, setMap] = useState(false)
   const [menu, setMenu] = useState(false)
   const [report, setReport] = useState(false)
   const [busy, setBusy] = useState('')
@@ -67,7 +69,7 @@ export default function Flat() {
       <div className="flat-a">
         <div className="hero">
           <div className="hero-t" ref={track} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (n !== i) setI(n) }}>
-            {ph.length ? ph.map((p, n) => <button key={p} onClick={() => setGal(true)} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 2 ? <Photo src={p} eager={n === 0} /> : null}</button>) : <Photo />}
+            {ph.length ? ph.map((p, n) => <button key={p} onClick={() => setGal(true)} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 3 ? <Photo src={p} eager={n === 0} /> : null}</button>) : <Photo />}
           </div>
           <button className="round hero-b" aria-label="Назад" onClick={() => (history.state?.idx > 0 ? nav(-1) : nav('/search'))}><IconChevronLeft size={26} /></button>
           <button className="round hero-m" aria-label="Ещё" onClick={() => setMenu(true)}><IconDots size={22} /></button>
@@ -86,8 +88,8 @@ export default function Flat() {
         <div className="ttl"><p className="big"><b>{price(d.price)}</b>{d.deal !== 'sale' && d.price != null && <span>{per(d.deal)}</span>}{d.price_m2 && d.deal !== 'daily' && <small>{cur === 'eur' && d.price_m2 < 100 ? `${(Math.round(d.price_m2 * 10) / 10).toLocaleString('ru-RU')} €` : sum(d.price_m2)} за м²</small>}</p><button className="share" aria-label="Поделиться" onClick={share}><IconShare2 size={20} /><span>Поделиться</span></button></div>
         {d.price_drop && <p className="drop">Цена снизилась на {sum(d.price_drop)}</p>}
         <div className="facts">
-          <div><Art n="f_key" /><span>Комнат<b>{d.rooms == null ? '?' : d.rooms <= 0.5 ? 'Студия' : String(d.rooms).replace('.', ',')}</b></span></div>
-          <div><Art n="f_home" /><span>Площадь<b>{d.m2 ? `${num(d.m2)} м²` : '?'}</b></span></div>
+          {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : String(d.rooms).replace('.', ',')}</b></span></div>}
+          {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{num(d.m2)} м²</b></span></div>}
           <div><Art n="f_pin" /><span>Район<b>{district(d.district) || cityName(d.city)}</b></span></div>
         </div>
         {am.length > 0 && <><h2>Удобства</h2><div className="amen">{am.map((a, n) => (
@@ -96,21 +98,25 @@ export default function Flat() {
         <div className="contact">
           <h2>Связаться <IconHeart size={18} className="coral beat" /></h2>
           {d.mine ? <button className="btn mint wide" onClick={() => nav(`/post/${d.id}`)}>Редактировать объявление</button>
-            : d.direct ? <div className="two">
-              {tel ? <a className="btn peach call" href={`tel:${tel}`} onClick={() => { called(); api(`/api/listings/${d.id}/contact`, { method: 'POST' }).catch(() => {}) }}><IconPhoneFilled size={26} /><span>Позвонить<small>{d.contacts!.phone}</small></span></a>
-                : d.contacts?.telegram && <a className="btn peach call" href={`https://t.me/${d.contacts.telegram}`} target="_blank" rel="noreferrer" onClick={called}><IconBrandTelegram size={26} /><span>Telegram<small>@{d.contacts.telegram}</small></span></a>}
-              <Btn className="mint call" busy={busy === 'chat'} onClick={chat} disabled={!d.active}><IconMessageCircleFilled size={26} /><span>Написать<small>в чате</small></span></Btn>
-            </div>
-              : <a className="btn mint wide" href={d.url} target="_blank" rel="noreferrer nofollow" onClick={called}><IconExternalLink size={22} />{d.source === 'tg' ? 'Написать в Telegram' : `Связаться на ${d.source_name && d.source_name.includes('.') ? d.source_name : { '4zida': '4zida.rs', cityexpert: 'cityexpert.rs' }[d.source] || 'сайте'}`}</a>}
+            : <>
+              {(tel || d.contacts?.telegram || d.direct) && <div className="two">
+                {tel && <a className="btn peach call" href={`tel:${tel}`} onClick={() => { called(); api(`/api/listings/${d.id}/contact`, { method: 'POST' }).catch(() => {}) }}><IconPhoneFilled size={26} /><span>Позвонить<small>{d.contacts!.phone}</small></span></a>}
+                {d.contacts?.telegram && !(tel && d.direct) && <a className={`btn ${tel ? 'mint' : 'peach'} call`} href={`https://t.me/${d.contacts.telegram}`} target="_blank" rel="noreferrer" onClick={called}><IconBrandTelegram size={26} /><span>Telegram<small>@{d.contacts.telegram}</small></span></a>}
+                {d.direct && <Btn className="mint call" busy={busy === 'chat'} onClick={chat} disabled={!d.active}><IconMessageCircleFilled size={26} /><span>Написать<small>в чате</small></span></Btn>}
+              </div>}
+              {!d.direct && <a className={tel || d.contacts?.telegram ? 'src' : 'btn mint wide'} href={d.url} target="_blank" rel="noreferrer nofollow" onClick={called}><IconExternalLink size={tel || d.contacts?.telegram ? 18 : 22} />{d.source === 'tg' ? 'Открыть пост в Telegram' : `Открыть на ${d.source_name && d.source_name.includes('.') ? d.source_name : { '4zida': '4zida.rs', cityexpert: 'cityexpert.rs' }[d.source] || 'сайте'}`}</a>}
+            </>}
           <p className="seal">{d.direct ? <><Art n="f_ok" w={24} />Объявление проверено модератором</> : <><Art n="f_key" w={24} />Собрано с другого сайта. Посмотрите квартиру до оплаты</>}</p>
         </div>
-        {desc && <><h2>Описание</h2><p className={`desc ${full ? '' : 'cut'}`}>{desc}</p>
-          {desc.length > 260 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
+        {desc && <><h2>Описание</h2><Text t={desc} cut={!full} />
+          {desc.length > 320 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
           {!ru && d.can_translate && <Btn className="soft" busy={busy === 'tr'} onClick={translate}><IconLanguage size={20} />Перевести на русский</Btn>}</>}
-        {d.lat != null && d.lng != null && <><h2>На карте</h2><p className="addr">{[d.address, district(d.district), cityName(d.city)].filter(Boolean).join(', ')}</p><div className="minimap"><MapView f={{ ...emptyFilters(), city: d.city }} interactive={false} single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact }} /></div></>}
+        {d.lat != null && d.lng != null && <><h2>На карте</h2><button className="minimap" onClick={() => setMap(true)} aria-label="Открыть карту">
+          <MapView f={{ ...emptyFilters(), city: d.city }} still single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact }} /><span className="minimap-t"><b>{d.address || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : 'Точный дом не указан, показано примерно'}</small></span><i><IconArrowsMaximize size={20} /></i></button></>}
         <p className="soft">Обновлено {ago(d.posted_at)}{d.owner?.name ? ` · ${d.owner.agency || d.owner.name}` : ''}</p>
       </div>
       {d.similar.length > 0 && <section className="sim"><div className="sec"><h2>Похожие квартиры</h2></div><div className="row">{d.similar.map((c, n) => <FlatCard key={c.id} c={c} i={n} />)}</div></section>}
+      <AnimatePresence>{map && d.lat != null && <FullMap d={d} onClose={() => setMap(false)} />}</AnimatePresence>
       {gal && <Gallery photos={ph} start={i} onClose={(n) => { setGal(false); setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth }) }} />}
       <Sheet open={menu} onClose={() => setMenu(false)} title="Объявление">
         <button className="li" onClick={share}><IconShare2 size={22} />Поделиться</button>
@@ -119,6 +125,35 @@ export default function Flat() {
       <Report open={report} onClose={() => setReport(false)} id={d.id} />
     </main>
   )
+}
+
+/** «• » is a list item, an empty line is a new paragraph (the server prepares the text). */
+function Text({ t, cut }: { t: string; cut: boolean }) {
+  const blocks: { li: boolean; l: string[] }[] = []
+  for (const x of t.split('\n')) {
+    const li = /^[•\-–]\s/.test(x), last = blocks.at(-1)
+    if (!x.trim()) { if (last?.l.length) blocks.push({ li: false, l: [] }); continue }
+    const v = li ? x.replace(/^[•\-–]\s+/, '') : x
+    if (last && last.li === li && (li || last.l.length)) last.l.push(v); else blocks.push({ li, l: [v] })
+  }
+  return <div className={`desc ${cut && t.length > 320 ? 'cut' : ''}`}>{blocks.filter((b) => b.l.length).map((b, i) => (b.li ? <ul key={i}>{b.l.map((x, n) => <li key={n}>{x}</li>)}</ul> : <p key={i}>{b.l.join('\n')}</p>))}</div>
+}
+
+function FullMap({ d, onClose }: { d: Detail; onClose: () => void }) {
+  useEffect(() => {
+    let mine = true
+    history.pushState({ ...history.state, map: 1 }, '')
+    const pop = () => { mine = false; onClose() }, k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    addEventListener('popstate', pop); addEventListener('keydown', k); document.body.classList.add('lock')
+    return () => { removeEventListener('popstate', pop); removeEventListener('keydown', k); document.body.classList.remove('lock'); if (mine && history.state?.map) history.back() }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return createPortal(
+    <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.22 }}>
+      <MapView f={{ ...emptyFilters(), city: d.city }} single={{ lat: d.lat!, lng: d.lng!, exact: d.geo_exact }} />
+      <button className="mapb fullmap-x" onClick={onClose} aria-label="Закрыть карту"><IconX size={24} /></button>
+      <div className="fullmap-b"><span><b>{d.address || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : 'Точный дом не указан, показано примерно'}</small></span>
+        <a className="btn peach" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`} target="_blank" rel="noreferrer"><IconRoute size={22} />Маршрут</a></div>
+    </motion.div>, document.body)
 }
 
 function Report({ open, onClose, id }: { open: boolean; onClose: () => void; id: number }) {

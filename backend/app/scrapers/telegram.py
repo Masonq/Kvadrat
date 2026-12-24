@@ -35,7 +35,10 @@ def fetch_page(http: Http, handle: str, before: int | None = None) -> tuple[str 
         except ValueError:
             continue
         text_el = w.select_one("div.tgme_widget_message_text")
-        text = text_el.get_text("\n", strip=True) if text_el else ""
+        if text_el:         # only real line breaks: a bold word or an emoji stays inside its line
+            for br in text_el.find_all("br"):
+                br.replace_with("\n")
+        text = re.sub(r"[ \t]*\n[ \t]*", "\n", text_el.get_text("")).strip() if text_el else ""
         photos = []
         for a in w.select("a.tgme_widget_message_photo_wrap, i.link_preview_image"):
             m = _BG.search(a.get("style", ""))

@@ -17,7 +17,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from . import ai, geocode, notify, photoqa, pipeline
+from . import ai, geocode, notify, photoqa, pipeline, tgtext
 from .config import REPORTS_DIR
 from .db import Base, engine, session_scope
 from .geo import match_district
@@ -160,7 +160,10 @@ def ingest_post(s, http: Http, src: Source, title: str, p: dict) -> str:
     rules = parse_text(text, src.city, src.deal)
     if rules.get("is_request"):
         return "request"
+    if tgtext.is_service_ad(text):
+        return "service"
     data = dict(rules)
+    data["address"] = tgtext.address(text)
     if ai.enabled():
         got = ai.parse_post(text)
         if got:
@@ -244,7 +247,9 @@ def crawl_telegram(http: Http, stats: dict):
 
 def reparse_tg(limit: int, stats: dict):
     """Fill facts missing on Telegram listings: rules v2 always, AI when a key is configured."""
-    RULES_V = 2
+    RULES_V = 3
+    if not ai.enabled():
+        limit = 1500        # rules alone take milliseconds
     done = 0
     with session_scope() as s:
         rows = s.scalars(select(Listing).where(Listing.source == "tg", Listing.active.is_(True))
@@ -253,6 +258,13 @@ def reparse_tg(limit: int, stats: dict):
         for x in todo[:limit]:
             raw = dict(x.raw or {})
             data = parse_text(x.description or "", x.city, x.deal)
+            if tgtext.is_service_ad(x.description or ""):
+                x.active = False
+            data["address"] = tgtext.address(x.description or "")
+            fix = tgtext.rent_price(x.description or "") if x.deal == "rent" else None
+            if fix and fix != x.price:      # an old misreading, not a price change
+                x.price, x.price_history = fix, [{"t": (x.posted_at or now()).isoformat(), "p": fix}]
+                stats["prices_fixed"] = stats.get("prices_fixed", 0) + 1
             if ai.enabled() and not raw.get("ai"):
                 got = ai.parse_post(x.description or "")
                 raw["ai"] = 1 if got else 0
@@ -261,7 +273,7 @@ def reparse_tg(limit: int, stats: dict):
                 if got:
                     data.update({k: v for k, v in got.items() if v is not None})
             for k in ("m2", "rooms", "floor", "total_floors", "furnished", "pets", "elevator", "parking", "terrace", "ac",
-                      "deposit", "advertiser"):
+                      "deposit", "advertiser", "address"):
                 v = data.get(k)
                 if v is not None and getattr(x, k) is None:
                     try:
@@ -270,6 +282,9 @@ def reparse_tg(limit: int, stats: dict):
                         pass
             if not x.district and data.get("district"):
                 x.district = match_district(str(data["district"]), x.city) or None
+                if not x.geo_exact and x.district and not x.geo_tried:
+                    x.lat = x.lng = None
+                    pipeline.ensure_point(x)
             if data.get("title") and raw.get("ai"):
                 x.title = str(data["title"])[:300]
             elif not raw.get("ai"):
@@ -296,6 +311,14 @@ def post_process(http: Http, stats: dict):
 
 def job(name: str, arg: str | None = None):
     init_db()
+    if name == "texts":         # after an update: better rules for what is already collected; does not wait for a running crawl
+        stats = {}
+        reparse_tg(3000, stats)
+        stats["map_links"] = geocode.links(3000, 900)
+        with session_scope() as s:
+            pipeline.recompute_market(s)
+        write_report(name, stats, None)
+        return
     lock = open("/tmp/kvart-scrape.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -316,6 +339,7 @@ def job(name: str, arg: str | None = None):
             crawl_telegram(http, stats)
             reparse_tg(60, stats)
             fetch_details(http, 400, stats)
+            stats["map_links"] = geocode.links(400)
             stats["geocoded"] = geocode.run(60)
             post_process(http, stats)
             stats["photoqa"] = photoqa.run(500)

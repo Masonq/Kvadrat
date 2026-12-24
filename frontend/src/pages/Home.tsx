@@ -26,6 +26,9 @@ export default function Home() {
   const nav = useNavigate()
   const { user, badges, need, favs } = useStore()
   const type = useNavigationType()
+  // a service name or a very long one would break the line
+  const word = user?.name?.trim().split(/\s+/)[0] || ''
+  const first = word && word.length <= 9 && word !== 'Администратор' ? word : ''
   const last = readLS<string>('kvart_last', '')
   const { d, err, reload } = useLoad(async () => {
     if (picks && Date.now() - picks.at < 600000) return picks
@@ -42,10 +45,10 @@ export default function Home() {
   return (
     <main className="page home">
       <section className="hello">
-        <Art n="h_house" className="hello-art sway" />
+        <Art n="h_house" className="hello-art" />
         <div className="hello-tx">
-          <h1>Привет{user?.name ? `, ${user.name.split(' ')[0]}` : ''}! <IconHeartFilled size={20} className="coral beat" /></h1>
-          <p>Мы поможем найти уютный дом в&nbsp;Белграде&nbsp;<IconHeart size={15} className="coral" /></p>
+          <h1>Привет{first && `, ${first}`}! <IconHeartFilled size={20} className="coral beat" /></h1>
+          <p>Поможем найти уютный дом в&nbsp;Белграде</p>
         </div>
         <button className="bell" aria-label={`Уведомления${badges.notices ? `: ${badges.notices} новых` : ''}`} onClick={() => need(() => nav('/notices'))}>
           <IconBellFilled size={22} />{badges.notices > 0 && <i className="dot" />}

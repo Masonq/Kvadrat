@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from .api import MEDIA, card, need_admin, need_mod
+from .api import MEDIA, card, readable, need_admin, need_mod
 from .db import get_db
 from .geo import fold
 from .models import DupCheck, Listing, Report, Setting, User, now
@@ -151,7 +151,7 @@ def queue(show: str = "wait", admin: User = Depends(need_mod), db: Session = Dep
                  "other": {**card(others[d.other_id]), "description": others[d.other_id].description, "url": others[d.other_id].url}}
                 for d in checks if d.listing_id == x.id and d.other_id in others]
         u = people.get(x.owner_id)
-        out.append({**card(x), "photos": x.photos or [], "description": x.description, "url": x.url, "status": x.status, "active": x.active,
+        out.append({**card(x), "photos": x.photos or [], "description": readable(x, x.description), "url": x.url, "status": x.status, "active": x.active,
                     "elevator": x.elevator, "parking": x.parking, "terrace": x.terrace, "ac": x.ac, "deposit": x.deposit,
                     "contacts": {k: v for k, v in (x.contacts or {}).items() if k != "owner"}, "waiting_since": x.updated_at.isoformat(),
                     "author": {"id": u.id, "name": u.name, "email": u.email, "since": u.created_at.isoformat(), "trusted": bool(u.trusted)} if u else None,

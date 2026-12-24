@@ -52,7 +52,7 @@ ROOM_WORDS = [
 
 def parse_text(text: str, default_city: str | None = None, default_deal: str | None = None) -> dict:
     raw = text or ""
-    f = " " + re.sub(r"\s+", " ", fold(raw)) + " "
+    f = " " + re.sub(r"\s+", " ", re.sub(r"(?<=m)2(?=\s|$)", "²", fold(raw))) + " "
     out: dict = {}
 
     out["is_request"] = any(w in f or w in raw.lower() for w in REQUEST_WORDS) and not any(
@@ -82,6 +82,9 @@ def parse_text(text: str, default_city: str | None = None, default_deal: str | N
         else:
             plausible = [p for p in prices if (15 <= p <= 1000 if deal == "daily" else 100 <= p <= 15000)]
             out["price"] = plausible[0] if plausible else prices[0]
+            if deal != "daily":
+                from .tgtext import rent_price      # knows a parking place and a deposit from the rent
+                out["price"] = rent_price(raw) or out["price"]
         if deal != "daily" and out["price"] and out["price"] < 100:
             # "70€ за ночь" without daily keyword
             out["deal"] = "daily"

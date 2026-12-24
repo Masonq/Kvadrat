@@ -10,6 +10,8 @@ import App from './App'
 import { Store } from './store'
 
 createRoot(document.getElementById('root')!).render(<StrictMode><MotionConfig reducedMotion="user"><BrowserRouter><Store><App /></Store></BrowserRouter></MotionConfig></StrictMode>)
+// Safari ignores user-scalable: stop its page pinch, photos and maps handle their own gestures
+addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false })
 if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
 // an open tab from before a deploy asks for files that are gone: reload once
 addEventListener('vite:preloadError', () => { if (!sessionStorage.kvart_reload) { sessionStorage.kvart_reload = '1'; location.reload() } })

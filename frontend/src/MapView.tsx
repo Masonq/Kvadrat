@@ -1,177 +1,230 @@
 import { useEffect, useRef, useState } from 'react'
-import { money, toCur } from './lib'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+import { AnimatePresence, motion } from 'motion/react'
+import { IconCurrentLocation, IconMinus, IconPencil, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
+import { api, type Card, type Filters } from './api'
+import { district as ruName, money, num, toCur } from './lib'
 
 maplibregl.setWorkerUrl(workerUrl)
-import { AnimatePresence, motion } from 'motion/react'
-import { IconPencil, IconTrash, IconX } from '@tabler/icons-react'
-import { api, type Card, type Filters } from './api'
-import { Link } from 'react-router-dom'
-import { per, place, price, shortTitle } from './lib'
-import { Heart, Photo } from './ui'
 
-export const STYLES = {
-  dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-  light: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+const FONT = ['Montserrat SemiBold', 'Open Sans Bold', 'Noto Sans Regular']
+const CENTER: Record<string, [number, number]> = { beograd: [20.4589, 44.8076], 'novi-sad': [19.8335, 45.2551] }
+const ACC = '#E08A5F', INK = '#3E2C23', MINT = '#4F9F76'
+
+// the city in the colours of Kvart: warm paper, white streets, soft parks and water
+let STYLE: Promise<any> | null = null
+function style() {
+  return (STYLE ??= fetch('https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json').then((r) => r.json()).then((st) => {
+    for (const l of st.layers) {
+      const p = (l.paint ||= {}), id: string = l.id
+      const set = (k: string, v: string) => { if (k in p) p[k] = v }
+      if (l.type === 'background') p['background-color'] = '#FBF4EC'
+      if (/^(landcover|park|landuse$)/.test(id)) p['fill-color'] = '#DFEBD4'
+      if (id === 'landuse_residential') p['fill-color'] = '#F8EEE3'
+      if (id === 'water') p['fill-color'] = '#BFDDE2'
+      if (id === 'water_shadow') p['fill-color'] = '#B3D4DA'
+      if (id === 'waterway') p['line-color'] = '#BFDDE2'
+      if (/_case/.test(id)) set('line-color', '#EFE0CF')
+      if (/(minor|service|sec)_fill/.test(id)) set('line-color', '#FFFFFF')
+      if (/pri_fill/.test(id)) set('line-color', '#FFF6E6')
+      if (/(trunk|mot)_fill/.test(id)) set('line-color', '#FCE3BF')
+      if (/rail/.test(id)) set('line-color', '#E6D8CA')
+      if (/_path/.test(id)) set('line-color', '#EADCCB')
+      if (id === 'building') p['fill-color'] = '#F3E7D8'
+      if (id === 'building-top') { p['fill-color'] = '#F3E7D8'; p['fill-outline-color'] = '#E8D7C2' }
+      if (/^(place|roadname|housenumber)/.test(id)) { set('text-color', /^place/.test(id) ? '#7B5A47' : '#A38975'); set('text-halo-color', '#FBF4EC') }
+    }
+    return st
+  }).catch((e) => { STYLE = null; throw e }))
 }
-export const FONT = ['Montserrat SemiBold', 'Open Sans Bold', 'Noto Sans Regular']
-const CENTER: Record<string, [number, number]> = { beograd: [20.4489, 44.8076], 'novi-sad': [19.8335, 45.2551] }
 
-function shortPrice(p: number | null) {
-  if (p == null) return '—'
-  if (money.cur === 'rsd') { const v = toCur(p); return v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1).replace('.', ',')} млн` : `${Math.round(v / 1000)} тыс` }
-  if (p >= 1_000_000) return `€${(p / 1_000_000).toFixed(p >= 10_000_000 ? 0 : 1)}M`
-  if (p >= 10_000) return `€${Math.round(p / 1000)}k`
-  return `€${Math.round(p).toLocaleString('de-DE')}`
+function short(p: number | null) {
+  if (p == null) return '?'
+  const v = toCur(p), one = (x: number) => (Math.round(x * 10) / 10).toString().replace('.', ',')
+  if (money.cur === 'rsd') return v >= 1e6 ? `${one(v / 1e6)} млн` : `${Math.round(v / 1000)} тыс`
+  return v >= 1e6 ? `${one(v / 1e6)} млн €` : v >= 1e4 ? `${Math.round(v / 1000)} тыс €` : `${num(v)} €`
 }
 
-function pillImage(fill: string, stroke: string) {
-  const s = 2
-  const w = 40, h = 28, r = 14
-  const c = document.createElement('canvas')
+/** A stretchable label with a soft shadow. */
+function pill(m: MLMap, name: string, fill: string) {
+  const s = 2, w = 56, h = 44, r = 15, c = document.createElement('canvas')
   c.width = w * s; c.height = h * s
   const g = c.getContext('2d')!
   g.scale(s, s)
-  g.beginPath(); g.roundRect(1, 1, w - 2, h - 2, r - 1)
-  g.fillStyle = fill; g.fill()
-  g.lineWidth = 1.2; g.strokeStyle = stroke; g.stroke()
-  return { width: w * s, height: h * s, data: new Uint8Array(g.getImageData(0, 0, w * s, h * s).data.buffer) }
+  g.shadowColor = 'rgba(94,52,28,.3)'; g.shadowBlur = 7 * s; g.shadowOffsetY = 2 * s
+  g.beginPath(); g.roundRect(8, 7, w - 16, 30, r); g.fillStyle = fill; g.fill()
+  m.addImage(name, { width: w * s, height: h * s, data: new Uint8Array(g.getImageData(0, 0, w * s, h * s).data.buffer) },
+    { pixelRatio: s, stretchX: [[24 * s, 32 * s]], stretchY: [[21 * s, 23 * s]], content: [18 * s, 13 * s, 38 * s, 31 * s] })
 }
+const none = { type: 'FeatureCollection' as const, features: [] }
 
-export function MapView({ f, onPolygon, interactive = true, single, theme = 'light', accent = '#E0875A', onSelect, controls = true }: {
+export interface Pick { ids: number[]; title?: string; note?: string }
+
+/** A map with prices. Flats without a known house are not scattered around at random: they sit in one label of their district. */
+export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }: {
   f: Filters
   onPolygon?: (p: [number, number][]) => void
-  interactive?: boolean
+  onPick?: (p: Pick | null) => void
+  onCount?: (visible: number, all: number, vague: number[]) => void
+  picked?: number | null
   single?: { lat: number; lng: number; exact: boolean }
-  theme?: 'dark' | 'light'
-  accent?: string
-  onSelect?: (c: Card | null) => void
-  controls?: boolean
+  still?: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MLMap | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const [bad, setBad] = useState(false)
   const [drawing, setDrawing] = useState(false)
-  const [sel, setSel] = useState<Card | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const fitted = useRef('')
+  const cb = useRef({ onPick, onCount })
+  cb.current = { onPick, onCount }
+  const vague = useRef<number[]>([])
+  const pts = useRef<{ xy: [number, number]; n: number }[]>([])
+  const count = () => {
+    const m = map.current
+    if (!m) return
+    const b = m.getBounds()
+    cb.current.onCount?.(pts.current.reduce((a, p) => a + (b.contains(p.xy) ? p.n : 0), 0), pts.current.reduce((a, p) => a + p.n, 0), vague.current)
+  }
 
-  // init
   useEffect(() => {
-    if (!box.current) return
-    const m = new maplibregl.Map({
-      container: box.current, style: STYLES[theme],
-      center: single ? [single.lng, single.lat] : CENTER[f.city], zoom: single ? 14.5 : 11.6,
-      attributionControl: { compact: true }, interactive, dragRotate: false, pitchWithRotate: false,
-    })
-    m.touchZoomRotate.disableRotation()
-    if (interactive && controls) m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
-    m.on('load', () => {
-      m.addImage('pill', pillImage('#ffffff', theme === 'light' ? 'rgba(0,0,0,0.22)' : 'rgba(0,0,0,0.25)'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
-      m.addImage('pill-good', pillImage('#BFE8CF', 'rgba(0,0,0,0.25)'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
-      m.addImage('pill-sel', pillImage(accent, '#ffffff'), { pixelRatio: 2, stretchX: [[28, 52]], stretchY: [[26, 30]], content: [16, 8, 64, 48] })
-      m.addSource('poly', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-      m.addLayer({ id: 'poly-fill', type: 'fill', source: 'poly', paint: { 'fill-color': accent, 'fill-opacity': 0.12 } })
-      m.addLayer({ id: 'poly-line', type: 'line', source: 'poly', paint: { 'line-color': accent, 'line-width': 2, 'line-dasharray': [2, 1.5] } })
-      if (single) {
-        m.addSource('one', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [single.lng, single.lat] } } })
-        if (single.exact) {
-          m.addLayer({ id: 'one-halo', type: 'circle', source: 'one', paint: { 'circle-radius': 22, 'circle-color': accent, 'circle-opacity': 0.25 } })
-          m.addLayer({ id: 'one', type: 'circle', source: 'one', paint: { 'circle-radius': 8, 'circle-color': '#fff', 'circle-stroke-color': accent, 'circle-stroke-width': 4 } })
-        } else {
-          m.addLayer({ id: 'one-area', type: 'circle', source: 'one', paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 12, 12, 14.5, 60, 17, 340], 'circle-color': accent, 'circle-opacity': 0.16, 'circle-stroke-color': accent, 'circle-stroke-opacity': 0.7, 'circle-stroke-width': 1.5 } })
+    let live = true, m: MLMap | null = null, ro: ResizeObserver | null = null
+    style().then((st) => {
+      if (!live || !box.current) return
+      m = new maplibregl.Map({
+        container: box.current, style: st, center: single ? [single.lng, single.lat] : CENTER[f.city], zoom: single ? (single.exact ? 15.2 : 13.2) : 11.4, minZoom: 9.5, maxZoom: 18.5,
+        attributionControl: false, interactive: !still, dragRotate: false, pitchWithRotate: false,
+      })
+      map.current = m
+      m.touchZoomRotate.disableRotation()
+      m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
+      // the map's authors stay one tap away behind «i» instead of covering half of the picture
+      const fold = () => { const a = box.current?.querySelector('.maplibregl-ctrl-attrib'); a?.removeAttribute('open'); a?.classList.remove('maplibregl-compact-show') }
+      fold()
+      m.once('styledata', fold); m.once('idle', fold)
+      const M = m
+      m.on('load', () => {
+        fold()
+        M.addSource('poly', { type: 'geojson', data: none })
+        M.addLayer({ id: 'poly-fill', type: 'fill', source: 'poly', paint: { 'fill-color': ACC, 'fill-opacity': 0.1 } })
+        M.addLayer({ id: 'poly-line', type: 'line', source: 'poly', layout: { 'line-join': 'round' }, paint: { 'line-color': ACC, 'line-width': 3 } })
+        if (single) {
+          if (!single.exact) {
+            M.addSource('one', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [single.lng, single.lat] } } })
+            M.addLayer({ id: 'one', type: 'circle', source: 'one', paint: { 'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 11, 16, 13.2, 74, 16, 520], 'circle-color': ACC, 'circle-opacity': 0.16, 'circle-stroke-color': ACC, 'circle-stroke-opacity': 0.6, 'circle-stroke-width': 2 } })
+          }
+          const el = document.createElement('div')
+          el.className = 'pin'; el.innerHTML = '<span><img src="/art/t_home.webp?v=2" alt=""></span>'
+          new maplibregl.Marker({ element: el, anchor: single.exact ? 'bottom' : 'center' }).setLngLat([single.lng, single.lat]).addTo(M)
+          if (!single.exact) el.classList.add('area')
+          setLoaded(true)
+          return
         }
+        pill(M, 'pill', '#FFFFFF'); pill(M, 'pill-on', ACC); pill(M, 'pill-area', MINT)
+        M.addSource('pts', { type: 'geojson', data: none, cluster: true, clusterRadius: 48, clusterMaxZoom: 17 })
+        M.addSource('areas', { type: 'geojson', data: none })
+        M.addSource('on', { type: 'geojson', data: none })
+        M.addLayer({ id: 'cl', type: 'circle', source: 'pts', filter: ['has', 'point_count'],
+          paint: { 'circle-color': ACC, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3, 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 20, 40, 24, 120, 29] } })
+        M.addLayer({ id: 'cl-n', type: 'symbol', source: 'pts', filter: ['has', 'point_count'],
+          layout: { 'text-field': ['to-string', ['get', 'point_count']], 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true, 'text-padding': 14 }, paint: { 'text-color': '#fff' } })
+        // a price that has no room becomes a dot instead of lying on top of its neighbour
+        M.addLayer({ id: 'dot', type: 'circle', source: 'pts', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': 6, 'circle-color': ACC, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } })
+        const label = (id: string, source: string, img: string, color: string, over: boolean, size = 13.5) => M.addLayer({ id, type: 'symbol', source, ...(source === 'pts' ? { filter: ['!', ['has', 'point_count']] as any } : {}),
+          layout: { 'icon-image': img, 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 3, 1, 3], 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': size, 'text-max-width': 30, 'icon-allow-overlap': over, 'text-allow-overlap': over, 'icon-padding': 0, 'symbol-sort-key': ['get', 'rank'] },
+          paint: { 'text-color': color } })
+        label('area', 'areas', 'pill-area', '#fff', false, 13)
+        // a district label steps aside from the circles instead of covering them
+        M.setLayoutProperty('area', 'text-variable-anchor', ['center', 'bottom', 'top', 'left', 'right']); M.setLayoutProperty('area', 'text-radial-offset', 1.7)
+        M.moveLayer('area', 'cl-n')
+        label('pt', 'pts', 'pill', INK, false)
+        label('on', 'on', 'pill-on', '#fff', true, 15)
+        M.on('click', 'cl', async (e: MapLayerMouseEvent) => {
+          const ft = e.features![0], src = M.getSource('pts') as GeoJSONSource, cid = ft.properties!.cluster_id
+          const z = await src.getClusterExpansionZoom(cid), xy = (ft.geometry as any).coordinates
+          if (z > 17 || M.getZoom() > 16.2) {
+            const l = await src.getClusterLeaves(cid, 60, 0)
+            cb.current.onPick?.({ ids: l.map((x) => x.properties!.id), title: 'В этом доме и рядом' })
+            M.easeTo({ center: xy, duration: 400 })
+          } else M.easeTo({ center: xy, zoom: z + 0.4, duration: 500 })
+        })
+        for (const l of ['pt', 'dot']) M.on('click', l, (e: MapLayerMouseEvent) => cb.current.onPick?.({ ids: [e.features![0].properties!.id] }))
+        M.on('click', 'area', (e: MapLayerMouseEvent) => {
+          const p = e.features![0].properties!
+          cb.current.onPick?.({ ids: JSON.parse(p.ids), title: p.name, note: 'В этих объявлениях указан только район, без адреса' })
+        })
+        M.on('click', (e: MapMouseEvent) => { if (!M.queryRenderedFeatures(e.point, { layers: ['pt', 'cl', 'dot', 'area', 'on'] }).length) cb.current.onPick?.(null) })
+        for (const l of ['pt', 'cl', 'dot', 'area']) { M.on('mouseenter', l, () => { M.getCanvas().style.cursor = 'pointer' }); M.on('mouseleave', l, () => { M.getCanvas().style.cursor = '' }) }
+        M.on('moveend', count)
         setLoaded(true)
-        return
-      }
-      m.addSource('pts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 44, clusterMaxZoom: 14 })
-      m.addLayer({ id: 'cl', type: 'circle', source: 'pts', filter: ['has', 'point_count'],
-        paint: { 'circle-color': accent, 'circle-opacity': 0.92, 'circle-stroke-color': accent, 'circle-stroke-opacity': 0.28, 'circle-stroke-width': 8,
-          'circle-radius': ['step', ['get', 'point_count'], 16, 20, 20, 100, 25, 500, 31] } })
-      m.addLayer({ id: 'cl-n', type: 'symbol', source: 'pts', filter: ['has', 'point_count'],
-        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT, 'text-size': 13 }, paint: { 'text-color': '#fff' } })
-      m.addLayer({ id: 'pt', type: 'symbol', source: 'pts', filter: ['!', ['has', 'point_count']],
-        layout: { 'icon-image': ['case', ['get', 'good'], 'pill-good', 'pill'], 'icon-text-fit': 'both', 'icon-text-fit-padding': [4, 9, 4, 9],
-          'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': 12.5, 'icon-allow-overlap': true, 'text-allow-overlap': true,
-          'symbol-sort-key': ['get', 'rank'] },
-        paint: { 'text-color': '#3E2C23' } })
-      m.addLayer({ id: 'pt-sel', type: 'symbol', source: 'pts', filter: ['==', ['get', 'id'], -1],
-        layout: { 'icon-image': 'pill-sel', 'icon-text-fit': 'both', 'icon-text-fit-padding': [5, 11, 5, 11], 'text-field': ['get', 'label'],
-          'text-font': FONT, 'text-size': 14, 'icon-allow-overlap': true, 'text-allow-overlap': true },
-        paint: { 'text-color': '#fff' } })
-      m.on('click', 'cl', async (e: MapLayerMouseEvent) => {
-        const feat = e.features![0]
-        const z = await (m.getSource('pts') as GeoJSONSource).getClusterExpansionZoom(feat.properties!.cluster_id)
-        m.easeTo({ center: (feat.geometry as any).coordinates, zoom: z + 0.3, duration: 600 })
       })
-      m.on('click', 'pt', async (e: MapLayerMouseEvent) => {
-        const id = e.features![0].properties!.id as number
-        m.setFilter('pt-sel', ['==', ['get', 'id'], id])
-        const r = await api<{ items: Card[] }>('/api/listings/batch', { body: { ids: [id] } })
-        if (onSelect) onSelect(r.items[0] || null)
-        else setSel(r.items[0] || null)
-      })
-      m.on('click', (e: MapMouseEvent) => {
-        if (!m.queryRenderedFeatures(e.point, { layers: ['pt', 'cl'] }).length) { setSel(null); onSelect?.(null); m.setFilter('pt-sel', ['==', ['get', 'id'], -1]) }
-      })
-      for (const l of ['pt', 'cl']) {
-        m.on('mouseenter', l, () => { m.getCanvas().style.cursor = 'pointer' })
-        m.on('mouseleave', l, () => { m.getCanvas().style.cursor = '' })
-      }
-      setLoaded(true)
-    })
-    map.current = m
-    const ro = new ResizeObserver(() => m.resize())
-    ro.observe(box.current)
-    return () => { ro.disconnect(); m.remove(); map.current = null }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+      ro = new ResizeObserver(() => M.resize())
+      ro.observe(box.current)
+    }).catch(() => live && setBad(true))
+    return () => { live = false; ro?.disconnect(); m?.remove(); map.current = null; setLoaded(false) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // polygon layer
+  // the outlined zone
   useEffect(() => {
     const m = map.current
     if (!m || !loaded) return
-    const src = m.getSource('poly') as GeoJSONSource | undefined
-    src?.setData(f.polygon.length >= 3
-      ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...f.polygon, f.polygon[0]]] } }
-      : { type: 'FeatureCollection', features: [] })
+    ;(m.getSource('poly') as GeoJSONSource)?.setData(f.polygon.length >= 3 ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...f.polygon, f.polygon[0]]] } } : none)
     if (f.polygon.length >= 3) {
       const b = new maplibregl.LngLatBounds()
       f.polygon.forEach((p) => b.extend(p))
-      m.fitBounds(b, { padding: { top: 120, bottom: 140, left: 40, right: 40 }, maxZoom: 15, duration: 700 })
-      fitted.current = `${f.city}|${f.districts.join()}|${f.polygon.length}`
+      m.fitBounds(b, { padding: { top: 130, bottom: 110, left: 36, right: 36 }, maxZoom: 15, duration: 700 })
+      fitted.current = `${f.city}|${f.deal}|${f.districts.join()}|${f.polygon.length}`
     }
-  }, [f.polygon, loaded])
+  }, [f.polygon, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // data
-  const key = JSON.stringify(f)
+  // flats
+  const key = JSON.stringify(f) + money.cur
   useEffect(() => {
     const m = map.current
     if (!m || !loaded || single) return
     const ac = new AbortController()
-    api<{ points: [number, number, number, number | null, number | null, boolean, number | null][] }>('/api/map', { body: { filters: f }, signal: ac.signal })
-      .then(({ points }) => {
-        const features = points.map(([id, lng, lat, price, delta], i) => ({
-          type: 'Feature' as const,
-          properties: { id, label: shortPrice(price), good: delta != null && delta <= -7, rank: i },
-          geometry: { type: 'Point' as const, coordinates: [lng, lat] },
-        }))
-        ;(m.getSource('pts') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
-        const fk = `${f.city}|${f.districts.join()}|${f.polygon.length}`
-        if (fitted.current !== fk && features.length) {
-          fitted.current = fk
-          if (f.districts.length || f.polygon.length) {
-            const b = new maplibregl.LngLatBounds()
-            features.forEach((x) => b.extend(x.geometry.coordinates as [number, number]))
-            m.fitBounds(b, { padding: 60, maxZoom: 14.5, duration: 800 })
-          } else m.easeTo({ center: CENTER[f.city], zoom: 11.6, duration: 800 })
-        }
-      }).catch(() => {})
+    api<{ points: [number, number, number, number | null, number | null, boolean, number | null, string | null][] }>('/api/map', { body: { filters: f }, signal: ac.signal }).then(({ points }) => {
+      const at = (xy: [number, number], properties: any) => ({ type: 'Feature' as const, properties, geometry: { type: 'Point' as const, coordinates: xy } })
+      const exact = points.filter((p) => p[5])
+      vague.current = points.filter((p) => !p[5]).map((p) => p[0])
+      const areas = new Map<string, { ids: number[]; x: number; y: number }>()
+      for (const p of points) if (!p[5]) { const k = p[7] || '', a = areas.get(k) || { ids: [], x: 0, y: 0 }; a.ids.push(p[0]); a.x += p[1]; a.y += p[2]; areas.set(k, a) }
+      const groups = [...areas].map(([k, a]) => ({ xy: [a.x / a.ids.length, a.y / a.ids.length] as [number, number], ids: a.ids, name: ruName(k) || 'Без района' }))
+      pts.current = [...exact.map((p) => ({ xy: [p[1], p[2]] as [number, number], n: 1 })), ...groups.map((g) => ({ xy: g.xy, n: g.ids.length }))]
+      ;(m.getSource('pts') as GeoJSONSource).setData({ type: 'FeatureCollection', features: exact.map((p, i) => at([p[1], p[2]], { id: p[0], label: short(p[3]), rank: i })) })
+      ;(m.getSource('areas') as GeoJSONSource).setData({ type: 'FeatureCollection', features: groups.map((g) => at(g.xy, { label: `${g.name} · ${g.ids.length}`, name: g.name, ids: JSON.stringify(g.ids.slice(0, 200)), rank: -g.ids.length })) })
+      count()
+      const fk = `${f.city}|${f.deal}|${f.districts.join()}|${f.polygon.length}`
+      if (fitted.current !== fk && points.length && !f.polygon.length) {
+        const first = !fitted.current
+        fitted.current = fk
+        if (f.districts.length) {
+          const b = new maplibregl.LngLatBounds()
+          pts.current.forEach((x) => b.extend(x.xy))
+          m.fitBounds(b, { padding: { top: 150, bottom: 110, left: 60, right: 60 }, maxZoom: 14, duration: first ? 0 : 700 })
+        } else if (!first) m.easeTo({ center: CENTER[f.city], zoom: 11.4, duration: 700 })
+      }
+    }).catch(() => {})
     return () => ac.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, loaded])
+  }, [key, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the chosen flat is lifted above the others
+  useEffect(() => {
+    const m = map.current
+    if (!m || !loaded || single) return
+    const src = m.getSource('on') as GeoJSONSource
+    if (!picked) { src.setData(none); return }
+    const ac = new AbortController()
+    api<{ items: Card[] }>('/api/listings/batch', { body: { ids: [picked] }, signal: ac.signal }).then(({ items: [c] }) => {
+      if (!c?.geo_exact || c.lat == null || c.lng == null) { src.setData(none); return }
+      src.setData({ type: 'Feature', properties: { label: short(c.price), rank: 0 }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } })
+      m.easeTo({ center: [c.lng, c.lat], padding: { bottom: 170, top: 90, left: 0, right: 0 }, duration: 450 })
+    }).catch(() => {})
+    return () => ac.abort()
+  }, [picked, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // lasso drawing
   useEffect(() => {
@@ -261,50 +314,35 @@ export function MapView({ f, onPolygon, interactive = true, single, theme = 'lig
     }
   }, [drawing, onPolygon])
 
+  const zoom = (d: number) => map.current?.easeTo({ zoom: map.current.getZoom() + d, duration: 250 })
+  const [where, setWhere] = useState(false)
+  const me = useRef<maplibregl.Marker | null>(null)
+  const locate = () => {
+    if (!navigator.geolocation) return
+    setWhere(true)
+    navigator.geolocation.getCurrentPosition((p) => {
+      setWhere(false)
+      const xy: [number, number] = [p.coords.longitude, p.coords.latitude], m = map.current
+      if (!m) return
+      const el = document.createElement('div'); el.className = 'me-dot'
+      me.current?.remove(); me.current = new maplibregl.Marker({ element: el }).setLngLat(xy).addTo(m)
+      m.easeTo({ center: xy, zoom: 14.5, duration: 700 })
+    }, () => setWhere(false), { enableHighAccuracy: true, timeout: 10000 })
+  }
   return (
-    <div className={`map-wrap ${sel ? 'has-sel' : ''}`}>
+    <div className="map-wrap">
       <div ref={box} className="map" />
-      {interactive && !single && onPolygon && (
-        <div className="map-tools">
-          {!drawing && (
-            <button className="chip" onClick={() => { setSel(null); setDrawing(true) }}><IconPencil size={16} />Обвести район</button>
-          )}
-          {!drawing && f.polygon.length > 0 && (
-            <button className="chip" onClick={() => onPolygon([])}><IconTrash size={16} />Убрать область</button>
-          )}
-        </div>
-      )}
-      {drawing && (
-        <>
-          <canvas ref={canvas} className="draw-canvas" style={{ width: '100%', height: '100%' }} />
-          <motion.div className="draw-bar" initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}>
-            <motion.span className="draw-bar-ic" animate={{ rotate: [0, -12, 12, 0] }} transition={{ duration: 1.6, repeat: Infinity }}><IconPencil size={17} /></motion.span>
-            <span className="draw-bar-t">Обведите нужное место пальцем</span>
-            <button className="draw-bar-x" onClick={() => setDrawing(false)} aria-label='Закрыть'><IconX size={18} /></button>
-          </motion.div>
-        </>
-      )}
-      <AnimatePresence>
-        {sel && (
-          <motion.div className="map-popup" initial={{ opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
-            <PopupCard c={sel} onClose={() => { setSel(null); map.current?.setFilter('pt-sel', ['==', ['get', 'id'], -1]) }} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
-function PopupCard({ c, onClose }: { c: Card; onClose: () => void }) {
-  return (
-    <div className="popup-card">
-      <Link to={`/l/${c.id}`}>
-        <Photo src={c.photos[0]} />
-        <div><b>{price(c.price)}<small>{per(c.deal)}</small></b><span>{shortTitle(c)}</span><span>{place(c)}</span></div>
-      </Link>
-      <Heart id={c.id} />
-      <button className="popup-x" onClick={onClose} aria-label="Закрыть"><IconX size={18} /></button>
+      {!loaded && !bad && <div className="map-load"><i className="spin" /></div>}
+      {bad && <div className="map-load"><p>Карта не загрузилась. Проверьте интернет</p></div>}
+      {!still && !drawing && <div className="map-side">
+        {onPolygon && (f.polygon.length > 0 ? <button className="mapb on" onClick={() => onPolygon([])} aria-label="Убрать обведённый район"><IconTrash size={22} /></button>
+          : <button className="mapb" onClick={() => { onPick?.(null); setDrawing(true) }} aria-label="Обвести район пальцем"><IconPencil size={22} /></button>)}
+        <button className="mapb" onClick={locate} aria-label="Где я"><IconCurrentLocation size={22} className={where ? 'beat' : ''} /></button>
+        <div className="mapb zoomb"><button onClick={() => zoom(1)} aria-label="Ближе"><IconPlus size={20} /></button><button onClick={() => zoom(-1)} aria-label="Дальше"><IconMinus size={20} /></button></div>
+      </div>}
+      {drawing && <canvas ref={canvas} className="draw-canvas" style={{ width: '100%', height: '100%' }} />}
+      <AnimatePresence>{drawing && <motion.div className="draw-bar" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}>
+        <IconPencil size={20} /><span>Обведите пальцем нужное место</span><button onClick={() => setDrawing(false)} aria-label="Отменить"><IconX size={20} /></button></motion.div>}</AnimatePresence>
     </div>
   )
 }

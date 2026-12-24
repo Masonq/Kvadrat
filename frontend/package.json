@@ -3,7 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc -b && vite build", "preview": "vite preview" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.0",
     "@fontsource/caveat": "^5.3.0",
@@ -12,7 +16,8 @@
     "motion": "^14.14.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "yet-another-react-lightbox": "^3.33.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

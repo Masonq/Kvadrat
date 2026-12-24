@@ -17,11 +17,11 @@ from pydantic import BaseModel
 from sqlalchemy import and_, desc, func, select, text
 from sqlalchemy.orm import Session
 
-from . import ai, pipeline, tgapi
+from . import ai, pipeline, tgapi, tgtext
 from .config import ADMIN_TG_IDS, BOT_USERNAME, ROOT, SITE_URL
 from .db import get_db
 from .filters import Filters, describe, polygon_ok, sql_conditions
-from .geo import DISTRICTS
+from .geo import DISTRICTS, district_point
 from .models import (AuthSession, Favorite, Listing, LoginCode, RunLog, SavedSearch, Source, User, now)
 
 app = FastAPI(title="Kvart", docs_url=None, redoc_url=None, openapi_url=None)
@@ -52,6 +52,11 @@ def card(x: Listing) -> dict:
         "direct": x.source == "user",
         "owner": (x.contacts or {}).get("owner") if x.source == "user" else None,
     }
+
+
+def readable(x: Listing, text_: str | None) -> str | None:
+    """People's own words stay as they are; collected texts lose hashtags, links and what the page already shows."""
+    return text_ if x.source == "user" else tgtext.tidy(text_) or None
 
 
 def _drop(x: Listing):
@@ -243,14 +248,22 @@ def count(body: SearchBody, db: Session = Depends(get_db)):
     return {"total": db.scalar(select(func.count()).select_from(Listing).where(*conds)) or 0}
 
 
+def _placed(city: str, r) -> bool:
+    """A known house or street. Otherwise the stored point is only the middle of the district plus a random step."""
+    if r.geo_exact or r.source == "user":
+        return True
+    a, b = district_point(city, r.district, f"{r.source}:{r.source_id}")
+    return abs(a - r.lat) > 1e-6 or abs(b - r.lng) > 1e-6
+
+
 @app.post("/api/map")
 def map_points(body: SearchBody, db: Session = Depends(get_db)):
     f = body.filters
     rows = db.execute(select(Listing.id, Listing.lng, Listing.lat, Listing.price, Listing.market_delta,
-                             Listing.geo_exact, Listing.rooms)
+                             Listing.geo_exact, Listing.rooms, Listing.district, Listing.source, Listing.source_id)
                       .where(*sql_conditions(f), Listing.lat.is_not(None))
                       .order_by(desc(Listing.posted_at)).limit(8000)).all()
-    pts = [[r.id, round(r.lng, 5), round(r.lat, 5), r.price, r.market_delta, r.geo_exact, r.rooms]
+    pts = [[r.id, round(r.lng, 5), round(r.lat, 5), r.price, r.market_delta, _placed(f.city, r), r.rooms, r.district]
            for r in rows if polygon_ok(f, r.lat, r.lng)]
     return {"points": pts}
 
@@ -307,15 +320,17 @@ def listing(lid: int, lang: str = "ru", db: Session = Depends(get_db), user: Use
         d["contacts"] = {k: v for k, v in (x.contacts or {}).items() if k != "owner"}
         d["status"] = x.status
         d["mine"] = bool(user and x.owner_id == user.id)
+    elif x.source == "tg":
+        d["contacts"] = tgtext.contacts(x.description or "")
     d.update({
-        "photos": x.photos or [], "description": x.description, "lang": x.lang, "url": x.url,
+        "photos": x.photos or [], "description": readable(x, x.description), "lang": x.lang, "url": x.url,
         "elevator": x.elevator, "parking": x.parking, "terrace": x.terrace, "ac": x.ac, "heating": x.heating,
         "deposit": x.deposit, "price_history": x.price_history or [], "active": x.active,
         "first_seen": x.first_seen.isoformat(), "updated_at": x.updated_at.isoformat(),
     })
     tr = (x.translations or {}).get(lang)
     if tr:
-        d["translation"] = tr
+        d["translation"] = {**tr, "description": readable(x, tr.get("description"))}
     d["can_translate"] = bool(x.description) and lang != (x.lang or "sr")
     # other sources of the same apartment
     others = db.scalars(select(Listing).where(Listing.group_id == x.group_id, Listing.id != x.id)).all() \
