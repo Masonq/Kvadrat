@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { IconBell, IconBellRinging, IconChevronRight, IconFileText, IconHeart, IconHomePlus, IconLogout, IconPencil, IconSettings, IconShieldHalfFilled, IconTool, IconTrash, IconHomeHeart, IconRefresh, IconEyeOff, IconArrowUp } from '@tabler/icons-react'
 import { api, setToken, upload, type Card } from '../api'
+import { leave } from '../back'
 import { pushOff, pushOn, pushState, pushSub, useInstall } from '../device'
 import { Seg } from '../Filters'
 import { InstallHow } from '../Install'
@@ -149,7 +150,7 @@ export function Settings() {
       <InstallHow open={how} onClose={() => setHow(false)} />
       <div className="list"><Row to="/legal/terms" icon={<IconFileText size={22} />} name="Пользовательское соглашение" /><Row to="/legal/privacy" icon={<IconFileText size={22} />} name="Политика конфиденциальности" /><Row to="/legal/rules" icon={<IconFileText size={22} />} name="Правила размещения" />
         {user && <Row icon={<IconTrash size={22} />} name="Удалить аккаунт" onClick={() => setDel(true)} />}</div>
-      <Sheet open={del} onClose={() => setDel(false)} title="Удалить аккаунт?" foot={<><button className="linkb" onClick={() => setDel(false)}>Отмена</button><Btn busy={busy === 'd'} onClick={() => run('d', async () => { await api('/api/account', { method: 'DELETE' }); await signOut(); nav('/') })}>Удалить навсегда</Btn></>}><p>Исчезнут ваши объявления, переписка, избранное и личные данные. Отменить это нельзя.</p></Sheet>
+      <Sheet open={del} onClose={() => setDel(false)} title="Удалить аккаунт?" foot={<><button className="linkb" onClick={() => setDel(false)}>Отмена</button><Btn busy={busy === 'd'} onClick={() => run('d', async () => { await api('/api/account', { method: 'DELETE' }); setDel(false); leave(async () => { await signOut(); nav('/') }) })}>Удалить навсегда</Btn></>}><p>Исчезнут ваши объявления, переписка, избранное и личные данные. Отменить это нельзя.</p></Sheet>
     </main>
   )
 }

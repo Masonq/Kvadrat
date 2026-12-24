@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { IconChevronLeft, IconHeart, IconMapPin, IconCircleCheckFilled, IconX } from '@tabler/icons-react'
 import type { Card } from './api'
 import { NET, dealName, per, place, price, shortTitle } from './lib'
+import { useBack, useOver } from './back'
 import { useStore } from './store'
 
 export const Art = ({ n, w, className = '' }: { n: string; w?: number; className?: string }) =>
@@ -50,11 +51,11 @@ export function FlatCard({ c, i = 0 }: { c: Card; i?: number }) {
 }
 export const FlatSkeleton = () => <div className="flat"><div className="flat-ph sk" /><div className="flat-tx"><i className="sk ln" /><i className="sk ln w60" /><i className="sk ln w40" /></div></div>
 
-export function Top({ title, back, right }: { title: ReactNode; back?: string | boolean; right?: ReactNode }) {
-  const nav = useNavigate()
+export function Top({ title, back, right }: { title: ReactNode; back?: string | boolean | (() => void); right?: ReactNode }) {
+  const { back: go } = useBack()
   return (
     <header className="top">
-      {back && <button className="round" aria-label="Назад" onClick={() => (typeof back === 'string' ? nav(back) : history.state?.idx > 0 ? nav(-1) : nav('/'))}><IconChevronLeft size={24} /></button>}
+      {back && <button className="round" aria-label="Назад" onClick={() => (typeof back === 'function' ? back() : go(typeof back === 'string' ? back : '/'))}><IconChevronLeft size={24} /></button>}
       <h1>{title}</h1>
       <div className="top-r">{right}</div>
     </header>
@@ -75,6 +76,7 @@ export function Btn({ busy, children, className = 'peach', ...p }: { busy?: bool
 /** Bottom sheet on phones, dialog on wide screens. */
 export function Sheet({ open, onClose, title, children, foot }: { open: boolean; onClose: () => void; title: string; children: ReactNode; foot?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
+  useOver(open, onClose)
   useEffect(() => {
     if (!open) return
     const was = document.activeElement as HTMLElement | null

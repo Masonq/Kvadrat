@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconArrowBackUp, IconBan, IconCheck, IconChecks, IconClock, IconDots, IconPhoto, IconSend2, IconTool, IconX } from '@tabler/icons-react'
 import { api, ApiError, upload, type Card } from '../api'
+import { leave } from '../back'
 import { Gallery } from '../Gallery'
 import { ago, dayName, errText, per, price, readLS, shortTitle, time, writeLS } from '../lib'
 import { useStore } from '../store'
@@ -132,7 +133,7 @@ export function Chat() {
         </form>
       )}
       <Sheet open={menu} onClose={() => setMenu(false)} title="Переписка"><button className="li" onClick={block}><IconBan size={22} />{blocked === info?.me ? 'Открыть переписку' : 'Заблокировать собеседника'}</button>
-        {info?.listing && <button className="li" onClick={() => nav(`/l/${info.listing!.id}`)}><IconPhoto size={22} />Открыть объявление</button>}</Sheet>
+        {info?.listing && <button className="li" onClick={() => { setMenu(false); leave(() => nav(`/l/${info.listing!.id}`)) }}><IconPhoto size={22} />Открыть объявление</button>}</Sheet>
       {pic && <Gallery photos={photos.includes(pic) ? photos : [pic]} start={Math.max(0, photos.indexOf(pic))} onClose={() => setPic(null)} />}
     </main>
   )

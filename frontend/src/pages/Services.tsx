@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { IconArrowRight, IconChevronDown, IconMessageCircleFilled, IconPhoneFilled, IconPlus, IconTrash, IconHeartFilled, IconStarFilled } from '@tabler/icons-react'
+import { useBack } from '../back'
 import { api, upload } from '../api'
 import { hit } from '../device'
 import { CATS, ago, catName, errText, plural } from '../lib'
@@ -82,15 +83,16 @@ const Pick = ({ v, set }: { v: string; set: (s: string) => void }) => <div class
 
 export function Request() {
   useTitle('Заявка на услугу')
+  const { finish } = useBack()
   const [sp] = useSearchParams()
   const { toast } = useStore()
   const [f, setF] = useState({ category: sp.get('cat') || '', text: '', area: '', when: 'На этой неделе' })
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<number | null>(null)
   const send = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); try { setDone((await api('/api/services/request', { body: f })).masters) } catch (x) { toast(errText(x)) } finally { setBusy(false) } }
-  if (done != null) return <main className="page narrow done"><Art n="s_bunny" w={190} className="sway" /><h1>Заявка отправлена</h1><p>{done ? `Её увидят ${done} ${plural(done, 'мастер', 'мастера', 'мастеров')}. Ответы придут в сообщения.` : 'Мастеров в этом разделе пока нет. Заявка появится у них, как только они зарегистрируются.'}</p><Link className="btn peach" to="/services/mine">Мои заявки</Link></main>
+  if (done != null) return <main className="page narrow done"><Art n="s_bunny" w={190} className="sway" /><h1>Заявка отправлена</h1><p>{done ? `Её увидят ${done} ${plural(done, 'мастер', 'мастера', 'мастеров')}. Ответы придут в сообщения.` : 'Мастеров в этом разделе пока нет. Заявка появится у них, как только они зарегистрируются.'}</p><button className="btn peach" onClick={() => finish('/services/mine')}>Мои заявки</button></main>
   return (
-    <main className="page narrow"><Top title="Заявка на услугу" back />
+    <main className="page narrow"><Top title="Заявка на услугу" back="/services" />
       <form className="form" onSubmit={send}><Pick v={f.category} set={(category) => setF({ ...f, category })} />
         <Field label="Опишите задачу" err={f.text.length > 0 && f.text.trim().length < 10 && 'Напишите чуть подробнее'}><textarea rows={5} maxLength={1500} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} placeholder="Например: капает кран на кухне, нужно посмотреть и починить" /></Field>
         <Field label="Район"><input value={f.area} maxLength={120} onChange={(e) => setF({ ...f, area: e.target.value })} placeholder="Врачар" /></Field>
@@ -103,14 +105,14 @@ export function Request() {
 export function ProviderForm() {
   useTitle('Анкета мастера')
   const [sp] = useSearchParams()
-  const nav = useNavigate()
+  const { finish } = useBack()
   const { user, toast } = useStore()
   const [f, setF] = useState({ category: sp.get('cat') || '', name: user?.name || '', about: '', area: '', price: '', phone: user?.phone || '', photo: null as string | null })
   const [busy, setBusy] = useState(false)
   useEffect(() => { api('/api/services/mine').then((r) => { const p = r.cards.find((x: any) => x.category === f.category); if (p) setF({ category: p.category, name: p.name, about: p.about, area: p.area || '', price: p.price || '', phone: p.phone || '', photo: p.photo }) }).catch(() => {}) }, [f.category])
-  const send = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); try { await api('/api/services/provider', { body: f }); toast('Анкета отправлена на проверку'); nav('/services/mine') } catch (x) { toast(errText(x)) } finally { setBusy(false) } }
+  const send = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); try { await api('/api/services/provider', { body: f }); toast('Анкета отправлена на проверку'); finish('/services/mine') } catch (x) { toast(errText(x)) } finally { setBusy(false) } }
   return (
-    <main className="page narrow"><Top title="Анкета мастера" back />
+    <main className="page narrow"><Top title="Анкета мастера" back="/services" />
       <form className="form" onSubmit={send}>
         <label className="avaed"><Avatar src={f.photo} name={f.name || 'М'} size={84} /><span className="linkb">Добавить фото</span><input type="file" accept="image/*" hidden onChange={async (e) => { const x = e.target.files?.[0]; if (x) try { const r = await upload(x, () => {}); setF((y) => ({ ...y, photo: r.url })) } catch (z) { toast(errText(z)) } }} /></label>
         <Pick v={f.category} set={(category) => setF({ ...f, category })} />

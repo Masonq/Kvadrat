@@ -48,7 +48,9 @@ export const edges = (city: string): Promise<any> => {
   if (!EDGES.has(city)) EDGES.set(city, api(`/api/districts/${city}`).catch(() => { EDGES.delete(city); return none }))
   return EDGES.get(city)!
 }
-const FAR = 12.6      // farther: whole districts, closer: houses
+const glide = (t: number) => 1 - (1 - t) ** 3      // quick start, soft stop
+const FLING = { linearity: 0.3, easing: (t: number) => t * (2 - t), deceleration: 2100, maxSpeed: 1600 }      // goes on with the speed of the finger
+const FAR = 12.2      // farther: whole districts, closer: houses
 
 function short(p: number | null) {
   if (p == null) return '?'
@@ -106,9 +108,12 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }
       m = new maplibregl.Map({
         container: box.current, style: st, center: single ? [single.lng, single.lat] : CENTER[f.city], zoom: single ? (single.exact ? 15.2 : 14.4) : 11.15, minZoom: 9.5, maxZoom: 18.5,
         attributionControl: false, interactive: !still, dragRotate: false, pitchWithRotate: false,
+        // a phone screen has 3 points per pixel: drawing 2 looks the same and moves twice as light; old tiles stay until the new ones are ready
+        pixelRatio: Math.min(devicePixelRatio || 1, 2), renderWorldCopies: false, cancelPendingTileRequestsWhileZooming: false, fadeDuration: 220,
       })
       map.current = m
       m.touchZoomRotate.disableRotation()
+      if (!still) m.dragPan.enable(FLING)
       m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
       // the map's authors stay one tap away behind «i» instead of covering half of the picture
       const fold = () => { const a = box.current?.querySelector('.maplibregl-ctrl-attrib'); a?.removeAttribute('open'); a?.classList.remove('maplibregl-compact-show') }
@@ -170,21 +175,39 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }
         }
         step('all', 'pill', INK, ['format', ['get', 'name'], { 'font-scale': 0.86 }, '\n', {}, ['to-string', ['get', 'all']], { 'text-color': '#C4623A', 'font-scale': 1.15 }], 14)
         step('area', 'pill-area', '#fff', ['concat', ['get', 'name'], ': ещё ', ['to-string', ['get', 'n']]], 13)
+        // the green label looks for a free place around the middle of its district, first close, then a little farther
+        const ring = (r: number) => (['bottom', 'top', 'left', 'right', 'bottom-left', 'bottom-right', 'top-left', 'top-right'] as const).flatMap((k) => [k, [k.includes('left') ? r : k.includes('right') ? -r : 0, k.includes('top') ? r : k.includes('bottom') ? -r : 0]])
+        M.setLayoutProperty('area', 'text-variable-anchor-offset', ['center', [0, 0], ...ring(1.6), ...ring(3.4), ...ring(5.2)] as any)
         M.setFilter('area', ['>', ['get', 'n'], 0])
         M.moveLayer('area', 'cl-n')
         label('pt', 'pts', 'pill', INK, false)
         label('on', 'on', 'pill-on', '#fff', true, 15)
-        M.setLayerZoomRange('all', 0, FAR)
-        for (const l of ['area', 'cl', 'cl-n', 'dot', 'pt', 'on']) M.setLayerZoomRange(l, FAR, 24)
-        M.on('click', 'all', (e: MapLayerMouseEvent) => { cb.current.onPick?.(null); M.easeTo({ center: (e.features![0].geometry as any).coordinates, zoom: 13.2, duration: 700 }) })
+        // districts give way to houses with a short fade, and never lie on top of each other
+        const near = ['area', 'cl', 'cl-n', 'dot', 'pt', 'on'], paint = (l: string) => (l === 'cl' || l === 'dot' ? ['circle-opacity', 'circle-stroke-opacity'] : ['icon-opacity', 'text-opacity']) as any[]
+        for (const l of ['all', ...near]) for (const k of paint(l)) M.setPaintProperty(l, `${k}-transition` as any, { duration: 260, delay: 0 })
+        let far: boolean | null = null, hide = 0
+        const swap = () => {
+          const now = M.getZoom() < FAR
+          if (now === far) return
+          const first = far === null, on = now ? ['all'] : near, off = now ? near : ['all']
+          far = now
+          clearTimeout(hide)
+          for (const l of on) { M.setLayoutProperty(l, 'visibility', 'visible'); for (const k of paint(l)) M.setPaintProperty(l, k, 1) }
+          for (const l of off) for (const k of paint(l)) M.setPaintProperty(l, k, 0)
+          const gone = () => { if (live) for (const l of off) M.setLayoutProperty(l, 'visibility', 'none') }
+          if (first) gone(); else hide = window.setTimeout(gone, 280)
+        }
+        swap()
+        M.on('zoom', swap)
+        M.on('click', 'all', (e: MapLayerMouseEvent) => { cb.current.onPick?.(null); M.easeTo({ center: (e.features![0].geometry as any).coordinates, zoom: 13.4, duration: 900, easing: glide }) })
         M.on('click', 'cl', async (e: MapLayerMouseEvent) => {
           const ft = e.features![0], src = M.getSource('pts') as GeoJSONSource, cid = ft.properties!.cluster_id
           const z = await src.getClusterExpansionZoom(cid), xy = (ft.geometry as any).coordinates
           if (z > 17 || M.getZoom() > 16.2) {
             const l = await src.getClusterLeaves(cid, 60, 0)
             cb.current.onPick?.({ ids: l.map((x) => x.properties!.id), title: 'В этом доме и рядом' })
-            M.easeTo({ center: xy, duration: 400 })
-          } else M.easeTo({ center: xy, zoom: z + 0.4, duration: 500 })
+            M.easeTo({ center: xy, duration: 500, easing: glide })
+          } else M.easeTo({ center: xy, zoom: Math.max(z + 0.4, M.getZoom() + 1), duration: 700, easing: glide })
         })
         for (const l of ['pt', 'dot']) M.on('click', l, (e: MapLayerMouseEvent) => cb.current.onPick?.({ ids: [e.features![0].properties!.id] }))
         M.on('click', 'area', (e: MapLayerMouseEvent) => {
@@ -210,7 +233,7 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }
     if (f.polygon.length >= 3) {
       const b = new maplibregl.LngLatBounds()
       f.polygon.forEach((p) => b.extend(p))
-      m.fitBounds(b, { padding: { top: 130, bottom: 110, left: 36, right: 36 }, maxZoom: 15, duration: 700 })
+      m.fitBounds(b, { padding: { top: 130, bottom: 110, left: 36, right: 36 }, maxZoom: 15, duration: 900, easing: glide })
       fitted.current = `${f.city}|${f.deal}|${f.districts.join()}|${f.polygon.length}`
     }
   }, [f.polygon, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -246,8 +269,8 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }
         if (f.districts.length) {
           const b = new maplibregl.LngLatBounds()
           pts.current.forEach((x) => b.extend(x.xy))
-          m.fitBounds(b, { padding: { top: 150, bottom: 110, left: 60, right: 60 }, maxZoom: 14, duration: first ? 0 : 700 })
-        } else if (!first) m.easeTo({ center: CENTER[f.city], zoom: 11.15, duration: 700 })
+          m.fitBounds(b, { padding: { top: 150, bottom: 110, left: 60, right: 60 }, maxZoom: 14, duration: first ? 0 : 900, easing: glide })
+        } else if (!first) m.easeTo({ center: CENTER[f.city], zoom: 11.15, duration: 900, easing: glide })
       }
     }).catch(() => {})
     return () => ac.abort()
@@ -263,7 +286,7 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }
     api<{ items: Card[] }>('/api/listings/batch', { body: { ids: [picked] }, signal: ac.signal }).then(({ items: [c] }) => {
       if (!c?.geo_exact || c.lat == null || c.lng == null) { src.setData(none); return }
       src.setData({ type: 'Feature', properties: { label: short(c.price), rank: 0 }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } })
-      m.easeTo({ center: [c.lng, c.lat], padding: { bottom: 170, top: 90, left: 0, right: 0 }, duration: 450 })
+      m.easeTo({ center: [c.lng, c.lat], offset: [0, -40], duration: 600, easing: glide })
     }).catch(() => {})
     return () => ac.abort()
   }, [picked, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -351,12 +374,12 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }
     cv.addEventListener('pointerdown', pd); cv.addEventListener('pointermove', pm); cv.addEventListener('pointerup', pu); cv.addEventListener('pointercancel', pu)
     return () => {
       cv.removeEventListener('pointerdown', pd); cv.removeEventListener('pointermove', pm); cv.removeEventListener('pointerup', pu); cv.removeEventListener('pointercancel', pu)
-      m.dragPan.enable(); m.touchZoomRotate.enable(); m.touchZoomRotate.disableRotation(); m.scrollZoom.enable(); m.doubleClickZoom.enable()
+      m.dragPan.enable(FLING); m.touchZoomRotate.enable(); m.touchZoomRotate.disableRotation(); m.scrollZoom.enable(); m.doubleClickZoom.enable()
       for (const l of ['poly-fill', 'poly-line']) if (m.getLayer(l)) m.setLayoutProperty(l, 'visibility', 'visible')
     }
   }, [drawing, onPolygon])
 
-  const zoom = (d: number) => map.current?.easeTo({ zoom: map.current.getZoom() + d, duration: 250 })
+  const zoom = (d: number) => map.current?.easeTo({ zoom: map.current.getZoom() + d, duration: 450, easing: glide })
   const [where, setWhere] = useState(false)
   const me = useRef<maplibregl.Marker | null>(null)
   const locate = () => {
@@ -368,7 +391,7 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, single, still }
       if (!m) return
       const el = document.createElement('div'); el.className = 'me-dot'
       me.current?.remove(); me.current = new maplibregl.Marker({ element: el }).setLngLat(xy).addTo(m)
-      m.easeTo({ center: xy, zoom: 14.5, duration: 700 })
+      m.easeTo({ center: xy, zoom: 14.5, duration: 900, easing: glide })
     }, () => setWhere(false), { enableHighAccuracy: true, timeout: 10000 })
   }
   return (

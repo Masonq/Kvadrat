@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconAlertTriangle, IconBrandTelegram, IconBuildingCommunity, IconChartBar, IconCheck, IconChevronRight, IconCircleCheckFilled, IconClipboardList, IconClock, IconDatabaseImport, IconDotsVertical, IconExternalLink, IconEye, IconFlag, IconHeart, IconHome, IconHomeCheck, IconLayoutDashboard, IconMenu2, IconMessage, IconPhone, IconPlus, IconSearch, IconTool, IconUserPlus, IconUsers, IconX, IconAdjustments, IconArrowLeft } from '@tabler/icons-react'
 import { api } from '../api'
+import { before, leave } from '../back'
 import { Gallery } from '../Gallery'
 import { ago, catName, dealName, district, errText, num, per, plural, price, roomsName, sum } from '../lib'
 import { useStore } from '../store'
@@ -25,11 +26,20 @@ export default function Admin() {
   const [p, setP] = useState<any>(null)
   const tabs = TABS.filter((t) => user?.admin || t[3])
   const tab = tabs.find((t) => t[0] === sp.get('t'))?.[0] || 'sum'
-  const go = (t: string) => { setMore(false); setSp(t === 'sum' ? {} : { t }, { replace: true }); scrollTo(0, 0) }
+  const nav = useNavigate()
+  // the overview is the first page of the admin: every section opens from it and «back» returns to it
+  const go = (t: string, show?: string) => { setMore(false); leave(() => {
+    if (t !== 'sum') setSp({ t, ...(show ? { show } : {}) }, { replace: tab !== 'sum' })
+    else if (tab === 'sum') scrollTo(0, 0)
+    else if (before() === '/admin') nav(-1)
+    else setSp({}, { replace: true })
+  }) }
+  const seen = useRef(tab)
+  useEffect(() => { if (seen.current !== tab) { seen.current = tab; scrollTo(0, 0) } }, [tab])
   useEffect(() => { if (user?.mod) api('/api/admin/panel').then(setP).catch(() => {}) }, [user?.mod, tab])
-  if (!ready) return <main className="page narrow"><Top title="Админка" back="/profile" /><div className="mine sk" /></main>
+  if (!ready) return <main className="page narrow"><Top title="Админка" back="/" /><div className="mine sk" /></main>
   if (!user?.mod) return (
-    <main className="page narrow"><Top title="Админка" back="/profile" /><form className="form" onSubmit={async (e) => {
+    <main className="page narrow"><Top title="Админка" back="/" /><form className="form" onSubmit={async (e) => {
       e.preventDefault(); setBad('')
       try { const r = await api('/api/auth/admin', { body: { code } }); if (r.token) await signIn(r.token, r.user); else setUser(r.user) } catch (x) { setBad(errText(x)) }
     }}>
@@ -45,8 +55,8 @@ export default function Admin() {
     <div className="a">
       <aside className="a-side"><Link to="/" className="logo"><img src="/art/h_zh.webp?v=2" alt="" />Kvart</Link><nav>{tabs.map((t) => <Item key={t[0]} t={t} />)}</nav><Link to="/" className="a-nav a-exit"><IconArrowLeft size={22} /><span>На сайт</span></Link></aside>
       <main className="a-main">
-        <header className="a-top"><Link to="/profile" className="round" aria-label="На сайт"><IconArrowLeft size={22} /></Link><h1>{tabs.find((t) => t[0] === tab)![1]}</h1></header>
-        {tab === 'sum' ? <Overview p={p} go={go} full={user.admin} /> : tab === 'queue' ? <Queue first={sp.get('show') || 'wait'} p={p} /> : tab === 'masters' ? <Masters /> : tab === 'reqs' ? <Reqs /> : tab === 'users' ? <Users /> : tab === 'stat' ? <Stat /> : tab === 'src' ? <Src /> : <Cfg />}
+        <header className="a-top">{tab !== 'sum' && <button className="round" aria-label="Назад к обзору" onClick={() => go('sum')}><IconArrowLeft size={22} /></button>}<h1>{tabs.find((t) => t[0] === tab)![1]}</h1>{tab === 'sum' && <Link to="/" className="a-site"><IconHome size={18} />На сайт</Link>}</header>
+        {tab === 'sum' ? <Overview p={p} go={go} full={user.admin} /> : tab === 'queue' ? <Queue show={sp.get('show') || 'wait'} setShow={(show) => setSp({ t: 'queue', show }, { replace: true })} p={p} /> : tab === 'masters' ? <Masters /> : tab === 'reqs' ? <Reqs /> : tab === 'users' ? <Users /> : tab === 'stat' ? <Stat /> : tab === 'src' ? <Src /> : <Cfg />}
       </main>
       <nav className="a-bar" aria-label="Разделы админки">{tabs.slice(0, 3).map((t) => <Item key={t[0]} t={t} />)}{rest.length > 0 && <button className={`a-nav ${rest.some((t) => t[0] === tab) ? 'on' : ''}`} onClick={() => setMore(true)}><IconMenu2 size={22} /><span>Ещё</span></button>}</nav>
       <Sheet open={more} onClose={() => setMore(false)} title="Разделы"><div className="a-more">{rest.map((t) => { const I = t[2]; return <button key={t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => go(t[0])}><i><I size={24} /></i>{t[1]}</button> })}</div></Sheet>
@@ -64,8 +74,7 @@ function Bars({ d, k, h = 150 }: { d: any[]; k: string; h?: number }) {
   return <div className="bars" style={{ height: h }} role="img" aria-label={`По дням, максимум ${max}`}>{d.map((x) => <i key={x.day} title={`${day(x.day)}: ${x[k]}`}><b style={{ height: `${(x[k] / max) * 100}%` }} /></i>)}</div>
 }
 
-function Overview({ p, go, full }: { p: any; go: (t: string) => void; full: boolean }) {
-  const [, setSp] = useSearchParams()
+function Overview({ p, go, full }: { p: any; go: (t: string, show?: string) => void; full: boolean }) {
   const { d: m } = useLoad<any>(() => (full ? api('/api/admin/metrics?days=30') : Promise.resolve(null)), [full])
   if (!p) return <Wait />
   const late = p.pending_oldest && Date.now() - +new Date(p.pending_oldest) > 432e5
@@ -75,7 +84,7 @@ function Overview({ p, go, full }: { p: any; go: (t: string) => void; full: bool
   return <>
     <div className="a-todos">
       <Todo n={p.pending} t="на проверке" x={late ? `самое старое ждёт ${ago(p.pending_oldest).replace(' назад', '')}` : 'объявления от людей'} I={IconHomeCheck} on={() => go('queue')} />
-      <Todo n={p.reports} t="с жалобами" x="объявления, на которые пожаловались" I={IconFlag} on={() => setSp({ t: 'queue', show: 'reports' }, { replace: true })} />
+      <Todo n={p.reports} t="с жалобами" x="объявления, на которые пожаловались" I={IconFlag} on={() => go('queue', 'reports')} />
       <Todo n={p.masters_pending} t="анкеты мастеров" x="ждут проверки" I={IconTool} on={() => go('masters')} />
     </div>
     {full && <Card title="Посетители" right={<button className="linkb" onClick={() => go('stat')}>Подробнее</button>}>{m ? <><p className="a-big">{num(week)}<small>за неделю{prev > 0 && `, ${week >= prev ? '+' : '−'}${Math.abs(Math.round((week / prev - 1) * 100))}% к прошлой`}</small></p><Bars d={m.days} k="visitors" h={96} /><div className="bars-x"><span>{day(m.days[0].day)}</span><span>сегодня</span></div></> : <div className="sk a-sk" />}</Card>}
@@ -91,9 +100,8 @@ function Checklist() {
   return <details className="chk"><summary>Чек-лист <b>{on.length} из {CHECK.length}</b></summary><div className="checks">{CHECK.map((c, i) => <button key={c} role="checkbox" aria-checked={on.includes(i)} onClick={() => setOn(on.includes(i) ? on.filter((x) => x !== i) : [...on, i])}><i>{on.includes(i) && <IconCheck size={15} stroke={3} />}</i>{c}</button>)}</div></details>
 }
 
-function Queue({ first, p }: { first: string; p: any }) {
+function Queue({ show, setShow, p }: { show: string; setShow: (s: string) => void; p: any }) {
   const { toast } = useStore()
-  const [show, setShow] = useState(first)
   const { d, setD, err, reload } = useLoad<{ items: any[] }>(() => { setD(null); return api(`/api/admin/queue?show=${show}`) }, [show])
   const [no, setNo] = useState<any>(null)
   const [why, setWhy] = useState('')
