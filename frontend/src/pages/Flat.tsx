@@ -7,7 +7,7 @@ import { api, ApiError, emptyFilters, type Detail } from '../api'
 import { useBack, useOver } from '../back'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
-import { ago, cityName, district, errText, num, per, price, roomsName, sum } from '../lib'
+import { ago, cityName, district, errText, num, per, price, roomsName, sum, size } from '../lib'
 import { MapView } from '../MapView'
 import { useStore } from '../store'
 import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
@@ -69,7 +69,7 @@ export default function Flat() {
         {d.price_drop && <p className="drop">Цена снизилась на {sum(d.price_drop)}</p>}
         <div className="facts">
           {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : String(d.rooms).replace('.', ',')}</b></span></div>}
-          {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{num(d.m2)} м²</b></span></div>}
+          {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{size(d.m2)} м²</b></span></div>}
           <div><Art n="f_pin" /><span>Район<b>{district(d.district) || cityName(d.city)}</b></span></div>
         </div>
         {am.length > 0 && <><h2>Удобства</h2><div className="amen">{am.map((a, n) => (

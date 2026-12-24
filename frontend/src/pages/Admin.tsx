@@ -4,7 +4,7 @@ import { IconAlertTriangle, IconBrandTelegram, IconBuildingCommunity, IconChartB
 import { api } from '../api'
 import { before, leave } from '../back'
 import { Gallery } from '../Gallery'
-import { ago, catName, dealName, district, errText, num, per, plural, price, roomsName, sum } from '../lib'
+import { ago, catName, dealName, district, errText, num, per, plural, price, roomsName, sum, size } from '../lib'
 import { useStore } from '../store'
 import { Avatar, Btn, Failed, Photo, Sheet, Top, useLoad, useTitle } from '../ui'
 
@@ -85,7 +85,7 @@ function Overview({ p, go, full }: { p: any; go: (t: string, show?: string) => v
     <div className="a-todos">
       <Todo n={p.pending} t="на проверке" x={late ? `самое старое ждёт ${ago(p.pending_oldest).replace(' назад', '')}` : 'объявления от людей'} I={IconHomeCheck} on={() => go('queue')} />
       <Todo n={p.reports} t="с жалобами" x="объявления, на которые пожаловались" I={IconFlag} on={() => go('queue', 'reports')} />
-      <Todo n={p.masters_pending} t="анкеты мастеров" x="ждут проверки" I={IconTool} on={() => go('masters')} />
+      <Todo n={p.masters_pending} t={plural(p.masters_pending, 'анкета мастера', 'анкеты мастеров', 'анкет мастеров')} x="ждут проверки" I={IconTool} on={() => go('masters')} />
     </div>
     {full && <Card title="Посетители" right={<button className="linkb" onClick={() => go('stat')}>Подробнее</button>}>{m ? <><p className="a-big">{num(week)}<small>за неделю{prev > 0 && `, ${week >= prev ? '+' : '−'}${Math.abs(Math.round((week / prev - 1) * 100))}% к прошлой`}</small></p><Bars d={m.days} k="visitors" h={96} /><div className="bars-x"><span>{day(m.days[0].day)}</span><span>сегодня</span></div></> : <div className="sk a-sk" />}</Card>}
     <div className="a-two">
@@ -115,18 +115,18 @@ function Queue({ show, setShow, p }: { show: string; setShow: (s: string) => voi
     <Pills v={show} set={setShow} items={[['wait', 'На проверке', p?.pending], ['old', 'Больше 12 часов'], ['reports', 'Жалобы', p?.reports], ['parsed', 'Собранные']]} />
     {err ? <Failed retry={reload} /> : !d ? <Wait /> : !d.items.length ? <Nothing t="Всё разобрано" x="Новые объявления появятся здесь." /> : <div className={show === 'parsed' ? 'a-list' : 'a-queue'}>{d.items.map((x) => {
       const own = x.status === 'pending' && x.source === 'user'
-      if (show === 'parsed') return <article className="a-row" key={x.id}><button className="a-th" onClick={() => setGal({ p: x.photos, i: 0 })} aria-label="Фото"><Photo src={x.photos[0]} /></button><Link to={`/l/${x.id}`} className="a-row-t"><b>{price(x.price)}{per(x.deal)}</b><span>{roomsName(x.rooms)}{x.m2 && `, ${num(x.m2)} м²`}</span><small>{[x.address || district(x.district), x.source_name, ago(x.posted_at)].filter(Boolean).join(' · ')}</small></Link>{x.warnings.length > 0 && <IconAlertTriangle size={20} className="a-warn-i" aria-label={x.warnings.join(', ')} />}<button className="round flatb" aria-label="Скрыть объявление" disabled={busy} onClick={() => rep(x, 'hide')}><IconX size={20} /></button></article>
+      if (show === 'parsed') return <article className="a-row" key={x.id}><button className="a-th" onClick={() => setGal({ p: x.photos, i: 0 })} aria-label="Фото"><Photo src={x.photos[0]} /></button><Link to={`/l/${x.id}`} className="a-row-t"><b>{price(x.price)}{per(x.deal)}</b><span>{roomsName(x.rooms)}{x.m2 && `, ${size(x.m2)} м²`}</span><small>{[x.address || district(x.district), x.source_name, ago(x.posted_at)].filter(Boolean).join(' · ')}</small></Link>{x.warnings.length > 0 && <IconAlertTriangle size={20} className="a-warn-i" aria-label={x.warnings.join(', ')} />}<button className="round flatb" aria-label="Скрыть объявление" disabled={busy} onClick={() => rep(x, 'hide')}><IconX size={20} /></button></article>
       const facts: [string, ReactNode][] = [['Адрес', [x.address, district(x.district)].filter(Boolean).join(', ') || 'нет'], ['Этаж', x.floor == null ? 'не указан' : `${x.floor}${x.total_floors ? ` из ${x.total_floors}` : ''}`], ['За м²', x.price_m2 ? sum(x.price_m2) : 'нет'], ['Залог', x.deposit ? sum(x.deposit) : 'нет'], ['Удобства', [x.terrace && 'балкон', x.elevator && 'лифт', x.parking && 'парковка', x.ac && 'кондиционер', x.pets && 'можно с питомцем'].filter(Boolean).join(', ') || 'не указаны'], ['Контакты', Object.values(x.contacts || {}).filter((v) => typeof v === 'string').join(', ') || 'нет']]
       return <article className="a-card a-item" key={x.id}>
-        <div className="a-ph"><button onClick={() => setGal({ p: x.photos, i: 0 })} aria-label="Открыть фото"><Photo src={x.photos[0]} /><em>{num(x.photos.length)} фото</em></button><div>{x.photos.slice(1, 4).map((u: string, i: number) => <button key={u} onClick={() => setGal({ p: x.photos, i: i + 1 })} aria-label={`Фото ${i + 2}`}><Photo src={u} /></button>)}</div></div>
+        <div className="a-ph"><button onClick={() => setGal({ p: x.photos, i: 0 })} aria-label="Открыть фото"><Photo src={x.photos[0]} /><em>{num(x.photos.length)} фото</em></button><div>{x.photos.slice(1, x.photos.length > 6 ? 7 : 4).map((u: string, i: number) => <button key={u} onClick={() => setGal({ p: x.photos, i: i + 1 })} aria-label={`Фото ${i + 2}`}><Photo src={u} /></button>)}</div></div>
         <div className="a-body">
           <div className="a-ttl"><b>{price(x.price)}<small>{per(x.deal)}</small></b><span>{dealName(x.deal)}</span><Link to={`/l/${x.id}`} className="round flatb" aria-label="Открыть страницу"><IconExternalLink size={20} /></Link></div>
-          <h3>{roomsName(x.rooms)}{x.m2 && `, ${num(x.m2)} м²`}</h3>
+          <h3>{roomsName(x.rooms)}{x.m2 && `, ${size(x.m2)} м²`}</h3>
           {x.warnings.length > 0 && <div className="warn">{x.warnings.map((w: string) => <span key={w}><IconAlertTriangle size={16} />{w}</span>)}</div>}
           {x.reports.length > 0 && <div className="a-reps">{x.reports.map((r: any, i: number) => <p key={i}><IconFlag size={17} /><span><b>{REP[r.reason]}</b>{r.text && `: ${r.text}`}<small>{ago(r.at)}</small></span></p>)}</div>}
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {x.description && <Clamp t={x.description} />}
-          {x.dups.map((q: any) => <div className="dup" key={q.id}><b>{q.hard ? 'Почти наверняка дубликат' : 'Проверьте: возможно дубликат'}</b><div>{[x, q.other].map((o: any, i: number) => <Link to={`/l/${o.id}`} key={i}><Photo src={o.photos[0]} /><b>{price(o.price)}</b><span>{o.m2 && `${num(o.m2)} м²`}{o.address && `, ${o.address}`}</span><small>{i ? `Уже есть, ${o.source === 'user' ? 'Kvart' : o.source_name || o.source}` : 'Это объявление'}</small></Link>)}</div>
+          {x.dups.map((q: any) => <div className="dup" key={q.id}><b>{q.hard ? 'Почти наверняка дубликат' : 'Проверьте: возможно дубликат'}</b><div>{[x, q.other].map((o: any, i: number) => <Link to={`/l/${o.id}`} key={i}><Photo src={o.photos[0]} /><b>{price(o.price)}</b><span>{o.m2 && `${size(o.m2)} м²`}{o.address && `, ${o.address}`}</span><small>{i ? `Уже есть, ${o.source === 'user' ? 'Kvart' : o.source_name || o.source}` : 'Это объявление'}</small></Link>)}</div>
             <small>{[q.photo_dist != null && `фото похожи на ${Math.round(100 - (q.photo_dist / 64) * 100)}%`, q.text_sim && `текст на ${Math.round(q.text_sim * 100)}%`].filter(Boolean).join(', ')}</small>
             <div className="acts"><button className="chip" onClick={() => run(x.id, () => api(`/api/admin/dups/${q.id}`, { body: { same: true } }), 'Отклонено как дубликат')}>Одна и та же</button><button className="chip" onClick={() => apart(x, q)}>Разные</button></div></div>)}
           {x.author && <div className="a-by"><Avatar name={x.author.name} size={34} /><span><b>{x.author.name || 'Без имени'}</b><small>{[x.author.email, `с ${new Date(x.author.since).toLocaleDateString('ru-RU')}`].filter(Boolean).join(' · ')}</small></span><small><IconClock size={15} />{ago(x.waiting_since).replace(' назад', '')}</small></div>}

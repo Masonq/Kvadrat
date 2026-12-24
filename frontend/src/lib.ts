@@ -1,6 +1,8 @@
 import type { Card, Deal } from './api'
 
 export const num = (n: number) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ')
+/** 57.5 → «57,5» */
+export const size = (m: number) => m.toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 // everything is stored in euro; dinars are only shown
 export type Cur = 'eur' | 'rsd'
 export const money = { cur: 'eur' as Cur, rate: 117.2 }
@@ -35,7 +37,7 @@ export function roomsName(r: number | null) {
   return `${r >= 5 ? '5+' : String(r).replace('.', ',')}-комнатная квартира`
 }
 export const shortTitle = (c: Pick<Card, 'rooms' | 'm2'>) =>
-  (c.rooms == null ? 'Квартира' : c.rooms <= 0.5 ? 'Студия' : `${String(c.rooms).replace('.', ',')}-комнатная`) + (c.m2 ? `, ${num(c.m2)} м²` : '')
+  (c.rooms == null ? 'Квартира' : c.rooms <= 0.5 ? 'Студия' : `${String(c.rooms).replace('.', ',')}-${c.rooms % 1 ? 'комн.' : 'комнатная'}`) + (c.m2 ? `, ${size(c.m2)} м²` : '')
 export const place = (c: Pick<Card, 'district' | 'city'>) => [district(c.district), cityName(c.city)].filter(Boolean).join(', ')
 
 export function ago(iso?: string | null) {
@@ -71,13 +73,13 @@ export function errText(e: unknown) {
 }
 
 export const CATS = [
-  { id: 'cleaning', name: 'Уборка', text: 'Регулярная и генеральная', art: 's_clean', tone: 'peach' },
-  { id: 'plumber', name: 'Сантехник', text: 'Протечки, монтаж и засоры', art: 's_plumb', tone: 'mint' },
-  { id: 'electrician', name: 'Электрик', text: 'Проводка, свет и розетки', art: 's_elec', tone: 'sand' },
-  { id: 'carpenter', name: 'Плотник', text: 'Мебель, сборка и ремонт', art: 's_carp', tone: 'mint' },
-  { id: 'painter', name: 'Маляр', text: 'Покраска стен и отделка', art: 's_paint', tone: 'peach' },
-  { id: 'ac', name: 'Кондиционер', text: 'Чистка, заправка и ремонт', art: 's_ac', tone: 'mint' },
-  { id: 'moving', name: 'Переезд', text: 'Перевезти вещи и мебель', art: 'h_us', tone: 'sand' },
+  { id: 'cleaning', name: 'Уборка', text: 'Регулярная и генеральная', art: 's_clean', tone: 'peach' },
+  { id: 'plumber', name: 'Сантехник', text: 'Протечки, монтаж и засоры', art: 's_plumb', tone: 'mint' },
+  { id: 'electrician', name: 'Электрик', text: 'Проводка, свет и розетки', art: 's_elec', tone: 'sand' },
+  { id: 'carpenter', name: 'Плотник', text: 'Мебель, сборка и ремонт', art: 's_carp', tone: 'mint' },
+  { id: 'painter', name: 'Маляр', text: 'Покраска стен и отделка', art: 's_paint', tone: 'peach' },
+  { id: 'ac', name: 'Кондиционер', text: 'Чистка, заправка и ремонт', art: 's_ac', tone: 'mint' },
+  { id: 'moving', name: 'Переезд', text: 'Перевезти вещи и мебель', art: 'h_us', tone: 'sand' },
   { id: 'handyman', name: 'Мастер на час', text: 'Мелкие дела по дому', art: 'h_re', tone: 'peach' },
 ] as const
 export const catName = (id: string) => CATS.find((c) => c.id === id)?.name || 'Другое'

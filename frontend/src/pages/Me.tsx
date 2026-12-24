@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { IconBell, IconBellRinging, IconChevronRight, IconFileText, IconHeart, IconHomePlus, IconLogout, IconPencil, IconSettings, IconShieldHalfFilled, IconTool, IconTrash, IconHomeHeart, IconRefresh, IconEyeOff, IconArrowUp } from '@tabler/icons-react'
+import { IconBell, IconBellRinging, IconChevronRight, IconFileText, IconHeart, IconHomePlus, IconLogout, IconPencil, IconSettings, IconShieldHalfFilled, IconTool, IconTrash, IconHomeHeart, IconRefresh, IconEye, IconEyeOff, IconPhone, IconArrowUp } from '@tabler/icons-react'
 import { api, setToken, upload, type Card } from '../api'
 import { leave } from '../back'
 import { pushOff, pushOn, pushState, pushSub, useInstall } from '../device'
@@ -62,7 +62,7 @@ export function My() {
       {err ? <Failed retry={reload} /> : !d ? <div className="mine sk" /> : !d.items.length ? <Empty art="h_house" title="Пока нет объявлений" text="Разместите квартиру бесплатно, это займёт пару минут."><Link className="btn peach" to="/post">Разместить</Link></Empty> : <>
         {d.items.map((x) => (
           <article className="mine" key={x.id}>
-            <Link to={`/l/${x.id}`}><Photo src={x.photos[0]} /><span><i className={`st ${ST[x.status]?.[1]}`}>{ST[x.status]?.[0]}</i><b>{price(x.price)}<small>{per(x.deal)}</small></b><small>{dealName(x.deal)} · {shortTitle(x)}</small><small>{num(x.views)} {plural(x.views, 'просмотр', 'просмотра', 'просмотров')} · {x.contact_clicks} {plural(x.contact_clicks, 'звонок', 'звонка', 'звонков')} · {x.favs}&nbsp;в&nbsp;избранном</small></span></Link>
+            <Link to={`/l/${x.id}`}><Photo src={x.photos[0]} /><span><i className={`st ${ST[x.status]?.[1]}`}>{ST[x.status]?.[0]}</i><b>{price(x.price)}<small>{per(x.deal)}</small></b><small>{dealName(x.deal)} · {shortTitle(x)}</small><small className="stats">{([[IconEye, x.views, ['просмотр', 'просмотра', 'просмотров']], [IconPhone, x.contact_clicks, ['звонок', 'звонка', 'звонков']], [IconHeart, x.favs, ['в избранном', 'в избранном', 'в избранном']]] as [typeof IconEye, number, [string, string, string]][]).map(([I, v, w]) => <span key={w[0]} title={plural(v, ...w)} aria-label={`${num(v)} ${plural(v, ...w)}`}><I size={16} />{num(v)}</span>)}</small></span></Link>
             {x.status === 'rejected' && <p className="error">{x.reject_reason}</p>}
             <div className="acts">
               <Link className="chip" to={`/post/${x.id}`}><IconPencil size={17} />{x.status === 'rejected' ? 'Исправить' : 'Изменить'}</Link>

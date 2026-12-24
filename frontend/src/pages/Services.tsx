@@ -16,15 +16,15 @@ export function Services() {
   return (
     <main className="page serv">
       <section className="kv"><div><h1>Kvart</h1><p>Ваш дом, наши услуги</p></div><Art n="s_bunny" className="sway" /></section>
-      <div className="easy"><i><IconHeartFilled size={26} className="beat" /></i><span><b>Делаем жизнь дома проще</b>Мастера, которые говорят по-русски</span></div>
+      <div className="easy"><i><IconHeartFilled size={26} className="beat" /></i><span><b>Делаем жизнь дома проще</b>Мастера, которые говорят <span className="nw">по-русски</span></span></div>
       <div className="sec"><h2>Наши услуги</h2>{!all && <button className="pillb" onClick={() => setAll(true)}>Все услуги <IconChevronDown size={18} /></button>}</div>
-      <div className="cats">{CATS.slice(0, all ? 99 : 6).map((c, i) => (
+      <div className={`cats ${all ? 'all' : ''}`}>{CATS.slice(0, all ? 99 : 6).map((c, i) => (
         <motion.div key={c.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: (i % 6) * 0.05, type: 'spring', stiffness: 260, damping: 22 }}>
           <Link to={`/services/${c.id}`} className={`cat ${c.tone}`}><Art n={c.art} /><b>{c.name}</b><span>{c.text}</span>{!!d?.counts[c.id] && <em>{d.counts[c.id]} {plural(d.counts[c.id], 'мастер', 'мастера', 'мастеров')}</em>}</Link>
         </motion.div>))}</div>
       <div className="helpc"><Art n="s_plant" /><span><b>Не знаете, кто нужен?</b>Опишите проблему, мастера ответят сами</span><Link className="btn coral" to="/services/request">Заявка <IconArrowRight size={20} /></Link></div>
       <div className="helpc sand"><Art n="h_re" /><span><b>Вы мастер?</b>Разместите анкету бесплатно</span><Link className="btn mint" to="/services/provider">Анкета</Link></div>
-      <p className="trust"><IconHeartFilled size={15} /><IconHeartFilled size={15} /><IconHeartFilled size={15} />Анкеты проверяем · Без комиссии · Рядом <Art n="s_leaf" w={24} /></p>
+      <p className="trust"><IconHeartFilled size={15} /><IconHeartFilled size={15} /><IconHeartFilled size={15} />Анкеты проверяем · Без комиссии<span className="nw">· Рядом <Art n="s_leaf" w={24} /></span></p>
     </main>
   )
 }
@@ -79,7 +79,7 @@ function Reviews({ p, onClose, changed }: { p: any; onClose: () => void; changed
   )
 }
 
-const Pick = ({ v, set }: { v: string; set: (s: string) => void }) => <div className="field"><span>Что нужно</span><div className="chips">{[...CATS, { id: 'other', name: 'Другое' }].map((c) => <button type="button" key={c.id} className={`chip ${v === c.id ? 'on' : ''}`} aria-pressed={v === c.id} onClick={() => set(c.id)}>{c.name}</button>)}</div></div>
+const Pick = ({ v, set, label = 'Что нужно' }: { v: string; set: (s: string) => void; label?: string }) => <div className="field"><span>{label}</span><div className="chips">{[...CATS, { id: 'other', name: 'Другое' }].map((c) => <button type="button" key={c.id} className={`chip ${v === c.id ? 'on' : ''}`} aria-pressed={v === c.id} onClick={() => set(c.id)}>{c.name}</button>)}</div></div>
 
 export function Request() {
   useTitle('Заявка на услугу')
@@ -115,7 +115,7 @@ export function ProviderForm() {
     <main className="page narrow"><Top title="Анкета мастера" back="/services" />
       <form className="form" onSubmit={send}>
         <label className="avaed"><Avatar src={f.photo} name={f.name || 'М'} size={84} /><span className="linkb">Добавить фото</span><input type="file" accept="image/*" hidden onChange={async (e) => { const x = e.target.files?.[0]; if (x) try { const r = await upload(x, () => {}); setF((y) => ({ ...y, photo: r.url })) } catch (z) { toast(errText(z)) } }} /></label>
-        <Pick v={f.category} set={(category) => setF({ ...f, category })} />
+        <Pick label="Чем занимаетесь" v={f.category} set={(category) => setF({ ...f, category })} />
         <Field label="Имя"><input value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="О себе" err={f.about.length > 0 && f.about.trim().length < 20 && 'Минимум 20 символов'}><textarea rows={5} maxLength={1000} value={f.about} onChange={(e) => setF({ ...f, about: e.target.value })} placeholder="Что умеете, сколько лет опыта, на каких языках говорите" /></Field>
         <div className="two"><Field label="Районы"><input value={f.area} maxLength={120} onChange={(e) => setF({ ...f, area: e.target.value })} placeholder="Весь город" /></Field><Field label="Цена"><input value={f.price} maxLength={80} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="от 20 €" /></Field></div>

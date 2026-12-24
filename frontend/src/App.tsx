@@ -1,7 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { IconHeart, IconMail, IconPlus, IconSearch } from '@tabler/icons-react'
+import { IconHeart, IconMail, IconPlus, IconSearch, IconTool } from '@tabler/icons-react'
 import { useTrail } from './back'
 import { useScrollMemory } from './feed'
 import { useStore } from './store'
@@ -30,17 +30,29 @@ function Prefilled() {
   const { user, ready } = useStore()
   return ready ? <Settings key={user?.id || 0} /> : <Load />
 }
-const NAV = [['/', 'Главная'], ['/search', 'Поиск'], ['/chats', 'Сообщения'], ['/favorites', 'Избранное'], ['/profile', 'Профиль']]
+// «Услуги» stands only in the wide menu
+const NAV = [['/', 'Главная'], ['/search', 'Поиск'], ['/chats', 'Сообщения'], ['/favorites', 'Избранное'], ['/profile', 'Профиль'], ['/services', 'Услуги']]
 function Icon({ i }: { i: number }) {
-  return i === 0 ? <Art n="t_home" /> : i === 1 ? <IconSearch size={26} className="green" /> : i === 2 ? <IconMail size={26} /> : i === 3 ? <IconHeart size={26} /> : <Art n="t_prof" />
+  return i === 0 ? <Art n="t_home" /> : i === 1 ? <IconSearch size={26} className="green" /> : i === 2 ? <IconMail size={26} /> : i === 3 ? <IconHeart size={26} /> : i === 5 ? <IconTool size={26} /> : <Art n="t_prof" />
 }
 function Nav() {
   const { badges } = useStore()
   return (
     <nav className="nav" aria-label="Меню"><Link to="/" className="logo"><Art n="h_zh" />Kvart</Link>
-      {NAV.map(([to, l], i) => <NavLink key={to} to={to} end={to === '/'}>{({ isActive }) => <>{isActive && <motion.i layoutId="nav" className="nav-on" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}<span className="nav-i"><Icon i={i} />{i === 2 && badges.chats > 0 && <em aria-label={`Новых: ${badges.chats}`} />}</span><span>{l}</span></>}</NavLink>)}
-      <Link to="/services" className="dsk">Услуги</Link><Link to="/post" className="btn peach dsk">Разместить</Link></nav>
+      {NAV.map(([to, l], i) => <NavLink key={to} to={to} end={to === '/'} className={to === '/services' ? 'nav-w' : undefined}>{({ isActive }) => <>{isActive && <motion.i layoutId="nav" className="nav-on" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}<span className="nav-i"><Icon i={i} />{i === 2 && badges.chats > 0 && <em aria-label={`Новых: ${badges.chats}`} />}</span><span>{l}</span></>}</NavLink>)}
+      <Link to="/post" className="btn peach dsk">Разместить</Link></nav>
   )
+}
+// steps aside while the person scrolls down, so it never covers what they read; comes back on the way up
+function Fab() {
+  const [off, setOff] = useState(false)
+  useEffect(() => {
+    let y = scrollY
+    const f = () => { const d = scrollY - y; if (scrollY < 40) setOff(false); else if (Math.abs(d) > 8) setOff(d > 0); else return; y = scrollY }
+    addEventListener('scroll', f, { passive: true })
+    return () => removeEventListener('scroll', f)
+  }, [])
+  return <Link to="/post" className={`fab ${off ? 'off' : ''}`} aria-hidden={off} tabIndex={off ? -1 : 0} aria-label="Разместить объявление"><IconPlus size={28} stroke={2.4} /></Link>
 }
 const FULL = /^\/(chats\/|post|login|admin|map)/
 
@@ -63,7 +75,7 @@ export default function App() {
           <Route path="*" element={<main className="page"><Empty art="h_zh" title="Страница не найдена"><button className="btn peach" onClick={() => nav('/')}>На главную</button></Empty></main>} />
         </Routes></Suspense>
       </motion.div>
-      {/^\/(search)?$/.test(l.pathname) && <Link to="/post" className="fab" aria-label="Разместить объявление"><IconPlus size={28} stroke={2.4} /></Link>}
+      {/^\/(search)?$/.test(l.pathname) && <Fab />}
       <Nav />
       <Onboarding />
     </div>
