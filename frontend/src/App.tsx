@@ -56,7 +56,7 @@ export default function App() {
           <Route path="/chats" element={<Mine><Chats /></Mine>} /><Route path="/chats/:id" element={<Mine><Chat /></Mine>} /><Route path="/favorites" element={<Favorites />} />
           <Route path="/profile" element={<Profile />} /><Route path="/my" element={<Mine><My /></Mine>} /><Route path="/post" element={<Mine><Post key="new" /></Mine>} /><Route path="/post/:id" element={<Mine><Post key="edit" /></Mine>} />
           <Route path="/notices" element={<Mine><Notices /></Mine>} /><Route path="/searches" element={<Mine><Searches /></Mine>} /><Route path="/settings" element={<Prefilled />} /><Route path="/login" element={<Auth />} />
-          <Route path="/articles" element={<Articles />} /><Route path="/articles/:slug" element={<Article />} /><Route path="/legal/:slug" element={<Legal />} /><Route path="/admin" element={<Mine><Admin /></Mine>} />
+          <Route path="/articles" element={<Articles />} /><Route path="/articles/:slug" element={<Article />} /><Route path="/legal/:slug" element={<Legal />} /><Route path="/admin" element={<Admin />} />
           <Route path="*" element={<main className="page"><Empty art="h_zh" title="Страница не найдена"><button className="btn peach" onClick={() => nav('/')}>На главную</button></Empty></main>} />
         </Routes></Suspense>
       </motion.div>

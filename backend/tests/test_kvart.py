@@ -66,6 +66,17 @@ def test_login_guessing_is_limited(c):
     kvart._hits.clear()
 
 
+def test_admin_code_works_without_an_account(c):
+    kvart._hits.clear()
+    assert c.post("/api/auth/admin", json={"code": "wrong"}).status_code == 403
+    r = c.post("/api/auth/admin", json={"code": " ADMIN_CODE=test-admin-code-123\n"}).json()
+    h = {"Authorization": "Bearer " + r["token"]}
+    for p in ("panel", "queue?show=wait", "queue?show=old", "queue?show=reports", "queue?show=parsed", "providers", "requests", "users", "settings"):
+        assert c.get("/api/admin/" + p, headers=h).status_code == 200, p
+    again = c.post("/api/auth/admin", json={"code": "test-admin-code-123"}).json()
+    assert again["user"]["id"] == r["user"]["id"]
+
+
 def test_flat_moderation_and_chat(c):
     owner, guest, stranger, adm = (user(c, n) for n in ("Хозяин", "Гость", "Чужой", "Админ"))
     assert c.get("/api/admin/panel", headers=adm).status_code == 403

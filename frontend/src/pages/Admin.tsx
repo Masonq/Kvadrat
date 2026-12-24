@@ -13,12 +13,21 @@ const REP: Record<string, string> = { scam: 'Обман', gone: 'Уже сдан
 
 export default function Admin() {
   useTitle('Админка')
-  const { user, setUser, toast } = useStore()
+  const { user, ready, setUser, signIn } = useStore()
   const [tab, setTab] = useState('sum')
   const [code, setCode] = useState('')
+  const [bad, setBad] = useState('')
+  if (!ready) return <main className="page narrow"><Top title="Админка" back="/profile" /><div className="mine sk" /></main>
   if (!user?.admin) return (
-    <main className="page narrow"><Top title="Админка" back="/profile" /><form className="form" onSubmit={async (e) => { e.preventDefault(); try { setUser((await api('/api/auth/admin', { body: { code } })).user) } catch (x) { toast(errText(x)) } }}>
-      <p>Введите код, который показал сервер после установки. Он нужен один раз.</p><input className="inp" type="password" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Код администратора" autoComplete="off" /><Btn disabled={!code}>Войти в админку</Btn></form></main>)
+    <main className="page narrow"><Top title="Админка" back="/profile" /><form className="form" onSubmit={async (e) => {
+      e.preventDefault(); setBad('')
+      try { const r = await api('/api/auth/admin', { body: { code } }); if (r.token) await signIn(r.token, r.user); else setUser(r.user) } catch (x) { setBad(errText(x)) }
+    }}>
+      <p>Введите код администратора. Регистрация не нужна.</p>
+      <input className="inp" type="text" value={code} onChange={(e) => { setCode(e.target.value); setBad('') }} placeholder="Код администратора" aria-label="Код администратора" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      {bad && <p className="error" role="alert">{bad}</p>}
+      <p className="soft">Код сервер показал в конце установки, в строке ADMIN_CODE.</p>
+      <Btn disabled={!code.trim()}>Войти в админку</Btn></form></main>)
   return (
     <main className="page adm"><Top title="Админка" back="/profile" />
       <div className="tabs" role="tablist">{TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`chip ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</div>

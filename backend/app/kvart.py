@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import tgapi
-from .api import _session_for, card, is_admin, me_dict, need_admin, need_user
+from .api import _session_for, card, current_user, is_admin, me_dict, need_admin, need_user
 from .articles import ARTICLES
 from .config import ADMIN_CODE, SITE_URL
 from .db import get_db
@@ -147,15 +147,26 @@ class Code(BaseModel):
 
 
 @router.post("/api/auth/admin")
-def become_admin(body: Code, req: Request, user: User = Depends(need_user), db: Session = Depends(get_db)):
-    """The owner proves himself once with the code that the installer printed on the server."""
-    limit("adm:" + ip_of(req), 5, 3600)
-    if len(ADMIN_CODE) < 12 or not hmac.compare_digest(body.code.strip().encode(), ADMIN_CODE.encode()):
+def become_admin(body: Code, req: Request, user: User | None = Depends(current_user), db: Session = Depends(get_db)):
+    """The owner proves himself with the code from the server's .env. A signed-in account becomes the admin;
+    without one the code alone opens the owner's service account, so no registration is needed."""
+    limit("adm:" + ip_of(req), 15, 3600)
+    code = re.sub(r"^ADMIN_CODE\s*=", "", body.code.strip()).strip().strip("\"'")     # the whole line gets pasted too
+    if len(ADMIN_CODE) < 12 or not hmac.compare_digest(code.encode(), ADMIN_CODE.encode()):
         raise HTTPException(403, "code")
-    u = db.merge(user)
-    u.is_admin = True
-    db.commit()
-    return {"user": me_dict(u)}
+    if user:
+        if user.banned:
+            raise HTTPException(403, "banned")
+        u = db.merge(user)
+        u.is_admin = True
+        db.commit()
+        return {"user": me_dict(u)}
+    u = db.scalar(select(User).where(User.is_admin.is_(True), User.email.is_(None), User.tg_id.is_(None)).order_by(User.id))
+    if not u:
+        u = User(name="Администратор", is_admin=True, lang="ru")
+        db.add(u)
+        db.commit()
+    return {"token": _session_for(db, u), "user": me_dict(u)}
 
 
 class Prefs(BaseModel):
