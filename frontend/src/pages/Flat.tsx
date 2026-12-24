@@ -4,9 +4,10 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconArrowsMaximize, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconFlame, IconHeart, IconLanguage, IconMessageCircleFilled, IconPaw, IconPhoneFilled, IconPhoto, IconShare2, IconSnowflake, IconSofa, IconStairs } from '@tabler/icons-react'
 import { api, ApiError, emptyFilters, type Detail } from '../api'
+import { useBack, useOver } from '../back'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
-import { ago, cityName, district, errText, num, per, price, roomsName, sum } from '../lib'
+import { ago, cityName, district, errText, near, num, per, price, roomsName, sum } from '../lib'
 import { MapView } from '../MapView'
 import { useStore } from '../store'
 import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
@@ -19,25 +20,20 @@ export default function Flat() {
   const nav = useNavigate()
   const { need, toast, cur } = useStore()
   const { d, setD, err, reload } = useLoad(() => api<Detail>(`/api/listings/${id}?lang=ru`), [id])
-  const [i, setI] = useState(0)
-  const [gal, setGal] = useState(false)
   const [map, setMap] = useState(false)
   const [menu, setMenu] = useState(false)
   const [report, setReport] = useState(false)
   const [busy, setBusy] = useState('')
   const [full, setFull] = useState(false)
-  const track = useRef<HTMLDivElement>(null)
   useTitle(d ? roomsName(d.rooms) : '')
   useEffect(() => {
-    setI(0); setFull(false); track.current?.scrollTo(0, 0)
+    setFull(false)
     api(`/api/listings/${id}/track`, { body: { kind: 'view', src: 'direct' } }).catch(() => {})
     hit('view', Number(id)); markViewed(Number(id))
   }, [id])
   if (err) return <main className="page">{(err as ApiError).status === 404 ? <Empty art="h_zh" title="Объявление не найдено" text="Возможно, его уже сняли с публикации."><button className="btn peach" onClick={() => nav('/search')}>К поиску</button></Empty> : <Failed retry={reload} />}</main>
   if (!d || String(d.id) !== id && !d.id) return <main className="page flatp"><div className="hero sk" /><div className="pad"><i className="sk ln" /><i className="sk ln w60" /><i className="sk ln w40" /></div></main>
 
-  const ph = d.photos
-  const show = (n: number) => { setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: 'smooth' }) }
   const ru = d.translation?.description || (d.lang === 'ru' ? d.description : null)
   const desc = ru || d.description
   const called = () => hit('contact', d.id)
@@ -63,25 +59,9 @@ export default function Flat() {
     d.floor != null && { t: d.floor <= 0 ? 'Первый этаж' : `${d.floor} этаж`, s: d.total_floors ? `из ${d.total_floors}` : undefined, i: <IconStairs size={24} />, c: 'lilac' },
     d.deposit && { t: 'Залог', s: sum(d.deposit), a: 'h_key', c: 'mint' },
   ].filter(Boolean) as { t: string; s?: string; a?: string; i?: any; c: string }[]
-  const dots = Math.min(ph.length, 5), first = Math.max(0, Math.min(i - 2, ph.length - dots))
   return (
     <main className="page flatp">
-      <div className="flat-a">
-        <div className="hero">
-          <div className="hero-t" ref={track} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (n !== i) setI(n) }}>
-            {ph.length ? ph.map((p, n) => <button key={p} onClick={() => setGal(true)} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 3 ? <Photo src={p} eager={n === 0} /> : null}</button>) : <Photo />}
-          </div>
-          <button className="round hero-b" aria-label="Назад" onClick={() => (history.state?.idx > 0 ? nav(-1) : nav('/search'))}><IconChevronLeft size={26} /></button>
-          <button className="round hero-m" aria-label="Ещё" onClick={() => setMenu(true)}><IconDots size={22} /></button>
-          <Heart id={d.id} className="hero-h" />
-          {ph.length > 1 && <div className="dots">{Array.from({ length: dots }, (_, n) => <i key={n} className={first + n === i ? 'on' : ''} />)}{first + dots < ph.length && <b>…</b>}</div>}
-        </div>
-        {ph.length > 1 && <div className="thumbs">
-          {ph.slice(0, 4).map((p, n) => <button key={p} className={n === i ? 'on' : ''} onClick={() => show(n)} aria-label={`Фото ${n + 1}`}><Photo src={p} /></button>)}
-          {ph.length > 4 && <button className="more" onClick={() => { setGal(true) }}><Art n="f_plus" />+{ph.length - 4} фото</button>}
-        </div>}
-        {ph.length > 1 && <button className="allph" onClick={() => setGal(true)}><IconPhoto size={18} />Смотреть все фото</button>}
-      </div>
+      <Photos d={d} onMenu={() => setMenu(true)} />
       <div className="flat-b">
         <p className="dream">{d.active ? 'Квартира вашей мечты' : 'Уже снято с публикации'} {d.active && <Art n="f_leaf" w={16} className="sway" />}</p>
         <h1 className="clamp2">{roomsName(d.rooms)}</h1>
@@ -90,7 +70,7 @@ export default function Flat() {
         <div className="facts">
           {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : String(d.rooms).replace('.', ',')}</b></span></div>}
           {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{num(d.m2)} м²</b></span></div>}
-          <div><Art n="f_pin" /><span>Район<b>{district(d.district) || cityName(d.city)}</b></span></div>
+          <div><Art n="f_pin" /><span>Район<b>{near(d) || cityName(d.city)}</b></span></div>
         </div>
         {am.length > 0 && <><h2>Удобства</h2><div className="amen">{am.map((a, n) => (
           <motion.div key={a.t} className={a.c} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 + n * 0.04 }}>{a.a ? <Art n={a.a} /> : a.i}<span>{a.t}{a.s && <small>{a.s}</small>}</span></motion.div>
@@ -117,7 +97,6 @@ export default function Flat() {
       </div>
       {d.similar.length > 0 && <section className="sim"><div className="sec"><h2>Похожие квартиры</h2></div><div className="row">{d.similar.map((c, n) => <FlatCard key={c.id} c={c} i={n} />)}</div></section>}
       <AnimatePresence>{map && d.lat != null && <FullMap d={d} onClose={() => setMap(false)} />}</AnimatePresence>
-      {gal && <Gallery photos={ph} start={i} onClose={(n) => { setGal(false); setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth }) }} />}
       <Sheet open={menu} onClose={() => setMenu(false)} title="Объявление">
         <button className="li" onClick={share}><IconShare2 size={22} />Поделиться</button>
         <button className="li" onClick={() => { setMenu(false); setReport(true) }}><IconFlag size={22} />Пожаловаться</button>
@@ -139,13 +118,43 @@ function Text({ t, cut }: { t: string; cut: boolean }) {
   return <div className={`desc ${cut && t.length > 320 ? 'cut' : ''}`}>{blocks.filter((b) => b.l.length).map((b, i) => (b.li ? <ul key={i}>{b.l.map((x, n) => <li key={n}>{x}</li>)}</ul> : <p key={i}>{b.l.join('\n')}</p>))}</div>
 }
 
+// apart from the page: a swipe redraws the photos only
+function Photos({ d, onMenu }: { d: Detail; onMenu: () => void }) {
+  const { back } = useBack()
+  const [i, setI] = useState(0)
+  const [gal, setGal] = useState(false)
+  const track = useRef<HTMLDivElement>(null)
+  useEffect(() => { setI(0); track.current?.scrollTo(0, 0) }, [d.id])
+  const ph = d.photos
+  const show = (n: number, smooth = true) => { setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: smooth ? 'smooth' : 'instant' }) }
+  const dots = Math.min(ph.length, 5), first = Math.max(0, Math.min(i - 2, ph.length - dots))
+  return (
+      <div className="flat-a">
+        <div className="hero">
+          <div className="hero-t" ref={track} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (n !== i) setI(n) }}>
+            {ph.length ? ph.map((p, n) => <button key={p} onClick={() => setGal(true)} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 3 ? <Photo src={p} eager={n === 0} /> : null}</button>) : <Photo />}
+          </div>
+          <button className="round hero-b" aria-label="Назад" onClick={() => back('/search')}><IconChevronLeft size={26} /></button>
+          <button className="round hero-m" aria-label="Ещё" onClick={onMenu}><IconDots size={22} /></button>
+          <Heart id={d.id} className="hero-h" />
+          {ph.length > 1 && <div className="dots">{Array.from({ length: dots }, (_, n) => <i key={n} className={first + n === i ? 'on' : ''} />)}{first + dots < ph.length && <b>…</b>}</div>}
+        </div>
+        {ph.length > 1 && <div className="thumbs">
+          {ph.slice(0, 4).map((p, n) => <button key={p} className={n === i ? 'on' : ''} onClick={() => show(n)} aria-label={`Фото ${n + 1}`}><Photo src={p} /></button>)}
+          {ph.length > 4 && <button className="more" onClick={() => { setGal(true) }}><Art n="f_plus" />+{ph.length - 4} фото</button>}
+        </div>}
+        {ph.length > 1 && <button className="allph" onClick={() => setGal(true)}><IconPhoto size={18} />Смотреть все фото</button>}
+        {gal && <Gallery photos={ph} start={i} onMove={(n) => show(n, false)} thumb={(n) => track.current?.children[n]?.querySelector('img') || null} onClose={() => setGal(false)} />}
+      </div>
+  )
+}
+
 function FullMap({ d, onClose }: { d: Detail; onClose: () => void }) {
+  useOver(true, onClose)
   useEffect(() => {
-    let mine = true
-    history.pushState({ ...history.state, map: 1 }, '')
-    const pop = () => { mine = false; onClose() }, k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('popstate', pop); addEventListener('keydown', k); document.body.classList.add('lock')
-    return () => { removeEventListener('popstate', pop); removeEventListener('keydown', k); document.body.classList.remove('lock'); if (mine && history.state?.map) history.back() }
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    addEventListener('keydown', k); document.body.classList.add('lock')
+    return () => { removeEventListener('keydown', k); document.body.classList.remove('lock') }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return createPortal(
     <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.22 }}>

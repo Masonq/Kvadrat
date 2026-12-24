@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconAdjustmentsHorizontal, IconChevronLeft, IconList, IconX } from '@tabler/icons-react'
 import { api, filterCount, fromQuery, toQuery, type Card, type Filters } from '../api'
+import { useBack } from '../back'
 import { FilterSheet } from '../Filters'
 import { cityName, num, per, place, plural, price, shortTitle } from '../lib'
 import { MapView, type Pick } from '../MapView'
@@ -13,7 +14,7 @@ const flats = (n: number) => `${num(n)} ${plural(n, 'квартира', 'ква�
 
 export default function MapPage() {
   useTitle('Карта')
-  const nav = useNavigate()
+  const { back, swap } = useBack()
   useStore()      // redraw the prices when the currency changes
   const [sp, setSp] = useSearchParams()
   const { f, sort } = useMemo(() => fromQuery(sp), [sp])
@@ -28,13 +29,13 @@ export default function MapPage() {
     <main className="mapp">
       <MapView f={f} picked={on} onPick={choose} onCount={(see, all, vague) => setN({ see, all, vague })} onPolygon={(polygon) => go({ ...f, polygon })} />
       <header className="map-top">
-        <button className="mapb" aria-label="Назад" onClick={() => (history.state?.idx > 0 ? nav(-1) : nav(`/search?${toQuery(f, sort)}`))}><IconChevronLeft size={26} /></button>
+        <button className="mapb" aria-label="Назад" onClick={() => back(`/search?${toQuery(f, sort)}`)}><IconChevronLeft size={26} /></button>
         <button className="map-cap" onClick={() => setSheet(true)}><b>{f.deal === 'sale' ? 'Продажа' : 'Аренда'}, {cityName(f.city)}</b><small>{n ? flats(n.all) : 'Ищем...'}{f.polygon.length > 0 && ' в обведённой зоне'}</small></button>
         <button className={`mapb ${k ? 'on' : ''}`} aria-label={`Фильтры${k ? `: ${k}` : ''}`} onClick={() => setSheet(true)}><IconAdjustmentsHorizontal size={24} />{k > 0 && <i>{k}</i>}</button>
       </header>
       <AnimatePresence>
         {pick ? <Picked key={pick.ids.join()} p={pick} onClose={() => choose(null)} onShow={setOn} />
-          : <motion.div key="list" className="map-list" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}><button className="btn dark" onClick={() => nav(`/search?${toQuery(f, sort)}`)}><IconList size={22} />Списком{n && n.see > 0 && <small>{num(n.see)} на экране</small>}</button>{n && n.vague.length > 0 && <button className="map-vague" onClick={() => choose({ ids: n.vague, title: 'Район не указан', note: 'В этих объявлениях нет ни адреса, ни района' })}>Район не указан: {num(n.vague.length)}</button>}</motion.div>}
+          : <motion.div key="list" className="map-list" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}><button className="btn dark" onClick={() => swap(`/search?${toQuery(f, sort)}`)}><IconList size={22} />Списком{n && n.see > 0 && <small>{num(n.see)} на экране</small>}</button>{n && n.vague.length > 0 && <button className="map-vague" onClick={() => choose({ ids: n.vague, title: 'Район не указан', note: 'В этих объявлениях нет ни адреса, ни района' })}>Район не указан: {num(n.vague.length)}</button>}</motion.div>}
       </AnimatePresence>
       <FilterSheet open={sheet} onClose={() => setSheet(false)} value={f} apply={go} />
     </main>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconAlertTriangle, IconCameraPlus, IconMapPin, IconStar, IconX } from '@tabler/icons-react'
+import { before, useBack } from '../back'
 import { api, upload } from '../api'
 import { Seg } from '../Filters'
 import { AMEN, district, errText, num, readLS, writeLS } from '../lib'
@@ -32,12 +33,17 @@ export default function Post() {
   const nav = useNavigate()
   const { user, toast } = useStore()
   const [f, setF] = useState<F>(() => (id ? NEW : { ...NEW, phone: user?.phone || '', telegram: user?.username || '', ...readLS<Partial<F>>('kvart_draft', {}) }))
-  const [step, setStep] = useState(0)
+  const { back, finish } = useBack()
+  // the step lives in the address: «back» on the phone returns to the previous step, not out of the form
+  const [sp, setSp] = useSearchParams()
+  const step = Math.min(5, Math.max(0, (Number(sp.get('step')) || 1) - 1))
+  const prev = () => (before().split('?')[0] === location.pathname ? nav(-1) : setSp(step > 1 ? { step: String(step) } : {}, { replace: true }))
   const [touched, setT] = useState<Record<string, boolean>>({})
   const [ups, setUps] = useState<Up[]>([])
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [ready, setReady] = useState(!id)
+  useEffect(() => { scrollTo(0, 0) }, [step])
   const set = (p: Partial<F>) => setF((x) => ({ ...x, ...p }))
   const touch = (k: string) => setT((x) => ({ ...x, [k]: true }))
   useEffect(() => { if (!id && !done) writeLS('kvart_draft', f) }, [f, id, done])
@@ -77,11 +83,11 @@ export default function Post() {
       setDone(true); localStorage.removeItem('kvart_draft'); scrollTo(0, 0)
     } catch (err) { toast(errText(err)) } finally { setBusy(false) }
   }
-  if (done) return <main className="page narrow done"><motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', damping: 12 }}><Art n="h_house" w={220} className="sway" /></motion.div><h1>Объявление отправлено на проверку</h1><p>Мы напишем, когда оно будет опубликовано. Обычно это занимает до 24 часов.</p><Link className="btn peach" to="/my">В мои объявления</Link></main>
+  if (done) return <main className="page narrow done"><motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', damping: 12 }}><Art n="h_house" w={220} className="sway" /></motion.div><h1>Объявление отправлено на проверку</h1><p>Мы напишем, когда оно будет опубликовано. Обычно это занимает до 24 часов.</p><button className="btn peach" onClick={() => finish('/my')}>В мои объявления</button></main>
   if (!ready) return <main className="page narrow"><Top title="Объявление" back="/my" /><div className="mine sk" /></main>
   return (
     <main className="page narrow post">
-      <Top title={STEPS[step]} back={step === 0 ? (id ? '/my' : true) : undefined} right={<span className="stepn">{step + 1}/6</span>} />
+      <Top title={STEPS[step]} back={step ? prev : () => back(id ? '/my' : '/')} right={<span className="stepn">{step + 1}/6</span>} />
       <div className="prog" role="progressbar" aria-valuemin={1} aria-valuemax={6} aria-valuenow={step + 1}><motion.i animate={{ width: `${((step + 1) / 6) * 100}%` }} /></div>
       <AnimatePresence mode="wait">
         <motion.div key={step} className="form" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.18 }}>
@@ -111,8 +117,8 @@ export default function Post() {
             <p className="soft">Телефон увидят все посетители объявления. Отправляя, вы соглашаетесь с <Link to="/legal/rules">правилами размещения</Link>.</p></>}
         </motion.div>
       </AnimatePresence>
-      <div className="foot">{step > 0 && <button className="btn soft" onClick={() => setStep(step - 1)}>Назад</button>}
-        {step < 5 ? <Btn disabled={!ok} onClick={() => { setStep(step + 1); scrollTo(0, 0) }}>Далее</Btn> : <Btn busy={busy} disabled={!ok} onClick={send}>Отправить на проверку</Btn>}</div>
+      <div className="foot">{step > 0 && <button className="btn soft" onClick={prev}>Назад</button>}
+        {step < 5 ? <Btn disabled={!ok} onClick={() => { setSp({ step: String(step + 2) }) }}>Далее</Btn> : <Btn busy={busy} disabled={!ok} onClick={send}>Отправить на проверку</Btn>}</div>
     </main>
   )
 }

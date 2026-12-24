@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IconCheck, IconSearch } from '@tabler/icons-react'
+import { leave } from './back'
 import { api, emptyFilters, type Deal, type Filters } from './api'
 import { AMEN, district, num, plural, sign, toCur, toEur } from './lib'
 import { useStore } from './store'
@@ -49,7 +50,7 @@ export function FilterSheet({ open, onClose, value, apply }: { open: boolean; on
   return (
     <Sheet open={open} onClose={onClose} title="Фильтры" foot={<>
       <button className="linkb" onClick={() => setF({ ...emptyFilters(f.deal), city: f.city, q: f.q })}>Сбросить</button>
-      <Btn onClick={() => { apply(f); onClose() }} disabled={n === 0}>{n == null ? 'Считаем...' : n ? `Показать ${num(n)} ${plural(n, 'объявление', 'объявления', 'объявлений')}` : 'Ничего не найдено'}</Btn>
+      <Btn onClick={() => { onClose(); leave(() => apply(f)) }} disabled={n === 0}>{n == null ? 'Считаем...' : n ? `Показать ${num(n)} ${plural(n, 'объявление', 'объявления', 'объявлений')}` : 'Ничего не найдено'}</Btn>
     </>}>
       <Seg value={f.deal} set={(d) => set({ deal: d as Deal, price_min: null, price_max: null })} items={[['rent', 'Аренда'], ['sale', 'Продажа']]} />
       <Seg value={f.city} set={(c) => set({ city: c as any, districts: [], polygon: [] })} items={[['beograd', 'Белград'], ['novi-sad', 'Нови-Сад']]} />

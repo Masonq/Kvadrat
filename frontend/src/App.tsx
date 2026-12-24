@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { IconHeart, IconMail, IconPlus, IconSearch } from '@tabler/icons-react'
+import { useTrail } from './back'
 import { useScrollMemory } from './feed'
 import { useStore } from './store'
 import { Art, Empty } from './ui'
@@ -47,6 +48,7 @@ export default function App() {
   const l = useLocation()
   const nav = useNavigate()
   useScrollMemory()
+  useTrail()
   const full = FULL.test(l.pathname)
   return (
     <div className={`app ${full ? 'full' : ''}`}>
