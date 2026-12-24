@@ -34,7 +34,7 @@ export default function MapPage() {
       </header>
       <AnimatePresence>
         {pick ? <Picked key={pick.ids.join()} p={pick} onClose={() => choose(null)} onShow={setOn} />
-          : <motion.div key="list" className="map-list" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}><button className="btn dark" onClick={() => nav(`/search?${toQuery(f, sort)}`)}><IconList size={22} />Списком{n && n.see > 0 && <small>{num(n.see)} на экране</small>}</button>{n && n.vague.length > 0 && <button className="map-vague" onClick={() => choose({ ids: n.vague, title: 'Без точного адреса', note: 'В этих объявлениях указан только район' })}>Без адреса: {num(n.vague.length)}</button>}</motion.div>}
+          : <motion.div key="list" className="map-list" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}><button className="btn dark" onClick={() => nav(`/search?${toQuery(f, sort)}`)}><IconList size={22} />Списком{n && n.see > 0 && <small>{num(n.see)} на экране</small>}</button>{n && n.vague.length > 0 && <button className="map-vague" onClick={() => choose({ ids: n.vague, title: 'Район не указан', note: 'В этих объявлениях нет ни адреса, ни района' })}>Район не указан: {num(n.vague.length)}</button>}</motion.div>}
       </AnimatePresence>
       <FilterSheet open={sheet} onClose={() => setSheet(false)} value={f} apply={go} />
     </main>

@@ -16,7 +16,7 @@ export interface Card {
 }
 export interface Detail extends Card {
   contacts?: { phone?: string; telegram?: string; whatsapp?: string; viber?: string }
-  status?: string; mine?: boolean; description: string | null; lang: string | null; url: string
+  placed: boolean; status?: string; mine?: boolean; description: string | null; lang: string | null; url: string
   elevator: boolean | null; parking: boolean | null; terrace: boolean | null; ac: boolean | null; heating: string | null; deposit: number | null
   translation?: { title: string; description: string }; can_translate: boolean; similar: Card[]
 }

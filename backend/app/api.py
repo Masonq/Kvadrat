@@ -331,6 +331,7 @@ def listing(lid: int, lang: str = "ru", db: Session = Depends(get_db), user: Use
     tr = (x.translations or {}).get(lang)
     if tr:
         d["translation"] = {**tr, "description": readable(x, tr.get("description"))}
+    d["placed"] = x.lat is not None and _placed(x.city, x)
     d["can_translate"] = bool(x.description) and lang != (x.lang or "sr")
     # other sources of the same apartment
     others = db.scalars(select(Listing).where(Listing.group_id == x.group_id, Listing.id != x.id)).all() \

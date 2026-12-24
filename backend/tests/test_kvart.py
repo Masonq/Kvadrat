@@ -306,3 +306,19 @@ def test_push_is_encrypted_and_dead_browsers_are_forgotten(c, monkeypatch, tmp_p
     more._send(uid, {"title": "x"})
     with session_scope() as s:
         assert s.scalar(select(func.count()).select_from(PushSub).where(PushSub.user_id == uid)) == 0
+
+
+def test_flats_without_an_address_belong_to_their_district(c):
+    from app import pipeline
+    from app.db import session_scope
+    from app.models import Listing
+    with session_scope() as s:
+        a = Listing(source="tg", source_id="nogeo", url="x", deal="rent", city="beograd", district="Rakovica", price=500, m2=40, photos=["/a.webp"], active=True, is_canonical=True)
+        b = Listing(source="tg", source_id="street", url="x", deal="rent", city="beograd", district="Rakovica", lat=44.7401, lng=20.4402, price=510, m2=40, photos=["/a.webp"], active=True, is_canonical=True)
+        s.add_all([a, b])
+        s.flush()
+        pipeline.ensure_point(a)
+        ids = a.id, b.id
+    p = {x[0]: x for x in c.post("/api/map", json={"filters": {"deal": "rent", "districts": ["Rakovica"]}}).json()["points"]}
+    assert (p[ids[0]][5], p[ids[0]][7]) == (False, "Rakovica") and p[ids[1]][5] is True
+    assert [c.get(f"/api/listings/{i}").json()["placed"] for i in ids] == [False, True]

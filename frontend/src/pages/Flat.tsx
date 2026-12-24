@@ -112,7 +112,7 @@ export default function Flat() {
           {desc.length > 320 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
           {!ru && d.can_translate && <Btn className="soft" busy={busy === 'tr'} onClick={translate}><IconLanguage size={20} />Перевести на русский</Btn>}</>}
         {d.lat != null && d.lng != null && <><h2>На карте</h2><button className="minimap" onClick={() => setMap(true)} aria-label="Открыть карту">
-          <MapView f={{ ...emptyFilters(), city: d.city }} still single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact }} /><span className="minimap-t"><b>{d.address || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : 'Точный дом не указан, показано примерно'}</small></span><i><IconArrowsMaximize size={20} /></i></button></>}
+          <MapView f={{ ...emptyFilters(), city: d.city }} still single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact, district: d.placed ? null : d.district }} /><span className="minimap-t"><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</small></span><i><IconArrowsMaximize size={20} /></i></button></>}
         <p className="soft">Обновлено {ago(d.posted_at)}{d.owner?.name ? ` · ${d.owner.agency || d.owner.name}` : ''}</p>
       </div>
       {d.similar.length > 0 && <section className="sim"><div className="sec"><h2>Похожие квартиры</h2></div><div className="row">{d.similar.map((c, n) => <FlatCard key={c.id} c={c} i={n} />)}</div></section>}
@@ -149,10 +149,10 @@ function FullMap({ d, onClose }: { d: Detail; onClose: () => void }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return createPortal(
     <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.22 }}>
-      <MapView f={{ ...emptyFilters(), city: d.city }} single={{ lat: d.lat!, lng: d.lng!, exact: d.geo_exact }} />
+      <MapView f={{ ...emptyFilters(), city: d.city }} single={{ lat: d.lat!, lng: d.lng!, exact: d.geo_exact, district: d.placed ? null : d.district }} />
       <button className="mapb fullmap-x" onClick={onClose} aria-label="Закрыть карту"><IconX size={24} /></button>
-      <div className="fullmap-b"><span><b>{d.address || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : 'Точный дом не указан, показано примерно'}</small></span>
-        <a className="btn peach" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`} target="_blank" rel="noreferrer"><IconRoute size={22} />Маршрут</a></div>
+      <div className="fullmap-b"><span><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</small></span>
+        {d.placed && <a className="btn peach" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`} target="_blank" rel="noreferrer"><IconRoute size={22} />Маршрут</a>}</div>
     </motion.div>, document.body)
 }
 
