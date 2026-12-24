@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconArrowsMaximize, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconFlame, IconHeart, IconLanguage, IconMessageCircleFilled, IconPaw, IconPhoneFilled, IconPhoto, IconShare2, IconSofa, IconSofaOff, IconStairs } from '@tabler/icons-react'
+import { IconArrowsMaximize, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconHeart, IconLanguage, IconMessageCircleFilled, IconPhoneFilled, IconPhoto, IconShare2 } from '@tabler/icons-react'
 import { api, ApiError, emptyFilters, type Detail } from '../api'
 import { useBack, useOver } from '../back'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
 import { ago, cityName, district, errText, near, per, price, roomsName, sum, size } from '../lib'
+import { FloorPlate, Perk } from '../perks'
 import { MapView } from '../MapView'
 import { useStore } from '../store'
 import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
@@ -15,14 +16,14 @@ import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTit
 const REASONS = [['scam', 'Похоже на обман'], ['gone', 'Уже сдано или продано'], ['price', 'Другая цена'], ['photos', 'Чужие или неверные фото'], ['agent', 'Агент выдаёт себя за хозяина'], ['other', 'Другое']]
 const HEAT: Record<string, string> = { centralno: 'Центральное', gas: 'Газовое', struja: 'Электрическое', ta: 'Накопительная печь', klima: 'Кондиционер', podno: 'Тёплый пол' }
 
-type Perk = { t: string; x: string; c: string; a?: string; i?: ReactNode; n?: string }
+type Note = { t: string; x: string; c: string; i: ReactNode }
 /** Only pictures in an even grid; a tap tells what the picture means and why it matters. */
-function Perks({ items }: { items: Perk[] }) {
+function Perks({ items }: { items: Note[] }) {
   const [on, setOn] = useState(-1)
   const p = items[on]
   return <><h2>Удобства</h2>
-    <div className="perks">{items.map((a, i) => <button key={a.t} className={`${a.c} ${i === on ? 'on' : ''}`} aria-label={a.t} aria-expanded={i === on} title={a.t} onClick={() => setOn(i === on ? -1 : i)}>{a.a ? <Art n={a.a} /> : a.i}{a.n && <em>{a.n}</em>}</button>)}</div>
-    <div className={`perk-x ${p ? p.c : ''}`} aria-live="polite">{p ? <motion.p key={p.t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}><b>{p.t}</b>{p.x}</motion.p> : <span>Нажмите на значок, и мы расскажем о нём</span>}</div></>
+    <div className="perks">{items.map((a, i) => <button key={a.t} className={`${a.c} ${i === on ? 'on' : ''}`} aria-label={a.t} aria-expanded={i === on} title={a.t} onClick={() => setOn(i === on ? -1 : i)}>{a.i}</button>)}</div>
+    <div aria-live="polite" className="perk-l">{p && <motion.p key={p.t} className="perk-x" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}><b>{p.t}</b>{p.x}</motion.p>}</div></>
 }
 
 export default function Flat() {
@@ -63,16 +64,16 @@ export default function Flat() {
   const tel = d.contacts?.phone?.replace(/[^\d+]/g, '')
   const heat = d.heating ? HEAT[d.heating.toLowerCase()] : ''
   const am = [
-    d.terrace && { t: 'Балкон', a: 'f_balc', c: 'peach', x: 'Есть балкон или терраса: можно сушить вещи и пить кофе на воздухе.' },
-    d.elevator && { t: 'Лифт', a: 'f_lift', c: 'mint', x: 'В доме есть лифт. Удобно с коляской, чемоданами и покупками.' },
-    d.parking && { t: 'Парковка', a: 'f_park', c: 'sand', x: 'Есть место для машины. Уточните, входит ли оно в цену.' },
-    d.ac && { t: 'Кондиционер', a: 's_ac', c: 'mint', x: 'Летом в Белграде бывает очень жарко, с ним намного легче.' },
-    d.pets && { t: 'Можно с питомцем', i: <IconPaw size={30} />, c: 'lilac', x: 'Хозяин не против животных. Заранее скажите, какой у вас питомец.' },
-    d.furnished === 'yes' && { t: 'С мебелью', i: <IconSofa size={30} />, c: 'sand', x: 'Мебель уже есть. Спросите, что именно останется в квартире.' },
-    d.furnished === 'no' && { t: 'Без мебели', i: <IconSofaOff size={30} />, c: 'sand', x: 'Квартира пустая, мебель понадобится своя.' },
-    d.heating && { t: `Отопление${heat ? `: ${heat.toLowerCase()}` : ''}`, i: <IconFlame size={30} />, c: 'peach', x: 'Спросите хозяина, сколько выходит в месяц зимой: сумма сильно зависит от вида отопления.' },
-    d.floor != null && { t: `${d.floor <= 0 ? 'Нижний этаж' : `${d.floor} этаж`}${d.total_floors ? ` из ${d.total_floors}` : ''}`, i: <IconStairs size={30} />, n: `${Math.max(0, d.floor)}${d.total_floors ? `/${d.total_floors}` : ''}`, c: 'lilac', x: d.floor <= 0 ? 'Квартира на уровне земли. По-сербски это «приземље», нулевой этаж.' : 'В Сербии этажи считают с нулевого: сербский первый этаж это наш второй. Если это важно, уточните у хозяина.' },
-  ].filter(Boolean) as Perk[]
+    d.terrace && { t: 'Балкон', i: <Perk n="balcony" />, c: 'peach', x: 'Есть балкон или терраса: можно сушить вещи и пить кофе на воздухе.' },
+    d.elevator && { t: 'Лифт', i: <Perk n="lift" />, c: 'mint', x: 'В доме есть лифт. Удобно с коляской, чемоданами и покупками.' },
+    d.parking && { t: 'Парковка', i: <Perk n="parking" />, c: 'sand', x: 'Есть место для машины. Уточните, входит ли оно в цену.' },
+    d.ac && { t: 'Кондиционер', i: <Perk n="ac" />, c: 'mint', x: 'Летом в Белграде бывает очень жарко, с ним намного легче.' },
+    d.pets && { t: 'Можно с питомцем', i: <Perk n="pets" />, c: 'lilac', x: 'Хозяин не против животных. Заранее скажите, какой у вас питомец.' },
+    d.furnished === 'yes' && { t: 'С мебелью', i: <Perk n="sofa" />, c: 'sand', x: 'Мебель уже есть. Спросите, что именно останется в квартире.' },
+    d.furnished === 'no' && { t: 'Без мебели', i: <Perk n="empty" />, c: 'sand', x: 'Квартира пустая, мебель понадобится своя.' },
+    d.heating && { t: `Отопление${heat ? `: ${heat.toLowerCase()}` : ''}`, i: <Perk n="heat" />, c: 'peach', x: 'Спросите хозяина, сколько выходит в месяц зимой: сумма сильно зависит от вида отопления.' },
+    d.floor != null && { t: `${d.floor <= 0 ? 'Нижний этаж' : `${d.floor} этаж`}${d.total_floors ? ` из ${d.total_floors}` : ''}`, i: <FloorPlate t={`${Math.max(0, d.floor)}${d.total_floors ? `/${d.total_floors}` : ''}`} />, c: 'lilac', x: d.floor <= 0 ? 'Квартира на уровне земли. По-сербски это «приземље», нулевой этаж.' : 'В Сербии этажи считают с нулевого: сербский первый этаж это наш второй. Если это важно, уточните у хозяина.' },
+  ].filter(Boolean) as Note[]
   return (
     <main className="page flatp">
       <Photos d={d} onMenu={() => setMenu(true)} />
