@@ -113,8 +113,8 @@ export function Chat() {
         <Link className="chat-l" to={`/l/${info.listing.id}`}><Photo src={info.listing.photos[0]} /><span><b>{price(info.listing.price)}<small>{per(info.listing.deal)}</small></b><small>{shortTitle(info.listing)}{!info.listing.active && ' · снято'}</small></span></Link>
       ) : <div className="chat-l"><IconTool size={24} /><span><small>{info.title}</small></span></div>)}
       <div className="msgs" ref={list} aria-live="polite">
-        {!info && [0, 1, 2].map((i) => <i key={i} className={`sk bub ${i % 2 ? 'mine' : ''}`} />)}
-        {info && !all.length && <p className="soft center">Поздоровайтесь и спросите, свободна ли квартира</p>}
+        {!info && [0, 1, 2].map((i) => <i key={i} className={`sk bub ${i % 2 ? 'my' : ''}`} />)}
+        {info && !all.length && <p className="soft center">{info.topic === 'listing' ? 'Поздоровайтесь и спросите, свободна ли квартира' : 'Поздоровайтесь и обсудите детали'}</p>}
         <AnimatePresence initial={false}>{all.map((m) => {
           const dn = dayName(m.at), sep = dn !== day
           day = dn

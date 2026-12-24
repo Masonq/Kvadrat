@@ -76,7 +76,7 @@ function Overview({ p, go, full }: { p: any; go: (t: string) => void; full: bool
     <div className="a-todos">
       <Todo n={p.pending} t="на проверке" x={late ? `самое старое ждёт ${ago(p.pending_oldest).replace(' назад', '')}` : 'объявления от людей'} I={IconHomeCheck} on={() => go('queue')} />
       <Todo n={p.reports} t="с жалобами" x="объявления, на которые пожаловались" I={IconFlag} on={() => setSp({ t: 'queue', show: 'reports' }, { replace: true })} />
-      <Todo n={p.masters_pending} t="анкеты мастеров" x="ждут проверки" I={IconTool} on={() => go('masters')} />
+      <Todo n={p.masters_pending} t={plural(p.masters_pending, 'анкета мастера', 'анкеты мастеров', 'анкет мастеров')} x="ждут проверки" I={IconTool} on={() => go('masters')} />
     </div>
     {full && <Card title="Посетители" right={<button className="linkb" onClick={() => go('stat')}>Подробнее</button>}>{m ? <><p className="a-big">{num(week)}<small>за неделю{prev > 0 && `, ${week >= prev ? '+' : '−'}${Math.abs(Math.round((week / prev - 1) * 100))}% к прошлой`}</small></p><Bars d={m.days} k="visitors" h={96} /><div className="bars-x"><span>{day(m.days[0].day)}</span><span>сегодня</span></div></> : <div className="sk a-sk" />}</Card>}
     <div className="a-two">

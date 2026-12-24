@@ -78,7 +78,7 @@ function Reviews({ p, onClose, changed }: { p: any; onClose: () => void; changed
   )
 }
 
-const Pick = ({ v, set }: { v: string; set: (s: string) => void }) => <div className="field"><span>Что нужно</span><div className="chips">{[...CATS, { id: 'other', name: 'Другое' }].map((c) => <button type="button" key={c.id} className={`chip ${v === c.id ? 'on' : ''}`} aria-pressed={v === c.id} onClick={() => set(c.id)}>{c.name}</button>)}</div></div>
+const Pick = ({ v, set, label = 'Что нужно' }: { v: string; set: (s: string) => void; label?: string }) => <div className="field"><span>{label}</span><div className="chips">{[...CATS, { id: 'other', name: 'Другое' }].map((c) => <button type="button" key={c.id} className={`chip ${v === c.id ? 'on' : ''}`} aria-pressed={v === c.id} onClick={() => set(c.id)}>{c.name}</button>)}</div></div>
 
 export function Request() {
   useTitle('Заявка на услугу')
@@ -113,7 +113,7 @@ export function ProviderForm() {
     <main className="page narrow"><Top title="Анкета мастера" back />
       <form className="form" onSubmit={send}>
         <label className="avaed"><Avatar src={f.photo} name={f.name || 'М'} size={84} /><span className="linkb">Добавить фото</span><input type="file" accept="image/*" hidden onChange={async (e) => { const x = e.target.files?.[0]; if (x) try { const r = await upload(x, () => {}); setF((y) => ({ ...y, photo: r.url })) } catch (z) { toast(errText(z)) } }} /></label>
-        <Pick v={f.category} set={(category) => setF({ ...f, category })} />
+        <Pick label="Чем занимаетесь" v={f.category} set={(category) => setF({ ...f, category })} />
         <Field label="Имя"><input value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="О себе" err={f.about.length > 0 && f.about.trim().length < 20 && 'Минимум 20 символов'}><textarea rows={5} maxLength={1000} value={f.about} onChange={(e) => setF({ ...f, about: e.target.value })} placeholder="Что умеете, сколько лет опыта, на каких языках говорите" /></Field>
         <div className="two"><Field label="Районы"><input value={f.area} maxLength={120} onChange={(e) => setF({ ...f, area: e.target.value })} placeholder="Весь город" /></Field><Field label="Цена"><input value={f.price} maxLength={80} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="от 20 €" /></Field></div>

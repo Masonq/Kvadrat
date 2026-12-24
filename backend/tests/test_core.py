@@ -4,7 +4,7 @@ import json
 import time
 from urllib.parse import urlencode
 
-from app.filters import Filters, matches
+from app.filters import Filters, matches, parse_q
 from app.geo import match_city, match_district, point_in_polygon
 from app.models import Listing
 from app.pipeline import is_dup, quality
@@ -53,6 +53,17 @@ def test_filters_match():
     assert matches(L(rooms=5.0), Filters(rooms=[4]))
     assert not matches(x, Filters(polygon=[[0, 0], [1, 0], [1, 1]]))
     assert not matches(L(floor=5), Filters(not_last=True))
+
+
+def test_search_by_size():
+    assert parse_q("75") == ([], [75.0])
+    assert parse_q("Врачар 57,5 м²") == (["vracar"], [57.5])
+    assert parse_q("75 кв врачар") == (["vracar"], [75.0])
+    assert parse_q("75 кв. м Milana") == (["milana"], [75.0])
+    assert parse_q("60 квадратов") == ([], [60.0])
+    assert parse_q("Kralja Milana 12") == (["kralja", "milana", "12"], [])   # a house, not a size
+    x = Listing(city="beograd", deal="rent", active=True, is_canonical=True, m2=74, search_text="vracar")
+    assert matches(x, Filters(q="75 м2")) and not matches(x, Filters(q="90"))
 
 
 def test_dedup_and_quality():

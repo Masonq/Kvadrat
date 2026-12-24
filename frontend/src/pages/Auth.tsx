@@ -7,17 +7,21 @@ import { errText } from '../lib'
 import { useStore } from '../store'
 import { Art, Btn, Field, Top, useTitle } from '../ui'
 
+// reading the terms must not wipe the form; the password is never kept
+let draft = { mode: 'in', email: '', name: '' }
+
 export default function Auth() {
   useTitle('Вход')
   const nav = useNavigate()
   const back = (useLocation().state as { back?: string } | null)?.back || '/profile'
   const { user, signIn, bot, toast } = useStore()
-  const [mode, setMode] = useState('in')
-  const [f, setF] = useState({ email: '', password: '', name: '', agree: false })
+  const [mode, setMode] = useState(draft.mode)
+  const [f, setF] = useState({ email: draft.email, password: '', name: draft.name, agree: false })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [wait, setWait] = useState<{ code: string; url: string } | null>(null)
   const poll = useRef(0)
+  useEffect(() => { draft = { mode, email: f.email, name: f.name } }, [mode, f.email, f.name])
   useEffect(() => {
     if (!wait) return
     poll.current = window.setInterval(async () => {
@@ -30,7 +34,7 @@ export default function Auth() {
   const send = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true); setErr('')
-    try { const r = await api(mode === 'in' ? '/api/auth/login' : '/api/auth/register', { body: f }); await signIn(r.token, r.user); nav(back, { replace: true }) }
+    try { const r = await api(mode === 'in' ? '/api/auth/login' : '/api/auth/register', { body: f }); await signIn(r.token, r.user); draft = { mode: 'in', email: '', name: '' }; nav(back, { replace: true }) }
     catch (x) { setErr(errText(x)) } finally { setBusy(false) }
   }
   const tg = async () => { try { const r = await api('/api/auth/start', { method: 'POST' }); setWait(r); window.open(r.url, '_blank') } catch (x) { toast(errText(x)) } }
