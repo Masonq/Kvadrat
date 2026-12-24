@@ -100,6 +100,7 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(160), unique=True)
     pass_hash: Mapped[str | None] = mapped_column(String(200))
     is_admin: Mapped[bool | None] = mapped_column(Boolean)
+    is_mod: Mapped[bool | None] = mapped_column(Boolean)            # moderator: checks flats, complaints and masters, nothing else
     prefs: Mapped[dict | None] = mapped_column(JSONB)               # {messages, searches, prices, news}: False = off
     name: Mapped[str | None] = mapped_column(String(120))
     username: Mapped[str | None] = mapped_column(String(64))
@@ -351,4 +352,35 @@ class DupCheck(Base):
     decision: Mapped[str | None] = mapped_column(String(10))     # same | different
     decided_by: Mapped[int | None] = mapped_column(Integer)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Review(Base):
+    """Stars for a master from somebody who talked with him."""
+    __tablename__ = "reviews"
+    __table_args__ = (UniqueConstraint("provider_id", "user_id", name="uq_review"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    stars: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Event(Base):
+    """Who (a random browser id) did what on which day: the source of the admin's metrics."""
+    __tablename__ = "events"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)     # open | search | view | contact
+    who: Mapped[str] = mapped_column(String(32), primary_key=True)
+    n: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class PushSub(Base):
+    """A browser that agreed to show notifications."""
+    __tablename__ = "push_subs"
+    endpoint: Mapped[str] = mapped_column(String(1000), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

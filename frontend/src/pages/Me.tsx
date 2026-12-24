@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { IconBell, IconBellRinging, IconChevronRight, IconFileText, IconHeart, IconHomePlus, IconLogout, IconPencil, IconSettings, IconShieldHalfFilled, IconTool, IconTrash, IconHomeHeart, IconRefresh, IconEyeOff, IconArrowUp } from '@tabler/icons-react'
 import { api, setToken, upload, type Card } from '../api'
+import { pushOff, pushOn, pushState, pushSub, useInstall } from '../device'
+import { Seg } from '../Filters'
+import { InstallHow } from '../Install'
 import { ago, dealName, errText, num, per, plural, price, shortTitle } from '../lib'
 import { useStore } from '../store'
 import { Art, Avatar, Btn, Empty, Failed, Field, FlatCard, FlatSkeleton, Photo, Sheet, Switch, Top, useLoad, useTitle } from '../ui'
@@ -39,7 +42,7 @@ export function Profile() {
         {user && <><Row to="/notices" icon={<IconBell size={22} />} name="Уведомления" n={badges.notices} /><Row to="/searches" icon={<IconBellRinging size={22} />} name="Сохранённые поиски" /><Row to="/services/mine" icon={<IconTool size={22} />} name="Мои услуги и заявки" /></>}
         <Row to="/settings" icon={<IconSettings size={22} />} name="Настройки" />
         <Row to="/articles" icon={<IconFileText size={22} />} name="Полезно знать" />
-        {user?.admin && <Row to="/admin" icon={<IconShieldHalfFilled size={22} />} name="Админка" />}
+        {user?.mod && <Row to="/admin" icon={<IconShieldHalfFilled size={22} />} name="Админка" />}
         {user && <Row icon={<IconLogout size={22} />} name="Выйти" onClick={async () => { await signOut(); nav('/') }} />}
       </div>
     </main>
@@ -106,7 +109,13 @@ export function Searches() {
 export function Settings() {
   useTitle('Настройки')
   const nav = useNavigate()
-  const { user, setUser, toast, signOut } = useStore()
+  const { user, setUser, toast, signOut, cur, setCur } = useStore()
+  const inst = useInstall()
+  const [how, setHow] = useState(false)
+  const [push, setPush] = useState(false)
+  const ps = pushState()
+  useEffect(() => { pushSub().then((s) => setPush(!!s)).catch(() => {}) }, [])
+  const flip = (v: boolean) => (ps === 'install' ? setHow(true) : run('n', async () => { try { if (v) { const ok = await pushOn(); setPush(ok); if (!ok) toast('Телефон не разрешил уведомления') } else { await pushOff(); setPush(false) } } catch { toast('Не получилось включить. Попробуйте ещё раз') } }))
   const [name, setName] = useState(user?.name || '')
   const [phone, setPhone] = useState(user?.phone || '')
   const [pw, setPw] = useState({ old: '', new: '' })
@@ -124,7 +133,8 @@ export function Settings() {
           <Btn busy={busy === 's'} onClick={() => run('s', async () => { const r = await api('/api/profile', { body: { name, phone } }); setUser({ ...user, name: r.name, phone: r.phone }); toast('Сохранено') })}>Сохранить</Btn>
         </section>
         <section className="cardb"><h2>Уведомления</h2>
-          {user.tg && <Switch on={user.prefs.messages !== false} set={(v) => pref('messages', v)} label="Новые сообщения в Telegram" />}
+          {ps !== 'none' && <Switch on={push} set={flip} label="На телефон" text={ps === 'denied' ? 'Запрещены в настройках браузера' : ps === 'install' ? 'Сначала добавьте Kvart на экран «Домой»' : 'Приходят, даже когда Kvart закрыт'} />}
+          <Switch on={user.prefs.messages !== false} set={(v) => pref('messages', v)} label="Новые сообщения" />
           <Switch on={user.prefs.searches !== false} set={(v) => pref('searches', v)} label="Новые квартиры по поиску" />
           <Switch on={user.prefs.prices !== false} set={(v) => pref('prices', v)} label="Снижение цены в избранном" />
           <Switch on={user.prefs.services !== false} set={(v) => pref('services', v)} label="Заявки для мастеров" />
@@ -134,6 +144,9 @@ export function Settings() {
           <Field label="Новый" hint="Минимум 8 символов"><input type="password" autoComplete="new-password" value={pw.new} onChange={(e) => setPw({ ...pw, new: e.target.value })} required /></Field>
           <Btn className="soft" busy={busy === 'w'}>Сменить пароль</Btn></form>}
       </>}
+      <section className="cardb curset"><h2>Валюта</h2><Seg value={cur} set={(c) => setCur(c as any)} items={[['eur', 'Евро, €'], ['rsd', 'Динары, дин']]} /><p className="soft">Цены в динарах считаем по среднему курсу Народного банка Сербии.</p></section>
+      {inst.can && <div className="list"><Row icon={<Art n="t_home" w={24} />} name="Добавить Kvart на экран" onClick={() => (inst.ios ? setHow(true) : inst.run())} /></div>}
+      <InstallHow open={how} onClose={() => setHow(false)} />
       <div className="list"><Row to="/legal/terms" icon={<IconFileText size={22} />} name="Пользовательское соглашение" /><Row to="/legal/privacy" icon={<IconFileText size={22} />} name="Политика конфиденциальности" /><Row to="/legal/rules" icon={<IconFileText size={22} />} name="Правила размещения" />
         {user && <Row icon={<IconTrash size={22} />} name="Удалить аккаунт" onClick={() => setDel(true)} />}</div>
       <Sheet open={del} onClose={() => setDel(false)} title="Удалить аккаунт?" foot={<><button className="linkb" onClick={() => setDel(false)}>Отмена</button><Btn busy={busy === 'd'} onClick={() => run('d', async () => { await api('/api/account', { method: 'DELETE' }); await signOut(); nav('/') })}>Удалить навсегда</Btn></>}><p>Исчезнут ваши объявления, переписка, избранное и личные данные. Отменить это нельзя.</p></Sheet>

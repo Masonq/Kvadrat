@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import tgapi
-from .api import _session_for, card, current_user, is_admin, me_dict, need_admin, need_user
+from .api import _session_for, card, current_user, is_admin, me_dict, need_admin, need_mod, need_user
 from .articles import ARTICLES
 from .config import ADMIN_CODE, SITE_URL
 from .db import get_db
@@ -202,6 +202,8 @@ def add_notice(db: Session, uid: int, kind: str, title: str, text: str | None = 
         n = Notice(user_id=uid, kind=kind, link=link)
         db.add(n)
     n.title, n.text, n.created_at = title[:200], (text or "")[:400] or None, now()
+    from .more import push
+    push(uid, title, text, link)
 
 
 @router.get("/api/notices")
@@ -382,7 +384,10 @@ def chat_send(cid: int, body: MsgIn, user: User = Depends(need_user), db: Sessio
         c.guest_read = m.id
     c.last_text, c.last_at = (text or "Фото")[:200], now()
     db.commit()
-    # one Telegram ping per unread streak
+    # one ping per unread streak: to the phone and to Telegram
+    if first and other and (other.prefs or {}).get("messages") is not False:
+        from .more import push
+        push(other.id, person(user)["name"], text or "Фото", f"/chats/{cid}")
     if first and other and other.tg_id and not other.bot_blocked and (other.prefs or {}).get("messages") is not False:
         tgapi.call("sendMessage", chat_id=other.tg_id, text=f"Новое сообщение от {person(user)['name']}\n{c.title}\n\n{(text or 'Фото')[:200]}",
                    reply_markup={"inline_keyboard": [[{"text": "Ответить", "url": f"{SITE_URL}/chats/{cid}"}]]})
@@ -435,7 +440,12 @@ def services_cat(cat: str, db: Session = Depends(get_db)):
     if cat not in CATEGORIES:
         raise HTTPException(404)
     rows = db.scalars(select(Provider).where(Provider.category == cat, Provider.status == "active").order_by(desc(Provider.id)).limit(200)).all()
-    return {"items": [provider_dict(p) for p in rows]}
+    from .more import ratings
+    r = ratings(db, [p.id for p in rows])
+    out = [{**provider_dict(p), "avg": r.get(p.id, (None, 0))[0], "reviews": r.get(p.id, (None, 0))[1]} for p in rows]
+    # few reviews pull the score to 4: one five-star friend does not beat twenty happy clients
+    out.sort(key=lambda p: -((p["avg"] or 4) * p["reviews"] + 4 * 3) / (p["reviews"] + 3))
+    return {"items": out}
 
 
 class ProviderIn(BaseModel):
@@ -531,7 +541,7 @@ def article(slug: str):
 # ----------------------------------------------------------------- admin panel
 
 @router.get("/api/admin/panel")
-def panel(admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def panel(admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     day, week = now() - timedelta(days=1), now() - timedelta(days=7)
 
     def n(model, *w):
@@ -549,7 +559,7 @@ def panel(admin: User = Depends(need_admin), db: Session = Depends(get_db)):
 
 
 @router.get("/api/admin/providers")
-def admin_providers(status: str = "pending", admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def admin_providers(status: str = "pending", admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     rows = db.scalars(select(Provider).where(Provider.status == status).order_by(Provider.id).limit(200)).all()
     return {"items": [provider_dict(p) for p in rows]}
 
@@ -560,7 +570,7 @@ class Act(BaseModel):
 
 
 @router.post("/api/admin/providers/{pid}")
-def admin_provider(pid: int, body: Act, admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def admin_provider(pid: int, body: Act, admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     p = db.get(Provider, pid)
     if not p:
         raise HTTPException(404)
@@ -602,7 +612,7 @@ def admin_users(q: str = "", admin: User = Depends(need_admin), db: Session = De
     n = dict(db.execute(select(Listing.owner_id, func.count()).where(Listing.owner_id.in_([u.id for u in rows]), Listing.status == "active")
                         .group_by(Listing.owner_id)).all()) if rows else {}
     return {"items": [{"id": u.id, "name": u.name, "email": u.email, "username": u.username, "admin": is_admin(u), "banned": bool(u.banned),
-                       "trusted": bool(u.trusted), "listings": n.get(u.id, 0), "since": u.created_at.isoformat()} for u in rows]}
+                       "trusted": bool(u.trusted), "mod": bool(u.is_mod), "listings": n.get(u.id, 0), "since": u.created_at.isoformat()} for u in rows]}
 
 
 @router.post("/api/admin/users/{uid}")
@@ -623,6 +633,8 @@ def admin_user(uid: int, body: Act, admin: User = Depends(need_admin), db: Sessi
         db.execute(AuthSession.__table__.delete().where(AuthSession.user_id == uid))
     elif body.action == "unban":
         u.banned = False
+    elif body.action in ("mod", "unmod"):
+        u.is_mod = body.action == "mod"
     elif body.action in ("trust", "untrust"):
         u.trusted = body.action == "trust"
     else:

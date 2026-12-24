@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from . import tgapi
-from .api import card, current_user, need_admin, need_user
+from .api import card, current_user, need_mod, need_user
 from .config import ADMIN_TG_IDS, SITE_URL
 from .db import get_db
 from .models import Favorite, Listing, ListingDay, Report, User, now
@@ -159,7 +159,7 @@ def report(lid: int, body: ReportIn, req: Request, db: Session = Depends(get_db)
 
 
 @router.get("/api/admin/reports")
-def reports(admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def reports(admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     rows = db.scalars(select(Report).where(Report.status == "open").order_by(Report.id.desc()).limit(200)).all()
     out: dict[int, dict] = {}
     for r in rows:
@@ -176,7 +176,7 @@ class ReportAct(BaseModel):
 
 
 @router.post("/api/admin/reports/{lid}")
-def report_act(lid: int, body: ReportAct, admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def report_act(lid: int, body: ReportAct, admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     x = db.get(Listing, lid)
     if not x:
         raise HTTPException(404)

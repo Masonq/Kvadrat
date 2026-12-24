@@ -1,0 +1,328 @@
+"""Kvart: personal feed, visit counters and metrics, reviews of masters, web push, the dinar rate."""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import os
+import statistics
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import and_, case, desc, func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from .api import BEST, card, current_user, need_admin, need_mod, need_user
+from .config import ROOT, SITE_URL
+from .db import get_db, session_scope
+from .models import Chat, Event, Listing, Message, Provider, PushSub, Review, ServiceRequest, Setting, User, now
+
+router = APIRouter()
+log = logging.getLogger("kvart")
+
+
+# ----------------------------------------------------------------- the feed
+
+class FeedIn(BaseModel):
+    deal: str = "all"                                   # all | rent | sale
+    viewed: list[int] = Field(default_factory=list)     # what the person opened, newest first
+    liked: list[int] = Field(default_factory=list)
+    page: int = 1
+    limit: int = 24
+
+
+def taste(rows: list[Listing], liked: set[int]) -> dict:
+    """Districts, sizes and prices the person keeps opening. A favourite counts three times."""
+    d: dict = {"districts": {}, "rooms": {}, "prices": {}, "deals": {}}
+    for x in rows:
+        w = 3 if x.id in liked else 1
+        d["deals"][x.deal] = d["deals"].get(x.deal, 0) + w
+        if x.district:
+            d["districts"][x.district] = d["districts"].get(x.district, 0) + w
+        if x.rooms is not None:
+            d["rooms"][x.rooms] = d["rooms"].get(x.rooms, 0) + w
+        if x.price:
+            d["prices"].setdefault(x.deal, []).extend([x.price] * w)
+    return d
+
+
+@router.post("/api/feed")
+def feed(body: FeedIn, db: Session = Depends(get_db)):
+    """Endless feed. The same signals give the same order, so pages never repeat or skip a flat."""
+    L = Listing
+    viewed, liked = body.viewed[:60], set(body.liked[:60])
+    ids = set(viewed) | liked
+    t = taste(list(db.scalars(select(L).where(L.id.in_(ids)))) if ids else [], liked)
+    conds = [L.city == "beograd", L.active.is_(True), L.is_canonical.is_(True), L.hidden_reason.is_(None),
+             L.deal.in_((body.deal,) if body.deal in ("rent", "sale") else ("rent", "sale")), func.jsonb_array_length(L.photos) > 0]
+    score = case((L.id.in_(ids), -20), else_=0) if ids else case((L.id > 0, 0), else_=0)
+    top = lambda m, n: [k for k, _ in sorted(m.items(), key=lambda kv: -kv[1])[:n]]    # noqa: E731
+    if t["districts"]:
+        score = score + case((L.district.in_(top(t["districts"], 3)), 3), else_=0)
+    if t["rooms"]:
+        score = score + case((L.rooms.in_(top(t["rooms"], 2)), 2), else_=0)
+    for deal, p in t["prices"].items():
+        m = statistics.median(p)
+        score = score + case((and_(L.deal == deal, L.price.between(m * 0.7, m * 1.25)), 2), else_=0)
+    rn = func.row_number().over(partition_by=L.deal, order_by=[desc(score), BEST, desc(L.id)])
+    q = select(L.id, L.deal, rn.label("rn")).where(*conds).subquery()
+    # rent and sale are mixed in the proportion the person looks at them (two to one for a newcomer)
+    r, s = t["deals"].get("rent", 0) + 2, t["deals"].get("sale", 0) + 1
+    order = case((q.c.deal == "rent", q.c.rn * 1.0 / r), else_=q.c.rn * 1.0 / s)
+    n = max(1, min(body.limit, 48))
+    page = max(1, min(body.page, 2000))
+    total = db.scalar(select(func.count()).select_from(L).where(*conds)) or 0
+    order_ids = list(db.scalars(select(q.c.id).order_by(order, desc(q.c.id)).offset((page - 1) * n).limit(n)))
+    rows = {x.id: x for x in db.scalars(select(L).where(L.id.in_(order_ids)))} if order_ids else {}
+    return {"items": [card(rows[i]) for i in order_ids if i in rows], "total": total, "pages": (total + n - 1) // n,
+            "personal": bool(ids)}
+
+
+# ----------------------------------------------------------------- counters and metrics
+
+KINDS = ("open", "search", "view", "contact")
+
+
+class Hit(BaseModel):
+    who: str
+    kind: str
+
+
+@router.post("/api/hit")
+def hit(body: Hit, req: Request, db: Session = Depends(get_db)):
+    """A random id made in the browser, no name, no address: enough to count people per day."""
+    from .kvart import ip_of, limit
+    if body.kind not in KINDS or not (8 <= len(body.who) <= 32 and body.who.isalnum()):
+        raise HTTPException(400)
+    limit("hit:" + ip_of(req), 240, 60)
+    q = insert(Event).values(day=date.today(), kind=body.kind, who=body.who, n=1)
+    db.execute(q.on_conflict_do_update(index_elements=["day", "kind", "who"], set_={"n": Event.n + 1}))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/api/admin/metrics")
+def metrics(days: int = 30, admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+    days = 7 if days <= 7 else 30 if days <= 30 else 90
+    start = date.today() - timedelta(days=days - 1)
+    by = {start + timedelta(days=i): {"visitors": 0, "views": 0, "contacts": 0, "users": 0, "listings": 0, "messages": 0} for i in range(days)}
+    name = {"open": "visitors", "view": "views", "contact": "contacts"}
+    for d, k, people in db.execute(select(Event.day, Event.kind, func.count()).where(Event.day >= start).group_by(Event.day, Event.kind)):
+        if k in name and d in by:
+            by[d][name[k]] = people
+    for key, col, *w in (("users", User.created_at), ("messages", Message.created_at), ("listings", Listing.first_seen, Listing.source == "user")):
+        for d, c in db.execute(select(func.date(col), func.count()).where(func.date(col) >= start, *w).group_by(func.date(col))):
+            if d in by:
+                by[d][key] = c
+    uniq = dict(db.execute(select(Event.kind, func.count(func.distinct(Event.who))).where(Event.day >= start).group_by(Event.kind)).all())
+    # came for the first time at least a week ago, and came again within the next 7 days
+    back = db.execute(text("""WITH f AS (SELECT who, min(day) d FROM events WHERE kind = 'open' GROUP BY who)
+        SELECT count(*), count(*) FILTER (WHERE EXISTS (SELECT 1 FROM events e WHERE e.kind = 'open' AND e.who = f.who AND e.day > f.d AND e.day <= f.d + 7))
+        FROM f WHERE f.d >= :s AND f.d <= :e"""), {"s": start - timedelta(days=7), "e": date.today() - timedelta(days=7)}).one()
+    wait = db.scalar(text("""SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM posted_at - first_seen) / 3600)
+        FROM listings WHERE source = 'user' AND status = 'active' AND posted_at > first_seen AND first_seen >= :s"""), {"s": start})
+    return {"days": [{"day": d.isoformat(), **v} for d, v in by.items()],
+            "funnel": {k: uniq.get(k, 0) for k in KINDS}, "returned": back[1], "new_week_ago": back[0],
+            "moderation_hours": round(wait, 1) if wait is not None else None}
+
+
+# ----------------------------------------------------------------- reviews of masters
+
+def ratings(db: Session, pids: list[int]) -> dict[int, tuple[float, int]]:
+    if not pids:
+        return {}
+    return {p: (round(float(a), 1), n) for p, a, n in db.execute(
+        select(Review.provider_id, func.avg(Review.stars), func.count()).where(Review.provider_id.in_(pids)).group_by(Review.provider_id))}
+
+
+def worked_together(db: Session, p: Provider, uid: int) -> bool:
+    """Only people who really talked with the master may rate him: both sides wrote in the same chat."""
+    if uid == p.user_id:
+        return False
+    chats = db.scalars(select(Chat.id).outerjoin(ServiceRequest, and_(Chat.topic == "request", ServiceRequest.id == Chat.topic_id)).where(or_(
+        and_(Chat.topic == "provider", Chat.topic_id == p.id, Chat.guest_id == uid),
+        and_(Chat.topic == "request", Chat.host_id == uid, Chat.guest_id == p.user_id, ServiceRequest.category == p.category)))).all()
+    for c in chats:
+        if len(set(db.scalars(select(Message.sender_id).where(Message.chat_id == c).distinct()))) == 2:
+            return True
+    return False
+
+
+def _provider(db: Session, pid: int) -> Provider:
+    p = db.get(Provider, pid)
+    if not p or p.status != "active":
+        raise HTTPException(404)
+    return p
+
+
+@router.get("/api/providers/{pid}/reviews")
+def reviews(pid: int, user: User | None = Depends(current_user), db: Session = Depends(get_db)):
+    p = _provider(db, pid)
+    rows = db.execute(select(Review, User).outerjoin(User, User.id == Review.user_id).where(Review.provider_id == pid).order_by(desc(Review.created_at)).limit(200)).all()
+    avg, n = ratings(db, [pid]).get(pid, (None, 0))
+    return {"items": [{"id": r.id, "stars": r.stars, "text": r.text, "by": (u.name if u else None) or "Пользователь", "at": r.created_at.isoformat(),
+                       "mine": bool(user and r.user_id == user.id)} for r, u in rows],
+            "avg": avg, "n": n, "can": bool(user and worked_together(db, p, user.id))}
+
+
+class ReviewIn(BaseModel):
+    stars: int
+    text: str = ""
+
+
+@router.post("/api/providers/{pid}/reviews")
+def review_save(pid: int, body: ReviewIn, user: User = Depends(need_user), db: Session = Depends(get_db)):
+    from .kvart import add_notice, limit
+    p = _provider(db, pid)
+    if not 1 <= body.stars <= 5:
+        raise HTTPException(400, "fields")
+    if not worked_together(db, p, user.id):
+        raise HTTPException(403, "review")
+    limit(f"review:{user.id}", 20, 86400)
+    q = insert(Review).values(provider_id=pid, user_id=user.id, stars=body.stars, text=body.text.strip()[:1000] or None, created_at=now())
+    db.execute(q.on_conflict_do_update(index_elements=["provider_id", "user_id"], set_={"stars": q.excluded.stars, "text": q.excluded.text, "created_at": q.excluded.created_at}))
+    add_notice(db, p.user_id, "service", f"Новый отзыв: {body.stars} из 5", body.text.strip()[:200], f"/services/{p.category}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/api/reviews/{rid}")
+def review_delete(rid: int, user: User = Depends(need_user), db: Session = Depends(get_db)):
+    from .api import is_mod
+    r = db.get(Review, rid)
+    if not r or (r.user_id != user.id and not is_mod(user)):
+        raise HTTPException(404)
+    db.delete(r)
+    db.commit()
+    return {"ok": True}
+
+
+# ----------------------------------------------------------------- web push
+
+KEY_FILE = ROOT / ".vapid.pem"
+_pool = ThreadPoolExecutor(3, thread_name_prefix="push")
+# the browser makers' push servers; nothing else is ever called, whatever address a client sends
+PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com")
+PUSH_TAILS = (".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+def vapid():
+    from py_vapid import Vapid02
+    if not KEY_FILE.exists():
+        v = Vapid02()
+        v.generate_keys()
+        try:
+            fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(v.private_pem())
+        except FileExistsError:     # the other worker was first
+            pass
+    return Vapid02.from_file(str(KEY_FILE))
+
+
+def public_key() -> str:
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    raw = vapid().public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+@router.get("/api/push/key")
+def push_key():
+    return {"key": public_key()}
+
+
+class SubIn(BaseModel):
+    endpoint: str
+    p256dh: str
+    auth: str
+
+
+def good_endpoint(u: str) -> bool:
+    try:
+        s = urlsplit(u)
+        return s.scheme == "https" and s.port in (None, 443) and not s.username and len(u) <= 1000 and \
+            ((s.hostname or "") in PUSH_HOSTS or (s.hostname or "").endswith(PUSH_TAILS))
+    except ValueError:
+        return False
+
+
+@router.post("/api/push")
+def push_on(body: SubIn, user: User = Depends(need_user), db: Session = Depends(get_db)):
+    if not good_endpoint(body.endpoint) or len(body.p256dh) > 200 or len(body.auth) > 100:
+        raise HTTPException(400)
+    q = insert(PushSub).values(endpoint=body.endpoint, user_id=user.id, p256dh=body.p256dh, auth=body.auth, created_at=now())
+    db.execute(q.on_conflict_do_update(index_elements=["endpoint"], set_={"user_id": user.id, "p256dh": body.p256dh, "auth": body.auth}))
+    old = db.scalars(select(PushSub).where(PushSub.user_id == user.id).order_by(desc(PushSub.created_at)).offset(8)).all()
+    for x in old:
+        db.delete(x)
+    db.commit()
+    return {"ok": True}
+
+
+class SubOff(BaseModel):
+    endpoint: str
+
+
+@router.post("/api/push/off")
+def push_off(body: SubOff, user: User = Depends(need_user), db: Session = Depends(get_db)):
+    db.execute(PushSub.__table__.delete().where(PushSub.endpoint == body.endpoint, PushSub.user_id == user.id))
+    db.commit()
+    return {"ok": True}
+
+
+def _send(uid: int, payload: dict):
+    try:
+        with session_scope() as s:
+            subs = [(x.endpoint, x.p256dh, x.auth) for x in s.scalars(select(PushSub).where(PushSub.user_id == uid))]
+        if not subs:
+            return
+        from pywebpush import WebPushException, webpush
+        key, gone = vapid(), []
+        for endpoint, p256dh, auth in subs:
+            try:
+                webpush({"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}}, json.dumps(payload, ensure_ascii=False), vapid_private_key=key,
+                        vapid_claims={"sub": SITE_URL if SITE_URL.startswith("https") else "https://example.com"}, ttl=86400, timeout=10)
+            except WebPushException as e:
+                if e.response is not None and e.response.status_code in (404, 410):
+                    gone.append(endpoint)
+                else:
+                    log.warning("push: %s", str(e)[:200])
+        if gone:
+            with session_scope() as s:
+                s.execute(PushSub.__table__.delete().where(PushSub.endpoint.in_(gone)))
+    except Exception as e:      # a push must never break what caused it
+        log.warning("push: %s", str(e)[:200])
+
+
+def push(uid: int, title: str, body: str | None = None, link: str | None = None):
+    _pool.submit(_send, uid, {"title": title[:120], "body": (body or "")[:240], "url": link or "/notices"})
+
+
+# ----------------------------------------------------------------- euro to dinar
+
+DEFAULT_RATE = 117.2
+
+
+def eur_rsd(db: Session) -> float:
+    s = db.get(Setting, "eur_rsd")
+    return s.value if s else DEFAULT_RATE
+
+
+def refresh_rate() -> float | None:
+    """National Bank middle rate; a second free source if the first one is down. Nonsense is ignored."""
+    for url, pick in (("https://kurs.resenje.org/api/v1/currencies/eur/rates/today", lambda d: d["exchange_middle"]),
+                      ("https://open.er-api.com/v6/latest/EUR", lambda d: d["rates"]["RSD"])):
+        try:
+            v = float(pick(httpx.get(url, timeout=10, follow_redirects=True).json()))
+            if 90 < v < 160:
+                with session_scope() as s:
+                    s.merge(Setting(key="eur_rsd", value=round(v, 4)))
+                return v
+        except Exception as e:
+            log.warning("rate %s: %s", urlsplit(url).hostname, str(e)[:120])
+    return None

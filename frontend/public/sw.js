@@ -13,3 +13,17 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => { if (r.ok) { const k = r.clone(); caches.open(C).then((c) => c.put(e.request, k)) } return r })))
   }
 })
+self.addEventListener('push', (e) => {
+  let d = {}
+  try { d = e.data.json() } catch { /* empty push */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'Kvart', { body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.url || 'kvart', renotify: true, data: { url: d.url || '/' } }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const to = new URL(e.notification.data.url, location.origin)
+  if (to.origin !== location.origin) return
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (l) => {
+    for (const c of l) { try { await c.focus(); return await c.navigate(to.href) } catch { /* not controlled yet */ } }
+    return self.clients.openWindow(to.href)
+  }))
+})

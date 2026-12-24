@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, hasToken, setToken, whenExpired, type User } from './api'
-import { errText, readLS, writeLS } from './lib'
+import { hit, pushOff, pushSub, sendSub } from './device'
+import { errText, money, readLS, writeLS, type Cur } from './lib'
 
 interface Ctx {
   user: User | null; ready: boolean; bot: string; favs: Set<number>; badges: { chats: number; notices: number }
   signIn: (token: string, u: User) => Promise<void>; signOut: () => Promise<void>; setUser: (u: User | null) => void
+  cur: Cur; setCur: (c: Cur) => void
   toggleFav: (id: number) => void; toast: (t: string) => void; refreshBadges: () => void
   /** Runs f for a signed-in person, sends everybody else to the login page and back. */
   need: (f: () => void) => void
@@ -21,6 +23,8 @@ export function Store({ children }: { children: ReactNode }) {
   const [favs, setFavs] = useState(() => new Set(readLS<number[]>('kvart_favs', [])))
   const [badges, setBadges] = useState({ chats: 0, notices: 0 })
   const [msg, setMsg] = useState('')
+  const [cur, keepCur] = useState<Cur>(() => (money.cur = readLS<Cur>('kvart_cur', 'eur') === 'rsd' ? 'rsd' : 'eur'))
+  const [, rated] = useState(() => (money.rate = readLS('kvart_rate', money.rate)))
   const timer = useRef(0)
 
   const toast = useCallback((t: string) => { setMsg(t); clearTimeout(timer.current); timer.current = window.setTimeout(() => setMsg(''), 3200) }, [])
@@ -35,8 +39,10 @@ export function Store({ children }: { children: ReactNode }) {
     whenExpired(() => { setUser(null); setBadges({ chats: 0, notices: 0 }); toast('Сессия истекла. Войдите снова') })
     api('/api/me').then((r) => {
       setBot(r.bot || ''); setUser(r.user)
-      if (r.user) syncFavs().catch(() => {}); else setToken(null)
+      if (r.rate > 0) { money.rate = r.rate; writeLS('kvart_rate', r.rate); rated(r.rate) }
+      if (r.user) { syncFavs().catch(() => {}); pushSub().then((s) => { if (s) return sendSub(s) }).catch(() => {}) } else setToken(null)
     }).catch(() => {}).finally(() => setReady(true))
+    hit('open')
   }, [syncFavs, toast])
 
   useEffect(() => {
@@ -47,9 +53,11 @@ export function Store({ children }: { children: ReactNode }) {
   }, [user, refreshBadges])
 
   const v = useMemo<Ctx>(() => ({
-    user, ready, bot, favs, badges, setUser, toast, refreshBadges,
+    user, ready, bot, favs, badges, cur, setUser,
+    setCur: (c) => { money.cur = c; writeLS('kvart_cur', c); keepCur(c) },
+    toast, refreshBadges,
     signIn: async (t, u) => { setToken(t); setUser(u); await syncFavs().catch(() => {}) },
-    signOut: async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); setToken(null); setUser(null); keep(new Set()); setBadges({ chats: 0, notices: 0 }) },
+    signOut: async () => { await pushOff(); await api('/api/logout', { method: 'POST' }).catch(() => {}); setToken(null); setUser(null); keep(new Set()); setBadges({ chats: 0, notices: 0 }) },
     toggleFav: (id) => {
       const s = new Set(favs)
       const on = !s.has(id)
@@ -58,7 +66,7 @@ export function Store({ children }: { children: ReactNode }) {
       if (user) api(`/api/favorites/${id}`, { method: on ? 'POST' : 'DELETE' }).catch((e) => { keep(new Set(favs)); toast(errText(e)) })
     },
     need: (f) => { if (user) f(); else nav('/login', { state: { back: location.pathname + location.search } }) },
-  }), [user, ready, bot, favs, badges, toast, refreshBadges, keep, syncFavs, nav])
+  }), [user, ready, bot, favs, badges, cur, toast, refreshBadges, keep, syncFavs, nav])
 
   return <C.Provider value={v}>{children}<div className={`toast ${msg ? 'on' : ''}`} role="status">{msg}</div></C.Provider>
 }

@@ -1,9 +1,13 @@
-import { useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { Link, useNavigate, useNavigationType } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { IconBellFilled, IconChevronRight, IconHeart, IconHeartFilled, IconSearch } from '@tabler/icons-react'
 import { api, type Card } from '../api'
-import { readLS } from '../lib'
+import { viewed } from '../device'
+import { EndlessGrid, useEndless } from '../feed'
+import { Seg } from '../Filters'
+import { InstallCard } from '../Install'
+import { readLS, writeLS } from '../lib'
 import { useStore } from '../store'
 import { Art, Failed, FlatCard, FlatSkeleton, useLoad, useTitle } from '../ui'
 
@@ -14,16 +18,27 @@ const TILES = [
   { to: '/services/cleaning', name: 'Клининг', text: 'Чистота и уют', art: 'h_cl', tone: 'mint' },
 ]
 
+let picks: { mix: Card[]; at: number } | null = null
+let signals: { viewed: number[]; liked: number[] } | null = null
+
 export default function Home() {
   useTitle('')
   const nav = useNavigate()
-  const { user, badges, need } = useStore()
+  const { user, badges, need, favs } = useStore()
+  const type = useNavigationType()
   const last = readLS<string>('kvart_last', '')
   const { d, err, reload } = useLoad(async () => {
-    const one = (deal: string) => api<{ items: Card[] }>('/api/search', { body: { filters: { deal, with_photo: true }, sort: 'best', limit: 12 } })
+    if (picks && Date.now() - picks.at < 600000) return picks
+    const one = (deal: string) => api<{ items: Card[] }>('/api/search', { body: { filters: { deal, with_photo: true }, sort: 'best', limit: 6 } })
     const [rent, sale] = await Promise.all([one('rent'), one('sale')])
-    return { mix: rent.items.slice(0, 6).flatMap((x, i) => [x, ...(sale.items[i] ? [sale.items[i]] : [])]), fresh: rent.items.slice(6), any: rent.items.length + sale.items.length }
+    const mix: Card[] = []
+    for (let i = 0; i < 6; i++) for (const l of [rent.items, sale.items]) if (l[i]) mix.push(l[i])
+    return (picks = { mix, at: Date.now() })
   }, [])
+  const [deal, setDeal] = useState(() => readLS('kvart_feed', 'all'))
+  // what the person likes is read once per visit to the page: the order must not jump while scrolling
+  const [me] = useState(() => (type === 'POP' && signals ? signals : (signals = { viewed: viewed(), liked: [...favs].reverse() })))
+  const feed = useEndless(`feed:${deal}:${me.viewed.join()}:${me.liked.join()}`, (page, signal) => api('/api/feed', { body: { deal, page, limit: 24, ...me }, signal }))
   return (
     <main className="page home">
       <section className="hello">
@@ -49,8 +64,8 @@ export default function Home() {
 
       {err ? <Failed retry={reload} /> : (
         <>
-          {(!d || d.any > 0) && <Row title="Подборки для вас" to={`/search${last ? '?' + last : ''}`} items={d?.mix} />}
-          {d?.any === 0 && <p className="soft">Объявления скоро появятся.</p>}
+          {(!d || d.mix.length > 0) && <Row title="Подборки для вас" to={`/search${last ? '?' + last : ''}`} items={d?.mix} />}
+          {d?.mix.length === 0 && <p className="soft">Объявления скоро появятся.</p>}
         </>
       )}
 
@@ -60,7 +75,13 @@ export default function Home() {
         <Art n="h_book" className="banner-r" />
       </Link>
 
-      {d && d.fresh.length > 0 && <Row title="Ещё в аренду" to="/search?deal=rent&sort=new" items={d.fresh} />}
+      <InstallCard />
+
+      {!(feed.items && !feed.items.length) && <section className="feed">
+        <div className="sec"><h2>Лента</h2></div>
+        <Seg value={deal} set={(v) => { setDeal(v); writeLS('kvart_feed', v) }} items={[['all', 'Для вас'], ['rent', 'Аренда'], ['sale', 'Продажа']]} />
+        {feed.err && !feed.items ? <Failed retry={feed.retry} /> : <EndlessGrid f={feed} />}
+      </section>}
     </main>
   )
 }

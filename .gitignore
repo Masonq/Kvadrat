@@ -1,4 +1,5 @@
 .env
+.vapid.pem
 .venv/
 node_modules/
 frontend/dist/

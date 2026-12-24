@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import ai, pipeline, tgapi
-from .api import MEDIA, card, current_user, need_admin, need_user
+from .api import MEDIA, card, current_user, is_admin, need_admin, need_mod, need_user
 from .config import BOT_USERNAME, SITE_URL
 from .db import get_db
 from .geo import BEOGRAD, NOVI_SAD, fold, haversine_m
@@ -660,7 +660,7 @@ def recheck_partners(limit: int = 50) -> dict:
 # ----------------------------------------------------------------- moderation (admin)
 
 @router.get("/api/admin/moderation")
-def moderation(admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def moderation(admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     rows = db.scalars(select(Listing).where(Listing.source == "user", Listing.status == "pending").order_by(Listing.first_seen)).all()
     links = db.scalars(select(PartnerLink).where(PartnerLink.status == "review")).all()
     return {"items": [my_dict(x) for x in rows],
@@ -694,10 +694,12 @@ def moderate_listing(db: Session, x: Listing, action: str, reason: str | None = 
 
 
 @router.post("/api/admin/moderation/{lid}")
-def moderate(lid: int, body: ModIn, admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def moderate(lid: int, body: ModIn, admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     x = db.get(Listing, lid)
     if not x or x.source != "user":
         raise HTTPException(404)
+    if body.action == "ban" and not is_admin(admin):
+        raise HTTPException(403, "admin")
     if body.action == "reject" and not (body.reason or "").strip():
         raise HTTPException(400, "reason")
     moderate_listing(db, x, body.action, body.reason)

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { IconCheck, IconSearch } from '@tabler/icons-react'
 import { api, emptyFilters, type Deal, type Filters } from './api'
-import { AMEN, district, num, plural } from './lib'
+import { AMEN, district, num, plural, sign, toCur, toEur } from './lib'
+import { useStore } from './store'
 import { Btn, Sheet, Switch } from './ui'
 
 let META: Promise<any> | null = null
@@ -21,10 +22,11 @@ function Range({ f, set }: { f: Filters; set: (p: Partial<Filters>) => void }) {
   )
 }
 const Num = ({ label, v, set, unit }: { label: string; v?: number | null; set: (n: number | null) => void; unit: string }) => (
-  <label className="numf"><span>{label}</span><input inputMode="numeric" value={v ? num(v) : ''} placeholder="любая" onChange={(e) => set(Number(e.target.value.replace(/\D/g, '').slice(0, 8)) || null)} /><em>{unit}</em></label>
+  <label className="numf"><span>{label}</span><input inputMode="numeric" value={v ? num(v) : ''} placeholder="любая" onChange={(e) => set(Number(e.target.value.replace(/\D/g, '').slice(0, 9)) || null)} /><em>{unit}</em></label>
 )
 
 export function FilterSheet({ open, onClose, value, apply }: { open: boolean; onClose: () => void; value: Filters; apply: (f: Filters) => void }) {
+  const { cur, setCur } = useStore()
   const [f, setF] = useState(value)
   const [n, setN] = useState<number | null>(null)
   const [q, setQ] = useState('')
@@ -51,9 +53,9 @@ export function FilterSheet({ open, onClose, value, apply }: { open: boolean; on
     </>}>
       <Seg value={f.deal} set={(d) => set({ deal: d as Deal, price_min: null, price_max: null })} items={[['rent', 'Аренда'], ['sale', 'Продажа']]} />
       <Seg value={f.city} set={(c) => set({ city: c as any, districts: [], polygon: [] })} items={[['beograd', 'Белград'], ['novi-sad', 'Нови-Сад']]} />
-      <h3>Цена, €{f.deal === 'rent' ? ' в месяц' : ''}</h3>
+      <div className="sec"><h3>Цена{f.deal === 'rent' ? ' в месяц' : ''}</h3><div className="cur"><Seg value={cur} set={(c) => setCur(c as any)} items={[['eur', '€'], ['rsd', 'дин']]} /></div></div>
       <Range f={f} set={set} />
-      <div className="two"><Num label="от" v={f.price_min} set={(v) => set({ price_min: v })} unit="€" /><Num label="до" v={f.price_max} set={(v) => set({ price_max: v })} unit="€" /></div>
+      <div className="two"><Num label="от" v={f.price_min && toCur(f.price_min)} set={(v) => set({ price_min: v && toEur(v) })} unit={sign()} /><Num label="до" v={f.price_max && toCur(f.price_max)} set={(v) => set({ price_max: v && toEur(v) })} unit={sign()} /></div>
       <h3>Комнаты</h3>
       <div className="chips">{[[0.5, 'Студия'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']].map(([v, l]) => {
         const vals = v === 0.5 || v === 4 ? [v as number] : [v as number, (v as number) + 0.5]

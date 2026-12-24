@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { IconAdjustmentsHorizontal, IconBellPlus, IconClock, IconMap2, IconSearch, IconX } from '@tabler/icons-react'
-import { api, emptyFilters, filterCount, fromQuery, toQuery, type Card, type Filters } from '../api'
+import { api, emptyFilters, filterCount, fromQuery, toQuery, type Filters } from '../api'
+import { hit } from '../device'
+import { EndlessGrid, useEndless } from '../feed'
 import { FilterSheet, Seg } from '../Filters'
 import { errText, num, plural, readLS, writeLS } from '../lib'
 import { useStore } from '../store'
-import { Empty, Failed, FlatCard, FlatSkeleton, useTitle } from '../ui'
+import { Empty, Failed, useTitle } from '../ui'
 
 const SORTS = [['best', 'Сначала лучшие'], ['new', 'Сначала новые'], ['price_asc', 'Дешевле'], ['price_desc', 'Дороже'], ['price_m2', 'Цена за м²']]
 
@@ -16,17 +18,11 @@ export default function Search() {
   const [sp, setSp] = useSearchParams()
   const { f, sort } = useMemo(() => fromQuery(sp), [sp])
   const key = toQuery(f, sort)
-  const [items, setItems] = useState<Card[] | null>(null)
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-  const [err, setErr] = useState(false)
-  const [more, setMore] = useState(false)
   const [sheet, setSheet] = useState(false)
   const [text, setText] = useState(f.q || '')
   const [focus, setFocus] = useState(false)
   const [hist, setHist] = useState(() => readLS<string[]>('kvart_hist', []))
   const input = useRef<HTMLInputElement>(null)
-  const end = useRef<HTMLDivElement>(null)
 
   const go = (n: Filters, s = sort) => { setSp(new URLSearchParams(toQuery(n, s)), { replace: true }); writeLS('kvart_last', toQuery({ ...n, q: '' }, s)) }
   const submit = (q: string) => {
@@ -41,25 +37,9 @@ export default function Search() {
     if (id) api('/api/searches').then((r) => { const s = r.items.find((x: any) => String(x.id) === id); if (s) go({ ...emptyFilters(), ...s.filters }, 'new') }).catch(() => {})
   }, [sp.get('saved')]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const load = (p: number, signal?: AbortSignal) => api<{ items: Card[]; total: number }>('/api/search', { body: { filters: f, sort, page: p, limit: 24 }, signal })
-  useEffect(() => {
-    const ac = new AbortController()
-    setItems(null); setErr(false); setPage(1); setText(f.q || '')
-    load(1, ac.signal).then((r) => { setItems(r.items); setTotal(r.total) }).catch((e) => e.name !== 'AbortError' && setErr(true))
-    return () => ac.abort()
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!end.current || !items || items.length >= total) return
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting || more) return
-      setMore(true)
-      const was = key
-      load(page + 1).then((r) => { if (was === key) { setItems((x) => [...(x || []), ...r.items.filter((c) => !x?.some((y) => y.id === c.id))]); setPage(page + 1) } })
-        .catch((e) => toast(errText(e))).finally(() => setMore(false))
-    }, { rootMargin: '600px' })
-    io.observe(end.current)
-    return () => io.disconnect()
-  }, [items, total, more, page, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setText(f.q || ''); hit('search', key) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pop = useNavigationType() === 'POP'
+  const list = useEndless('s?' + key, (page, signal) => api('/api/search', { body: { filters: f, sort, page, limit: 24 }, signal }), pop)
 
   const n = filterCount(f)
   const save = () => need(() => api('/api/searches', { body: { filters: f } }).then(() => toast('Поиск сохранён. Сообщим о новых квартирах')).catch((e) => toast(e.message === 'limit' ? 'Можно сохранить до 20 поисков' : errText(e))))
@@ -78,13 +58,12 @@ export default function Search() {
         <button className="chip" onClick={() => nav(`/map?${key}`)}><IconMap2 size={18} />Карта</button>
         <button className="chip" onClick={save}><IconBellPlus size={18} />Сохранить поиск</button>
       </div>
-      <div className="sec"><h1 className="cnt">{items ? `${num(total)} ${plural(total, 'объявление', 'объявления', 'объявлений')}` : 'Ищем...'}</h1>
+      <div className="sec"><h1 className="cnt">{list.items ? `${num(list.total)} ${plural(list.total, 'объявление', 'объявления', 'объявлений')}` : 'Ищем...'}</h1>
         <select value={sort} onChange={(e) => go(f, e.target.value)} aria-label="Сортировка">{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-      {err ? <Failed retry={() => setSp(new URLSearchParams(key + '&t=' + Date.now()), { replace: true })} />
-        : items?.length === 0 ? (
+      {list.err && !list.items ? <Failed retry={list.retry} />
+        : list.items?.length === 0 ? (
           <Empty art="h_zh" title="Ничего не нашлось" text="Попробуйте убрать часть условий или поискать в соседнем районе."><button className="btn peach" onClick={() => go(emptyFilters(f.deal))}>Сбросить фильтры</button></Empty>
-        ) : <div className="grid">{items ? items.map((c, i) => <FlatCard key={c.id} c={c} i={i} />) : Array.from({ length: 8 }, (_, i) => <FlatSkeleton key={i} />)}{more && [0, 1].map((i) => <FlatSkeleton key={'m' + i} />)}</div>}
-      <div ref={end} />
+        ) : <EndlessGrid f={list} />}
       <FilterSheet open={sheet} onClose={() => setSheet(false)} value={f} apply={(x) => go(x)} />
     </main>
   )

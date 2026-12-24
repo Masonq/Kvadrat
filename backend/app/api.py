@@ -104,6 +104,16 @@ def need_admin(user: User = Depends(need_user)) -> User:
     return user
 
 
+def is_mod(u: User) -> bool:
+    return is_admin(u) or bool(u.is_mod)
+
+
+def need_mod(user: User = Depends(need_user)) -> User:
+    if not is_mod(user):
+        raise HTTPException(403, "admin")
+    return user
+
+
 def _session_for(db: Session, u: User) -> str:
     tok = secrets.token_urlsafe(32)
     db.add(AuthSession(token=tok, user_id=u.id))
@@ -128,7 +138,7 @@ def upsert_user(db: Session, tg: dict) -> User:
 
 def me_dict(u: User) -> dict:
     return {"id": u.id, "name": u.name, "username": u.username, "lang": u.lang,
-            "admin": is_admin(u), "email": u.email, "tg": u.tg_id is not None, "prefs": u.prefs or {}, "phone": u.phone, "bot": BOT_USERNAME, "role": u.role, "onboarded": bool(u.onboarded),
+            "admin": is_admin(u), "mod": is_mod(u), "email": u.email, "tg": u.tg_id is not None, "prefs": u.prefs or {}, "phone": u.phone, "bot": BOT_USERNAME, "role": u.role, "onboarded": bool(u.onboarded),
             "partner": bool(u.partner), "slug": u.slug, "avatar": u.avatar}
 
 
@@ -167,8 +177,9 @@ def auth_poll(code: str, db: Session = Depends(get_db)):
 
 
 @app.get("/api/me")
-def me(user: User | None = Depends(current_user)):
-    return {"user": me_dict(user) if user else None, "bot": BOT_USERNAME}
+def me(user: User | None = Depends(current_user), db: Session = Depends(get_db)):
+    from .more import eur_rsd
+    return {"user": me_dict(user) if user else None, "bot": BOT_USERNAME, "rate": eur_rsd(db)}
 
 
 class MePatch(BaseModel):
@@ -283,7 +294,7 @@ def listing(lid: int, lang: str = "ru", db: Session = Depends(get_db), user: Use
     x = db.get(Listing, lid)
     if not x:
         raise HTTPException(404)
-    mine = bool(user and (x.owner_id == user.id or is_admin(user)))
+    mine = bool(user and (x.owner_id == user.id or is_mod(user)))
     if x.source == "user" and x.status not in ("active", "closed") and not mine:
         raise HTTPException(404)
     if not x.is_canonical and x.group_id:
@@ -661,3 +672,5 @@ from .review import router as _review_router  # noqa: E402
 app.include_router(_engage_router)
 app.include_router(_kvart_router)
 app.include_router(_review_router)
+from .more import router as _more_router  # noqa: E402
+app.include_router(_more_router)

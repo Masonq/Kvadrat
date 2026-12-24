@@ -21,7 +21,7 @@ export interface Detail extends Card {
   translation?: { title: string; description: string }; can_translate: boolean; similar: Card[]
 }
 export interface User {
-  id: number; name: string | null; email: string | null; username: string | null; tg: boolean; admin: boolean; avatar: string | null; phone: string | null
+  id: number; name: string | null; email: string | null; username: string | null; tg: boolean; admin: boolean; mod: boolean; avatar: string | null; phone: string | null
   prefs: Record<string, boolean>
 }
 
@@ -87,7 +87,7 @@ export function toQuery(f: Filters, sort = 'best') {
   if (f.districts.length) p.set('d', f.districts.join('|'))
   if (f.rooms.length) p.set('r', f.rooms.join(','))
   if (f.amenities.length) p.set('a', f.amenities.join(','))
-  for (const [k, v] of [['pmin', f.price_min], ['pmax', f.price_max], ['mmin', f.m2_min], ['mmax', f.m2_max]] as const) if (v) p.set(k, String(v))
+  for (const [k, v] of [['pmin', f.price_min], ['pmax', f.price_max], ['mmin', f.m2_min], ['mmax', f.m2_max]] as const) if (v) p.set(k, String(+v.toFixed(2)))
   for (const k of FLAGS) if (f[k]) p.set(k, '1')
   if (f.polygon.length) p.set('poly', f.polygon.map((x) => x.map((n) => n.toFixed(5)).join(',')).join(';'))
   if (f.q) p.set('q', f.q)

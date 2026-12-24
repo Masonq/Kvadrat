@@ -183,3 +183,126 @@ def test_form_rules_and_filters(c):
     n = lambda **f: c.post("/api/count", json={"filters": {"deal": "sale", **f}}).json()["total"]
     assert n(amenities=["elevator"], direct=True, with_photo=True) == 1
     assert n(amenities=["elevator", "ac"]) == 0
+
+
+def admin(c):
+    h = user(c, "Админ")
+    c.post("/api/auth/admin", json={"code": "test-admin-code-123"}, headers=h)
+    return h
+
+
+def test_feed_is_endless_personal_and_never_repeats(c):
+    from app.db import session_scope
+    from app.models import Listing
+    with session_scope() as s:
+        for i in range(70):
+            s.add(Listing(source="t", source_id=f"feed{i}", url="x", deal="sale" if i % 3 == 0 else "rent", city="beograd", district="Zemun" if i % 5 == 0 else "Vračar",
+                          price=90000 if i % 3 == 0 else 500, m2=40, rooms=1.0, photos=["/a.webp"], active=True, is_canonical=True))
+    got, page, first = [], 1, None
+    while True:
+        r = c.post("/api/feed", json={"page": page, "limit": 20}).json()
+        first = first or r
+        got += [x["id"] for x in r["items"]]
+        if page >= r["pages"]:
+            break
+        page += 1
+    assert len(got) == len(set(got)) == first["total"] >= 70
+    assert {x["deal"] for x in first["items"]} == {"rent", "sale"}
+    assert {x["deal"] for x in c.post("/api/feed", json={"deal": "sale"}).json()["items"]} == {"sale"}
+    rent = c.post("/api/search", json={"filters": {"deal": "rent", "districts": ["Zemun"]}, "limit": 60}).json()["items"]
+    r = c.post("/api/feed", json={"deal": "rent", "liked": [rent[0]["id"]], "viewed": [rent[1]["id"]], "limit": 5}).json()
+    assert r["personal"] and {x["district"] for x in r["items"]} == {"Zemun"}
+    assert not {rent[0]["id"], rent[1]["id"]} & {x["id"] for x in r["items"]}     # what was already opened goes to the end
+
+
+def test_reviews_only_after_a_real_talk(c):
+    master, client, other, adm = user(c, "Мастер"), user(c, "Клиент"), user(c, "Чужой"), admin(c)
+    pid = c.post("/api/services/provider", json={"category": "painter", "name": "Пётр", "about": "Крашу стены аккуратно и быстро"}, headers=master).json()["id"]
+    c.post(f"/api/admin/providers/{pid}", json={"action": "approve"}, headers=adm)
+    u = f"/api/providers/{pid}/reviews"
+    assert c.post(u, json={"stars": 5}, headers=other).status_code == 403
+    chat = c.post("/api/chats", json={"topic": "provider", "id": pid}, headers=client).json()["id"]
+    c.post(f"/api/chats/{chat}", json={"client_id": "r1-000001", "text": "Здравствуйте"}, headers=client)
+    assert c.post(u, json={"stars": 5}, headers=client).status_code == 403          # the master has not answered yet
+    c.post(f"/api/chats/{chat}", json={"client_id": "r1-000002", "text": "Добрый день"}, headers=master)
+    assert c.post(u, json={"stars": 9}, headers=client).status_code == 400
+    assert c.post(u, json={"stars": 4, "text": "Хорошо"}, headers=client).status_code == 200
+    assert c.post(u, json={"stars": 5, "text": "Отлично"}, headers=client).status_code == 200    # the second one replaces the first
+    assert c.post(u, json={"stars": 5}, headers=master).status_code == 403
+    r = c.get(u, headers=client).json()
+    assert (r["avg"], r["n"], r["can"], r["items"][0]["mine"]) == (5.0, 1, True, True)
+    assert c.get("/api/services/painter").json()["items"][0]["avg"] == 5.0
+    assert c.delete(f"/api/reviews/{r['items'][0]['id']}", headers=other).status_code == 404
+    assert c.delete(f"/api/reviews/{r['items'][0]['id']}", headers=adm).status_code == 200
+
+
+def test_moderator_sees_only_moderation(c):
+    m, adm, own = user(c, "Модератор"), admin(c), user(c, "Хозяин")
+    uid = c.get("/api/me", headers=m).json()["user"]["id"]
+    assert c.get("/api/admin/queue", headers=m).status_code == 403
+    assert c.post(f"/api/admin/users/{uid}", json={"action": "mod"}, headers=adm).status_code == 200
+    lid = flat(c, own).json()["id"]
+    for p in ("queue", "panel", "providers"):
+        assert c.get("/api/admin/" + p, headers=m).status_code == 200, p
+    for p in ("users", "settings", "metrics", "requests"):
+        assert c.get("/api/admin/" + p, headers=m).status_code == 403, p
+    assert c.post(f"/api/admin/users/{uid}", json={"action": "ban"}, headers=m).status_code == 403
+    assert c.post(f"/api/admin/moderation/{lid}", json={"action": "ban"}, headers=m).status_code == 403
+    assert c.post(f"/api/admin/moderation/{lid}", json={"action": "approve"}, headers=m).status_code == 200
+
+
+def test_metrics(c):
+    kvart._hits.clear()
+    for who in ("a" * 16, "a" * 16, "b" * 16):
+        assert c.post("/api/hit", json={"who": who, "kind": "open"}).status_code == 200
+    c.post("/api/hit", json={"who": "a" * 16, "kind": "contact"})
+    assert c.post("/api/hit", json={"who": "a" * 16, "kind": "hack"}).status_code == 400
+    r = c.get("/api/admin/metrics?days=7", headers=admin(c)).json()
+    assert r["funnel"] == {"open": 2, "search": 0, "view": 0, "contact": 1}
+    assert len(r["days"]) == 7 and r["days"][-1]["visitors"] == 2 and r["days"][-1]["users"] > 0
+
+
+def test_push_addresses(c, monkeypatch, tmp_path):
+    from app import more
+    monkeypatch.setattr(more, "KEY_FILE", tmp_path / "k.pem")
+    k = c.get("/api/push/key").json()["key"]
+    assert len(k) == 87 and k == c.get("/api/push/key").json()["key"]
+    h = user(c, "Пуш")
+    ok = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "p256dh": "x" * 87, "auth": "y" * 22}
+    assert c.post("/api/push", json=ok, headers=h).status_code == 200
+    for bad in ("http://fcm.googleapis.com/x", "https://127.0.0.1/x", "https://fcm.googleapis.com.evil.rs/x", "https://a@fcm.googleapis.com/x", "https://evilpush.apple.com/x"):
+        assert c.post("/api/push", json={**ok, "endpoint": bad}, headers=h).status_code == 400, bad
+    assert c.post("/api/push/off", json={"endpoint": ok["endpoint"]}, headers=h).status_code == 200
+
+
+def test_push_is_encrypted_and_dead_browsers_are_forgotten(c, monkeypatch, tmp_path):
+    import base64
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    from sqlalchemy import func, select
+    from app import more
+    from app.db import session_scope
+    from app.models import PushSub
+    import requests
+    monkeypatch.setattr(more, "KEY_FILE", tmp_path / "k.pem")
+    b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")
+    pub = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    h = user(c, "Пуш2")
+    uid = c.get("/api/me", headers=h).json()["user"]["id"]
+    c.post("/api/push", json={"endpoint": "https://web.push.apple.com/zz", "p256dh": b64(pub), "auth": b64(b"0" * 16)}, headers=h)
+    sent, code = [], [201]
+
+    def post(self, url=None, data=None, headers=None, **kw):
+        sent.append((url, data, headers))
+        r = requests.Response()
+        r.status_code = code[0]
+        r._content = b""
+        return r
+    monkeypatch.setattr(requests.Session, "post", post)
+    monkeypatch.setattr(requests, "post", lambda url, **kw: post(None, url, **kw))
+    more._send(uid, {"title": "Привет", "body": "Текст", "url": "/"})
+    assert len(sent) == 1 and sent[0][0] == "https://web.push.apple.com/zz" and "Привет".encode() not in sent[0][1]
+    code[0] = 410
+    more._send(uid, {"title": "x"})
+    with session_scope() as s:
+        assert s.scalar(select(func.count()).select_from(PushSub).where(PushSub.user_id == uid)) == 0

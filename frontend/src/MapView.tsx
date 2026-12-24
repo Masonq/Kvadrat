@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { money, toCur } from './lib'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -20,6 +21,7 @@ const CENTER: Record<string, [number, number]> = { beograd: [20.4489, 44.8076], 
 
 function shortPrice(p: number | null) {
   if (p == null) return '—'
+  if (money.cur === 'rsd') { const v = toCur(p); return v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1).replace('.', ',')} млн` : `${Math.round(v / 1000)} тыс` }
   if (p >= 1_000_000) return `€${(p / 1_000_000).toFixed(p >= 10_000_000 ? 0 : 1)}M`
   if (p >= 10_000) return `€${Math.round(p / 1000)}k`
   return `€${Math.round(p).toLocaleString('de-DE')}`

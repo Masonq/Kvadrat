@@ -1,7 +1,15 @@
 import type { Card, Deal } from './api'
 
 export const num = (n: number) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ')
-export const price = (p: number | null) => (p == null ? 'Цена по запросу' : `${num(p)} €`)
+// everything is stored in euro; dinars are only shown
+export type Cur = 'eur' | 'rsd'
+export const money = { cur: 'eur' as Cur, rate: 117.2 }
+export const sign = () => (money.cur === 'rsd' ? 'дин' : '€')
+export const toCur = (eur: number) => (money.cur === 'rsd' ? eur * money.rate : eur)
+export const toEur = (v: number) => (money.cur === 'rsd' ? v / money.rate : v)
+const nice = (v: number) => (money.cur === 'eur' ? v : v >= 100000 ? Math.round(v / 1000) * 1000 : v >= 10000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10)
+export const sum = (eur: number) => `${num(nice(toCur(eur)))} ${sign()}`
+export const price = (p: number | null) => (p == null ? 'Цена по запросу' : sum(p))
 export const per = (d: Deal) => ({ rent: '/мес', daily: '/сутки', sale: '' })[d]
 export const dealName = (d: Deal) => ({ rent: 'Аренда', daily: 'Посуточно', sale: 'Продажа' })[d]
 
@@ -57,7 +65,7 @@ export function errText(e: unknown) {
     description: 'Описание слишком короткое (минимум 50 символов)', contacts: 'Укажите телефон или Telegram', location: 'Выберите адрес в Белграде или Нови-Саде',
     'not an image': 'Это не фотография', 'too small': 'Фото слишком маленькое', 'too big': 'Фото больше 20 МБ', wait: 'Поднимать можно раз в сутки',
     provider: 'Отвечать на заявки могут только мастера с проверенной анкетой', self: 'Это ваше объявление', blocked: 'Переписка закрыта', code: 'Код не подошёл', reason: 'Выберите причину',
-    fields: 'Заполните все поля', auth: 'Сессия истекла. Войдите снова',
+    fields: 'Заполните все поля', review: 'Отзыв можно оставить после переписки с мастером', auth: 'Сессия истекла. Войдите снова',
   }
   return M[x.message || ''] || 'Что-то пошло не так. Попробуйте ещё раз'
 }

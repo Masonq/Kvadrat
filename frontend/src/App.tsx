@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { IconHeart, IconMail, IconPlus, IconSearch } from '@tabler/icons-react'
+import { useScrollMemory } from './feed'
 import { useStore } from './store'
 import { Art, Empty } from './ui'
 import Home from './pages/Home'
@@ -45,7 +46,7 @@ const FULL = /^\/(chats\/|post|login|admin|map)/
 export default function App() {
   const l = useLocation()
   const nav = useNavigate()
-  useEffect(() => { if (!l.hash) window.scrollTo(0, 0) }, [l.pathname]) // eslint-disable-line react-hooks/exhaustive-deps
+  useScrollMemory()
   const full = FULL.test(l.pathname)
   return (
     <div className={`app ${full ? 'full' : ''}`}>

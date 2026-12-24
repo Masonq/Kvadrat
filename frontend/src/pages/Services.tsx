@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { IconArrowRight, IconChevronDown, IconMessageCircleFilled, IconPhoneFilled, IconPlus, IconTrash, IconHeartFilled } from '@tabler/icons-react'
+import { IconArrowRight, IconChevronDown, IconMessageCircleFilled, IconPhoneFilled, IconPlus, IconTrash, IconHeartFilled, IconStarFilled } from '@tabler/icons-react'
 import { api, upload } from '../api'
+import { hit } from '../device'
 import { CATS, ago, catName, errText, plural } from '../lib'
 import { useStore } from '../store'
-import { Art, Avatar, Btn, Empty, Failed, Field, Top, useLoad, useTitle } from '../ui'
+import { Art, Avatar, Btn, Empty, Failed, Field, Sheet, Top, useLoad, useTitle } from '../ui'
 
 export function Services() {
   useTitle('Услуги')
@@ -34,15 +35,46 @@ export function Category() {
   const c = CATS.find((x) => x.id === cat)
   useTitle(catName(cat))
   const { d, err, reload } = useLoad<{ items: any[] }>(() => api(`/api/services/${cat}`), [cat])
+  const [rev, setRev] = useState<any>(null)
   const write = (id: number) => need(async () => { try { nav(`/chats/${(await api('/api/chats', { body: { topic: 'provider', id } })).id}`) } catch (e) { toast(errText(e)) } })
   return (
     <main className="page narrow"><Top title={catName(cat)} back="/services" />
       {c && <div className={`cat-h ${c.tone}`}><Art n={c.art} /><span>{c.text}<Link className="btn coral" to={`/services/request?cat=${cat}`}>Оставить заявку</Link></span></div>}
       {err ? <Failed retry={reload} /> : !d ? [0, 1].map((i) => <div key={i} className="mine sk" />) : !d.items.length ? <Empty art="s_plant" title="Мастеров пока нет" text="Оставьте заявку: её увидят мастера, когда появятся в этом разделе."><Link className="btn mint" to={`/services/provider?cat=${cat}`}>Я мастер</Link></Empty>
         : d.items.map((p) => (
-          <article key={p.id} className="master"><div><Avatar src={p.photo} name={p.name} size={64} /><span><b>{p.name}</b>{p.area && <small>{p.area}</small>}{p.price && <strong>{p.price}</strong>}</span></div><p>{p.about}</p>
-            {user?.id !== p.user_id && <div className="two">{p.phone && <a className="btn peach" href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}><IconPhoneFilled size={20} />Позвонить</a>}<button className="btn mint" onClick={() => write(p.id)}><IconMessageCircleFilled size={20} />Написать</button></div>}</article>))}
+          <article key={p.id} className="master"><div><Avatar src={p.photo} name={p.name} size={64} /><span><b>{p.name}</b>
+            <button className="rate" onClick={() => setRev(p)}>{p.reviews ? <><IconStarFilled size={16} />{String(p.avg).replace('.', ',')} · {p.reviews} {plural(p.reviews, 'отзыв', 'отзыва', 'отзывов')}</> : 'Отзывов пока нет'}</button>
+            {p.area && <small>{p.area}</small>}{p.price && <strong>{p.price}</strong>}</span></div><p>{p.about}</p>
+            {user?.id !== p.user_id && <div className="two">{p.phone && <a className="btn peach" href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} onClick={() => hit('contact', `m${p.id}`)}><IconPhoneFilled size={20} />Позвонить</a>}<button className="btn mint" onClick={() => write(p.id)}><IconMessageCircleFilled size={20} />Написать</button></div>}</article>))}
+      <Reviews p={rev} onClose={() => setRev(null)} changed={reload} />
     </main>
+  )
+}
+
+const Stars = ({ n, set }: { n: number; set?: (n: number) => void }) => <span className={`stars ${set ? 'big' : ''}`} role={set ? 'radiogroup' : 'img'} aria-label={set ? 'Оценка' : `${n} из 5`}>{[1, 2, 3, 4, 5].map((x) => (set
+  ? <button key={x} type="button" role="radio" aria-checked={n === x} aria-label={`${x} из 5`} className={x <= n ? 'on' : ''} onClick={() => set(x)}><IconStarFilled size={34} /></button>
+  : <IconStarFilled key={x} size={16} className={x <= n ? 'on' : ''} />))}</span>
+
+function Reviews({ p, onClose, changed }: { p: any; onClose: () => void; changed: () => void }) {
+  const { toast, user } = useStore()
+  const [d, setD] = useState<any>(null)
+  const [err, setErr] = useState(false)
+  const [f, setF] = useState({ stars: 0, text: '' })
+  const [busy, setBusy] = useState(false)
+  const load = () => { setErr(false); return api(`/api/providers/${p.id}/reviews`).then((r) => { setD(r); const m = r.items.find((x: any) => x.mine); setF({ stars: m?.stars || 0, text: m?.text || '' }) }).catch(() => setErr(true)) }
+  useEffect(() => { if (p) { setD(null); load() } }, [p]) // eslint-disable-line react-hooks/exhaustive-deps
+  const run = async (g: () => Promise<any>, ok: string) => { setBusy(true); try { await g(); toast(ok); await load(); changed() } catch (e) { toast(errText(e)) } finally { setBusy(false) } }
+  const mine = d?.items.some((x: any) => x.mine)
+  return (
+    <Sheet open={!!p} onClose={onClose} title="Отзывы">
+      {err ? <Failed retry={load} /> : !d ? <div className="mine sk" /> : <>
+        {d.n > 0 && <div className="avg"><b>{String(d.avg).replace('.', ',')}</b><span><Stars n={Math.round(d.avg)} /><small>{d.n} {plural(d.n, 'отзыв', 'отзыва', 'отзывов')}</small></span></div>}
+        {d.can ? <form className="revf" onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/providers/${p.id}/reviews`, { body: f }), 'Спасибо за отзыв') }}><h3>{mine ? 'Ваш отзыв' : 'Оцените работу'}</h3><Stars n={f.stars} set={(stars) => setF({ ...f, stars })} />
+          <textarea rows={3} maxLength={1000} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} placeholder="Что понравилось, что нет" aria-label="Текст отзыва" /><Btn busy={busy} disabled={!f.stars}>{mine ? 'Обновить отзыв' : 'Отправить отзыв'}</Btn></form>
+          : <p className="soft">Отзыв могут оставить те, кто переписывался с мастером на Kvart.</p>}
+        {d.items.map((r: any) => <article className="rev" key={r.id}><div><b>{r.by}</b><Stars n={r.stars} /></div>{r.text && <p>{r.text}</p>}<small className="soft">{ago(r.at)}{(r.mine || user?.mod) && <button className="linkb" onClick={() => run(() => api(`/api/reviews/${r.id}`, { method: 'DELETE' }), 'Отзыв удалён')}>Удалить</button>}</small></article>)}
+      </>}
+    </Sheet>
   )
 }
 

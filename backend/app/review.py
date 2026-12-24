@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from .api import MEDIA, card, need_admin
+from .api import MEDIA, card, need_admin, need_mod
 from .db import get_db
 from .geo import fold
 from .models import DupCheck, Listing, Report, Setting, User, now
@@ -122,7 +122,7 @@ def warnings(x: Listing, cfg: dict, med: dict, dups: list) -> list[str]:
 
 
 @router.get("/api/admin/queue")
-def queue(show: str = "wait", admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def queue(show: str = "wait", admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     """wait: own flats to check · old: waiting over 12 h · reports: with complaints · parsed: collected from other sites."""
     q = select(Listing)
     if show in ("wait", "old"):
@@ -164,7 +164,7 @@ class Decision(BaseModel):
 
 
 @router.post("/api/admin/dups/{did}")
-def dup_decide(did: int, body: Decision, admin: User = Depends(need_admin), db: Session = Depends(get_db)):
+def dup_decide(did: int, body: Decision, admin: User = Depends(need_mod), db: Session = Depends(get_db)):
     d = db.get(DupCheck, did)
     if not d or d.decision:
         raise HTTPException(404)
