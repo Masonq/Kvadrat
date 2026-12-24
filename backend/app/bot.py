@@ -89,7 +89,7 @@ def handle_cb(cb: dict):
             _, act, lid = data.split(":")
             x = db.get(Listing, int(lid))
             done = bool(x) and moderate_listing(db, x, "approve" if act == "ok" else "reject")
-            note = ("✅ Odobreno" if act == "ok" else "❌ Odbijeno") if done else "Već obrađeno"
+            note = ("✅ Одобрено" if act == "ok" else "❌ Отклонено") if done else "Уже обработано"
             tgapi.call("answerCallbackQuery", callback_query_id=cb["id"], text=note)
             if msg:
                 tgapi.call("editMessageText", chat_id=msg["chat"]["id"], message_id=msg["message_id"],
@@ -106,7 +106,7 @@ def main():
             time.sleep(3600)
     me = tgapi.call("getMe") or {}
     log.info("bot @%s", (me.get("result") or {}).get("username"))
-    tgapi.call("setChatMenuButton", menu_button={"type": "web_app", "text": "Kvadrat", "web_app": {"url": SITE_URL + "/"}})
+    tgapi.call("setChatMenuButton", menu_button={"type": "web_app", "text": "Kvart", "web_app": {"url": SITE_URL + "/"}})
     tgapi.call("deleteWebhook")
     offset = 0
     while True:

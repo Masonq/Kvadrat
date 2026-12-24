@@ -79,7 +79,7 @@ def run(s: Session, max_sends: int = 300) -> dict:
             continue
         for ss in searches:
             u = users.get(ss.user_id)
-            if not u or u.bot_blocked or x.first_seen < ss.created_at:
+            if not u or not u.tg_id or u.bot_blocked or x.first_seen < ss.created_at:
                 continue
             try:
                 f = Filters(**ss.filters)

@@ -1,68 +1,26 @@
-import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
-import { useNavigate } from 'react-router-dom'
-import { activeFilterCount, emptyFilters, filtersToQuery, queryToFilters, type Deal, type Filters } from '../api'
-import { useStore } from '../store'
-import { MapView } from '../components/MapView'
-import { Logo, Sheet, useSlide } from '../components/ui'
-import { IconAdjustmentsHorizontal } from '@tabler/icons-react'
-import { fmt } from '../i18n'
-import { DeskNav } from '../components/Chrome'
-import { FilterPanel, useCount } from '../components/FilterPanel'
-import { num } from '../format'
+import { useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { IconAdjustmentsHorizontal, IconList } from '@tabler/icons-react'
+import { filterCount, fromQuery, toQuery, type Filters } from '../api'
+import { FilterSheet } from '../Filters'
+import { MapView } from '../MapView'
+import { Top, useTitle } from '../ui'
 
-/** Full-screen map with the same filters as the feed. */
 export default function MapPage() {
-  const [slide, arm] = useSlide()
-  const { t, city } = useStore()
+  useTitle('Карта')
   const nav = useNavigate()
-  const read = (): Filters => {
-    try {
-      const s = localStorage.getItem('kv_feed')
-      if (s) return queryToFilters(s).f
-    } catch { /* */ }
-    return emptyFilters('rent', city)
-  }
-  // filters live in state so a new zone/deal applies instantly (no re-entry needed)
-  const [f, setF] = useState<Filters>(read)
-  useEffect(() => { setF(read()) }, [city]) // eslint-disable-line react-hooks/exhaustive-deps
-  const n = useCount(f)
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<Filters>(f)
-  const dn = useCount(open ? draft : f)
-  const nF = activeFilterCount(f)
-  const apply = (nf: Filters) => {
-    try { localStorage.setItem('kv_feed', filtersToQuery(nf)) } catch { /* */ }
-    setF(nf)
-  }
+  const [sp, setSp] = useSearchParams()
+  const { f, sort } = useMemo(() => fromQuery(sp), [sp])
+  const [sheet, setSheet] = useState(false)
+  const go = (n: Filters) => setSp(new URLSearchParams(toQuery(n, sort)), { replace: true })
+  const n = filterCount(f)
   return (
-    <div className="map-page">
-      <aside className="feed-rail"><Logo /><DeskNav /></aside>
-      <div className="map-page-map">
-        <MapView f={f} onPolygon={(p) => apply({ ...f, polygon: p })} accent="#ff2d55" />
-        <div className="map-page-top">
-          <div className="feed-tabs">
-            {(['rent', 'daily', 'sale'] as Deal[]).map((d) => (
-              <button key={d} className={f.deal === d ? 'on' : ''} onClick={() => { arm(); apply({ ...f, deal: d, price_min: null, price_max: null }) }}>
-                {t[`deal_${d}`]}{f.deal === d && (slide ? <motion.i layoutId={`map-tab-${slide}`} className="tabline" transition={{ type: 'spring', stiffness: 500, damping: 36 }} /> : <i className="tabline" />)}
-              </button>
-            ))}
-          </div>
-          <button className="feed-filter map-page-filter" onClick={() => { setDraft(f); setOpen(true) }} aria-label={t.filters}>
-            <IconAdjustmentsHorizontal size={22} />{nF > 0 && <i>{nF}</i>}
-          </button>
-          {n != null && <button className="map-page-count tnum" onClick={() => nav(`/?${filtersToQuery(f)}`)}>{num(n)} → {t.nav_feed}</button>}
-        </div>
-      </div>
-      <Sheet open={open} onClose={() => setOpen(false)} title={t.filters}
-        footer={<>
-          <button className="btn btn-ghost" style={{ flex: 'none' }} onClick={() => setDraft(emptyFilters(draft.deal, draft.city))}>{t.clear}</button>
-          <button className="btn btn-primary" onClick={() => { apply(draft); setOpen(false) }}>
-            {dn == null ? t.apply : fmt(t.show_n, num(dn))}
-          </button>
-        </>}>
-        <FilterPanel f={draft} set={setDraft} />
-      </Sheet>
-    </div>
+    <main className="mapp">
+      <Top title="Карта" back={`/search?${toQuery(f, sort)}`} right={<>
+        <button className={`round ${n ? 'on' : ''}`} aria-label="Фильтры" onClick={() => setSheet(true)}><IconAdjustmentsHorizontal size={22} />{n > 0 && <i>{n}</i>}</button>
+        <button className="round" aria-label="Списком" onClick={() => nav(`/search?${toQuery(f, sort)}`)}><IconList size={22} /></button></>} />
+      <MapView f={f} onPolygon={(polygon) => go({ ...f, polygon })} />
+      <FilterSheet open={sheet} onClose={() => setSheet(false)} value={f} apply={go} />
+    </main>
   )
 }

@@ -47,7 +47,7 @@ def _chat(messages: list[dict], max_tokens: int = 900, json_mode: bool = False) 
     try:
         r = httpx.post(
             "https://openrouter.ai/api/v1/chat/completions",
-            headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "X-Title": "Kvadrat"},
+            headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "X-Title": "Kvart"},
             json=body, timeout=60,
         )
         if r.status_code != 200:
@@ -125,7 +125,7 @@ def _mymemory(text: str, target: str, source: str) -> str | None:
     try:
         for c in _chunks(text, 480):
             r = httpx.get("https://api.mymemory.translated.net/get",
-                          params={"q": c, "langpair": f"{source}|{target}", "de": "kvadrat.rs@gmail.com"}, timeout=20)
+                          params={"q": c, "langpair": f"{source}|{target}", "de": "kvart.rs@gmail.com"}, timeout=20)
             j = r.json()
             if r.status_code != 200 or int(j.get("responseStatus") or 0) != 200:
                 STATUS["mymemory"] = {"ok": False, "code": j.get("responseStatus"), "msg": str(j.get("responseDetails"))[:200]}

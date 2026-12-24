@@ -11,7 +11,7 @@ def env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
-DATABASE_URL = env("DATABASE_URL", "postgresql+psycopg://kvadrat:kvadrat@localhost/kvadrat")
+DATABASE_URL = env("DATABASE_URL", "postgresql+psycopg://kvart:kvart@localhost/kvart")
 BOT_TOKEN = env("BOT_TOKEN")
 BOT_USERNAME = env("BOT_USERNAME").lstrip("@")
 SITE_URL = env("SITE_URL", "http://localhost:5173").rstrip("/")
@@ -22,6 +22,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 )
+ADMIN_CODE = env("ADMIN_CODE")
 REPORTS_DIR = ROOT / "reports"
 
 CITIES = {"beograd": "Beograd", "novi-sad": "Novi Sad"}

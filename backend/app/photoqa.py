@@ -26,7 +26,7 @@ from .models import Listing
 log = logging.getLogger("photoqa")
 MAX_CHECK = 8
 STOCK_MIN_GROUPS = 3      # the same picture on 3+ different apartments = agency banner / logo / stock
-UA = {"User-Agent": "Mozilla/5.0 (KvadratBot photo check)"}
+UA = {"User-Agent": "Mozilla/5.0 (KvartBot photo check)"}
 
 try:
     from pillow_heif import register_heif_opener

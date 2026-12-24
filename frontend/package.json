@@ -1,24 +1,13 @@
 {
-  "name": "frontend",
+  "name": "kvart",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
-  },
+  "scripts": { "dev": "vite", "build": "tsc -b && vite build", "preview": "vite preview" },
   "dependencies": {
-    "@dnd-kit/core": "^6.3.1",
-    "@dnd-kit/sortable": "^10.0.0",
-    "@dnd-kit/utilities": "^3.2.2",
-    "@fontsource-variable/onest": "^5.3.1",
-    "@fontsource-variable/playfair-display": "^5.3.0",
-    "@fontsource-variable/unbounded": "^5.3.0",
+    "@fontsource-variable/nunito": "^5.3.0",
+    "@fontsource/caveat": "^5.3.0",
     "@tabler/icons-react": "^3.53.0",
-    "gsap": "^3.15.1",
-    "lenis": "^1.3.29",
     "maplibre-gl": "^6.20.0",
     "motion": "^14.14.0",
     "react": "^19.3.1",
@@ -30,7 +19,6 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   }

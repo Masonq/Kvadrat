@@ -86,7 +86,7 @@ def parse_text(text: str, default_city: str | None = None, default_deal: str | N
             # "70€ за ночь" without daily keyword
             out["deal"] = "daily"
 
-    m = re.search(NUM + r"\s*(?:m2|m²|kv\.?\s*m|kvm|kvadrat|kv\b|metara|sq\.?\s*m|sqm|kvadratn)", f)
+    m = re.search(NUM + r"\s*(?:m2|m²|kv\.?\s*m|kvm|kvart|kv\b|metara|sq\.?\s*m|sqm|kvartn)", f)
     if not m:
         # "45м + 40м терраса", "площадь 45 м": bare metres, but not distances ("500 м до метро")
         m = re.search(r"(?:ploscad\w*\s*:?\s*)?\b(\d{2,3})\s*m\b(?!\s*(?:do|ot|od|from|to|peske|pesk|hod))", f)

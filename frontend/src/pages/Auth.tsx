@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { IconBrandTelegram } from '@tabler/icons-react'
+import { api } from '../api'
+import { Seg } from '../Filters'
+import { errText } from '../lib'
+import { useStore } from '../store'
+import { Art, Btn, Field, Top, useTitle } from '../ui'
+
+export default function Auth() {
+  useTitle('Вход')
+  const nav = useNavigate()
+  const back = (useLocation().state as { back?: string } | null)?.back || '/profile'
+  const { user, signIn, bot, toast } = useStore()
+  const [mode, setMode] = useState('in')
+  const [f, setF] = useState({ email: '', password: '', name: '', agree: false })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [wait, setWait] = useState<{ code: string; url: string } | null>(null)
+  const poll = useRef(0)
+  useEffect(() => {
+    if (!wait) return
+    poll.current = window.setInterval(async () => {
+      try { const r = await api(`/api/auth/poll?code=${wait.code}`); if (r.token) { clearInterval(poll.current); await signIn(r.token, r.user); nav(back, { replace: true }) } }
+      catch (e: any) { if (e.status) { clearInterval(poll.current); setWait(null); toast('Ссылка устарела. Попробуйте ещё раз') } }
+    }, 2000)
+    return () => clearInterval(poll.current)
+  }, [wait]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (user) return <Navigate to={back} replace />
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true); setErr('')
+    try { const r = await api(mode === 'in' ? '/api/auth/login' : '/api/auth/register', { body: f }); await signIn(r.token, r.user); nav(back, { replace: true }) }
+    catch (x) { setErr(errText(x)) } finally { setBusy(false) }
+  }
+  const tg = async () => { try { const r = await api('/api/auth/start', { method: 'POST' }); setWait(r); window.open(r.url, '_blank') } catch (x) { toast(errText(x)) } }
+  return (
+    <main className="page narrow">
+      <Top title={mode === 'in' ? 'С возвращением' : 'Давайте знакомиться'} back="/" />
+      <Art n="s_bunny" w={150} className="mid sway" />
+      <Seg value={mode} set={(m) => { setMode(m); setErr('') }} items={[['in', 'Вход'], ['up', 'Регистрация']]} />
+      <form className="form" onSubmit={send}>
+        {mode === 'up' && <Field label="Как вас зовут"><input autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>}
+        <Field label="Почта"><input type="email" autoComplete="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
+        <Field label="Пароль" hint={mode === 'up' ? 'Минимум 8 символов' : undefined}><input type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
+        {mode === 'up' && <label className="agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>Я согласен с <Link to="/legal/terms">Пользовательским соглашением</Link> и <Link to="/legal/privacy">Политикой конфиденциальности</Link></span></label>}
+        {err && <p className="error" role="alert">{err}</p>}
+        <Btn busy={busy} disabled={mode === 'up' && !f.agree}>{mode === 'in' ? 'Войти' : 'Создать аккаунт'}</Btn>
+      </form>
+      {bot && <><p className="or">или</p><button className="btn mint wide" onClick={tg}><IconBrandTelegram size={22} />{wait ? 'Ждём подтверждения в Telegram...' : 'Войти через Telegram'}</button></>}
+    </main>
+  )
+}

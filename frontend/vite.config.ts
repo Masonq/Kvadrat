@@ -7,9 +7,9 @@ export default defineConfig({
   server: {
     host: true,
     proxy: {
-      '/api': 'http://127.0.0.1:8113',
-      '/media': 'http://127.0.0.1:8113',
-      '/embed': 'http://127.0.0.1:8113',
+      '/api': 'http://127.0.0.1:8114',
+      '/media': 'http://127.0.0.1:8114',
+      '/embed': 'http://127.0.0.1:8114',
     },
   },
   build: {

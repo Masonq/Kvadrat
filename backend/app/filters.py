@@ -4,12 +4,15 @@ from __future__ import annotations
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 
 from .geo import fold, point_in_polygon
 from .models import Listing
 
 BELOW_MARKET = -7.0  # % below district median
+
+
+AMENITIES = ("elevator", "parking", "terrace", "ac", "pets")
 
 
 class Filters(BaseModel):
@@ -26,9 +29,11 @@ class Filters(BaseModel):
     furnished: list[str] = Field(default_factory=list)  # yes | semi | no
     pets: bool = False
     owner: bool = False
-    direct: bool = False      # only flats posted on Kvadrat by owners / agents
+    direct: bool = False      # only flats posted on Kvart by owners / agents
     below_market: bool = False
     exact_geo: bool = False
+    amenities: list[str] = Field(default_factory=list)   # keys of AMENITIES, all of them must be there
+    with_photo: bool = False
     polygon: list[list[float]] = Field(default_factory=list)  # [[lng, lat], ...]
     q: str = ""
 
@@ -91,6 +96,11 @@ def sql_conditions(f: Filters) -> list[Any]:
         c.append(L.source == "user")
     if f.below_market:
         c.append(L.market_delta <= BELOW_MARKET)
+    for a in f.amenities:
+        if a in AMENITIES:
+            c.append(getattr(L, a).is_(True))
+    if f.with_photo:
+        c.append(func.jsonb_array_length(L.photos) > 0)
     if f.exact_geo:
         c.append(L.geo_exact.is_(True))
     bb = f.bbox()
@@ -142,6 +152,10 @@ def matches(x: Listing, f: Filters) -> bool:
     if f.direct and x.source != "user":
         return False
     if f.below_market and (x.market_delta is None or x.market_delta > BELOW_MARKET):
+        return False
+    if any(a in AMENITIES and getattr(x, a) is not True for a in f.amenities):
+        return False
+    if f.with_photo and not x.photos:
         return False
     if f.exact_geo and not x.geo_exact:
         return False

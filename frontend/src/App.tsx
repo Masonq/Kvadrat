@@ -1,94 +1,68 @@
-import { lazy, Suspense, useEffect } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { StoreProvider, useStore } from './store'
-import { BottomNav, Header } from './components/Chrome'
-import { Toast } from './components/ui'
-import { ScrollTrigger, scrollTop, useSmoothScroll } from './motion'
-import { initTg } from './tg'
-import Feed from './pages/Feed'
-import { Onboarding } from './components/Onboarding'
-import { LoginSheet, OnboardSheet } from './components/Auth'
-
-const Search = lazy(() => import('./pages/Search'))
-const Listing = lazy(() => import('./pages/Listing'))
-const Favorites = lazy(() => import('./pages/Favorites'))
-const Profile = lazy(() => import('./pages/Profile'))
-const Districts = lazy(() => import('./pages/Info').then((m) => ({ default: m.Districts })))
-const Faq = lazy(() => import('./pages/Info').then((m) => ({ default: m.Faq })))
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
+import { IconHeart, IconMail, IconPlus, IconSearch } from '@tabler/icons-react'
+import { useStore } from './store'
+import { Art, Empty } from './ui'
+import Home from './pages/Home'
+import Search from './pages/Search'
+import Auth from './pages/Auth'
+import { Category, ProviderForm, Request, Services, ServicesMine } from './pages/Services'
+import { Article, Articles, Legal, Onboarding } from './pages/Info'
+import { Favorites, My, Notices, Profile, Searches, Settings } from './pages/Me'
+const Flat = lazy(() => import('./pages/Flat'))
 const MapPage = lazy(() => import('./pages/MapPage'))
 const Post = lazy(() => import('./pages/Post'))
-const My = lazy(() => import('./pages/My'))
-const Partner = lazy(() => import('./pages/Partner'))
-const Agent = lazy(() => import('./pages/Agent'))
-const Privacy = lazy(() => import('./pages/Legal').then((m) => ({ default: () => <m.LegalPage kind="privacy" /> })))
-const Terms = lazy(() => import('./pages/Legal').then((m) => ({ default: () => <m.LegalPage kind="terms" /> })))
-const Admin = lazy(() => import('./pages/Info').then((m) => ({ default: m.Admin })))
+const Admin = lazy(() => import('./pages/Admin'))
+const Chats = lazy(() => import('./pages/Chats').then((m) => ({ default: m.Chats })))
+const Chat = lazy(() => import('./pages/Chats').then((m) => ({ default: m.Chat })))
 
-function Shell() {
-  const loc = useLocation()
-  const { toastMsg } = useStore()
-  useSmoothScroll()
-
-  useEffect(() => {
-    if (!loc.pathname.startsWith('/search') && loc.pathname !== '/') scrollTop()
-    const id = requestAnimationFrame(() => ScrollTrigger.refresh())
-    return () => cancelAnimationFrame(id)
-  }, [loc.pathname])
-
-  const route = loc.pathname === '/' ? 'feed' : loc.pathname.split('/')[1] === 'l' ? 'listing' : loc.pathname.split('/')[1]
-  const immersive = route === 'feed' || route === 'map' || route === 'listing'
-  useEffect(() => { document.body.className = `route-${route}${immersive ? ' immersive' : ''}` }, [route, immersive])
-
+const Load = () => <div className="page"><i className="sk ln w40" /><div className="mine sk" /><div className="mine sk" /></div>
+function Mine({ children }: { children: ReactNode }) {
+  const { user, ready } = useStore()
+  const l = useLocation()
+  if (!ready) return <Load />
+  return user ? children : <Navigate to="/login" replace state={{ back: l.pathname + l.search }} />
+}
+function Prefilled() {
+  const { user, ready } = useStore()
+  return ready ? <Settings key={user?.id || 0} /> : <Load />
+}
+const NAV = [['/', 'Главная'], ['/search', 'Поиск'], ['/chats', 'Сообщения'], ['/favorites', 'Избранное'], ['/profile', 'Профиль']]
+function Icon({ i }: { i: number }) {
+  return i === 0 ? <Art n="t_home" /> : i === 1 ? <IconSearch size={26} className="green" /> : i === 2 ? <IconMail size={26} /> : i === 3 ? <IconHeart size={26} /> : <Art n="t_prof" />
+}
+function Nav() {
+  const { badges } = useStore()
   return (
-    <>
-      {!immersive && <Header />}
-      <Suspense fallback={<div style={{ minHeight: '100dvh' }} />}>
-        <Routes>
-          <Route path="/" element={<Feed />} />
-          <Route path="/map" element={<MapPage />} />
-          <Route path="/search" element={<Search />} />
-          <Route path="/l/:id" element={<Listing />} />
-          <Route path="/favorites" element={<Favorites />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/districts" element={<Districts />} />
-          <Route path="/faq" element={<Faq />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/post" element={<Post />} />
-          <Route path="/post/:id" element={<Post />} />
-          <Route path="/my" element={<My />} />
-          <Route path="/partner" element={<Partner />} />
-          <Route path="/a/:slug" element={<Agent />} />
-          <Route path="/privacy" element={<Privacy />} />
-          <Route path="/terms" element={<Terms />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-      <BottomNav />
-      <Toast msg={toastMsg} />
-      <Onboarding />
-      <LoginSheet />
-      <OnboardSheet />
-    </>
+    <nav className="nav" aria-label="Меню"><Link to="/" className="logo"><Art n="h_zh" />Kvart</Link>
+      {NAV.map(([to, l], i) => <NavLink key={to} to={to} end={to === '/'}>{({ isActive }) => <>{isActive && <motion.i layoutId="nav" className="nav-on" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}<span className="nav-i"><Icon i={i} />{i === 2 && badges.chats > 0 && <em aria-label={`Новых: ${badges.chats}`} />}</span><span>{l}</span></>}</NavLink>)}
+      <Link to="/services" className="dsk">Услуги</Link><Link to="/post" className="btn peach dsk">Разместить</Link></nav>
   )
 }
+const FULL = /^\/(chats\/|post|login|admin|map)/
 
 export default function App() {
-  useEffect(() => {
-    initTg()
-    try { const r = new URLSearchParams(location.search).get('ref'); if (r && /^[\w-]{3,40}$/.test(r)) localStorage.setItem('kv_ref', r) } catch { /* */ }
-  }, [])
-  // warm the other screens' code so switching tabs never shows an empty page while a chunk downloads
-  useEffect(() => {
-    const t = setTimeout(() => {
-      import('./pages/Favorites'); import('./pages/Profile'); import('./pages/MapPage'); import('./pages/Listing'); import('./pages/Search')
-    }, 1200)
-    return () => clearTimeout(t)
-  }, [])
+  const l = useLocation()
+  const nav = useNavigate()
+  useEffect(() => { if (!l.hash) window.scrollTo(0, 0) }, [l.pathname]) // eslint-disable-line react-hooks/exhaustive-deps
+  const full = FULL.test(l.pathname)
   return (
-    <BrowserRouter>
-      <StoreProvider>
-        <Shell />
-      </StoreProvider>
-    </BrowserRouter>
+    <div className={`app ${full ? 'full' : ''}`}>
+      <motion.div key={l.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="view">
+        <Suspense fallback={<Load />}><Routes>
+          <Route path="/" element={<Home />} /><Route path="/search" element={<Search />} /><Route path="/map" element={<MapPage />} /><Route path="/l/:id" element={<Flat />} />
+          <Route path="/services" element={<Services />} /><Route path="/services/mine" element={<Mine><ServicesMine /></Mine>} /><Route path="/services/request" element={<Mine><Request /></Mine>} /><Route path="/services/provider" element={<Mine><ProviderForm /></Mine>} /><Route path="/services/:cat" element={<Category />} />
+          <Route path="/chats" element={<Mine><Chats /></Mine>} /><Route path="/chats/:id" element={<Mine><Chat /></Mine>} /><Route path="/favorites" element={<Favorites />} />
+          <Route path="/profile" element={<Profile />} /><Route path="/my" element={<Mine><My /></Mine>} /><Route path="/post" element={<Mine><Post key="new" /></Mine>} /><Route path="/post/:id" element={<Mine><Post key="edit" /></Mine>} />
+          <Route path="/notices" element={<Mine><Notices /></Mine>} /><Route path="/searches" element={<Mine><Searches /></Mine>} /><Route path="/settings" element={<Prefilled />} /><Route path="/login" element={<Auth />} />
+          <Route path="/articles" element={<Articles />} /><Route path="/articles/:slug" element={<Article />} /><Route path="/legal/:slug" element={<Legal />} /><Route path="/admin" element={<Mine><Admin /></Mine>} />
+          <Route path="*" element={<main className="page"><Empty art="h_zh" title="Страница не найдена"><button className="btn peach" onClick={() => nav('/')}>На главную</button></Empty></main>} />
+        </Routes></Suspense>
+      </motion.div>
+      {/^\/(search)?$/.test(l.pathname) && <Link to="/post" className="fab" aria-label="Разместить объявление"><IconPlus size={28} stroke={2.4} /></Link>}
+      <Nav />
+      <Onboarding />
+    </div>
   )
 }

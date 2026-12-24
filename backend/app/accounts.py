@@ -35,7 +35,7 @@ router = APIRouter()
 FREE_LIMIT = 5           # active + pending apartments without partner status
 LIFETIME_DAYS = 30
 BUMP_EVERY_H = 24
-UA = {"User-Agent": "Kvadrat/1.0 (apartment search for Serbia; https://github.com/Masonq/Kvadrat)"}
+UA = {"User-Agent": "Kvart/1.0 (apartment search for Serbia; https://github.com/Masonq/Kvadrat)"}
 SITE_HOST = urlparse(SITE_URL).netloc.lower()
 CENTER = {"beograd": (44.8125, 20.4612), "novi-sad": (45.2551, 19.8452)}
 DISTRICTS = {"beograd": BEOGRAD, "novi-sad": NOVI_SAD}
@@ -297,8 +297,8 @@ class MyListing(BaseModel):
     contacts: dict = {}
 
 
-ROOM_SR = {0.5: "Garsonjera", 1.0: "Jednosoban stan", 1.5: "Jednoiposoban stan", 2.0: "Dvosoban stan",
-           2.5: "Dvoiposoban stan", 3.0: "Trosoban stan", 3.5: "Troiposoban stan", 4.0: "Četvorosoban stan"}
+ROOM_SR = {0.5: "Студия", 1.0: "1-комнатная", 1.5: "1,5-комнатная", 2.0: "2-комнатная",
+           2.5: "2,5-комнатная", 3.0: "3-комнатная", 3.5: "3,5-комнатная", 4.0: "4-комнатная"}
 
 
 def my_dict(x: Listing) -> dict:
@@ -346,7 +346,11 @@ def my_save(body: MyListing, user: User = Depends(need_user), db: Session = Depe
     lo, hi = pipeline.PRICE_RANGE[body.deal] if hasattr(pipeline, "PRICE_RANGE") else (1, 1e9)
     if not (lo <= body.price <= hi):
         raise HTTPException(400, "price")
-    photos = [p for p in body.photos if p.startswith("/media/u/")][:20]
+    if body.m2 is None or not 10 < body.m2 <= 2000:
+        raise HTTPException(400, "m2")
+    if len(body.description.strip()) < 50:
+        raise HTTPException(400, "description")
+    photos = [p for p in body.photos if re.fullmatch(r"/media/u/[0-9a-f]{24}\.webp", p)][:20]
     if len(photos) < 3:
         raise HTTPException(400, "photos")
     if haversine_m(body.lat, body.lng, *CENTER[body.city]) > 40_000:
@@ -373,8 +377,8 @@ def my_save(body: MyListing, user: User = Depends(need_user), db: Session = Depe
     x.description = body.description.strip()[:5000] or None
     x.photos, x.phash = photos, None
     x.advertiser = "agency" if u.role == "agent" else "owner"
-    x.source_name = u.agency or u.name or "Kvadrat"
-    x.title = ", ".join(filter(None, [ROOM_SR.get(x.rooms or 0, "Stan"), f"{int(x.m2)} m²" if x.m2 else None, district]))
+    x.source_name = u.agency or u.name or "Kvart"
+    x.title = ", ".join(filter(None, [ROOM_SR.get(x.rooms or 0, "Квартира"), f"{int(x.m2)} м²" if x.m2 else None, district]))
     x.lang = "ru" if re.search(r"[а-яА-Я]{4}", x.description or "") else "sr"
     x.contacts = {**contacts, "owner": owner_public(u)}
     x.expires_at = now() + timedelta(days=LIFETIME_DAYS)
@@ -383,12 +387,15 @@ def my_save(body: MyListing, user: User = Depends(need_user), db: Session = Depe
     pipeline.set_search_text(x)
     pipeline._price_m2(x) if hasattr(pipeline, "_price_m2") else None
     # moderation: trusted / partners go live at once, newcomers wait for a quick check
-    go_live = bool(u.trusted or u.partner)
+    go_live = bool(u.trusted)
     x.status = "active" if go_live else "pending"
     x.active = go_live
     x.hidden_reason = None if go_live else "moderation"
     x.is_canonical = True
     x.reject_reason = None
+    x.updated_at = now()
+    from .review import find_dups
+    find_dups(db, x)
     db.commit()
     if go_live:
         publish_effects(db, x, u)
@@ -672,15 +679,11 @@ def moderate_listing(db: Session, x: Listing, action: str, reason: str | None = 
     u = db.get(User, x.owner_id)
     if action == "approve":
         x.status, x.active, x.hidden_reason, x.posted_at = "active", True, None, now()
-        ok = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status.in_(("active", "closed")))) or 0
-        bad = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status == "rejected")) or 0
-        if ok >= 2 and not bad:
-            u.trusted = True
         db.commit()
         publish_effects(db, x, u)
         notify_owner(u, x, True)
     elif action == "reject":
-        x.status, x.active, x.reject_reason = "rejected", False, (reason or "Oglas ne ispunjava pravila sajta")[:300]
+        x.status, x.active, x.reject_reason = "rejected", False, (reason or "Объявление не соответствует правилам размещения")[:300]
         db.commit()
         notify_owner(u, x, False)
     elif action == "ban":
@@ -695,6 +698,8 @@ def moderate(lid: int, body: ModIn, admin: User = Depends(need_admin), db: Sessi
     x = db.get(Listing, lid)
     if not x or x.source != "user":
         raise HTTPException(404)
+    if body.action == "reject" and not (body.reason or "").strip():
+        raise HTTPException(400, "reason")
     moderate_listing(db, x, body.action, body.reason)
     return {"ok": True}
 
@@ -711,11 +716,18 @@ def moderate_link(pid: int, body: ModIn, admin: User = Depends(need_admin), db: 
 
 
 def notify_owner(u: User, x: Listing, ok: bool):
-    if not u or not u.tg_id:
+    if not u:
+        return
+    from .db import session_scope
+    from .kvart import add_notice
+    with session_scope() as s:
+        add_notice(s, u.id, "listing", "Объявление опубликовано" if ok else "Объявление не прошло проверку",
+                   x.title if ok else (x.reject_reason or x.title), f"/l/{x.id}" if ok else f"/post/{x.id}")
+    if not u.tg_id:
         return
     url = f"{SITE_URL}/l/{x.id}" if ok else f"{SITE_URL}/my"
-    text = (f"✅ Vaš stan je objavljen: {x.title}" if ok else f"Oglas nije prošao proveru: {x.title}\n{x.reject_reason or ''}").strip()
-    tgapi.call("sendMessage", chat_id=u.tg_id, text=text, reply_markup={"inline_keyboard": [[{"text": "Otvori", "url": url}]]})
+    text = (f"✅ Ваше объявление опубликовано: {x.title}" if ok else f"Объявление не прошло проверку: {x.title}\n{x.reject_reason or ''}").strip()
+    tgapi.call("sendMessage", chat_id=u.tg_id, text=text, reply_markup={"inline_keyboard": [[{"text": "Открыть", "url": url}]]})
 
 
 # ----------------------------------------------------------------- share cards (stories / posts)
@@ -758,7 +770,7 @@ def text_w(text: str, size: int, weight: int) -> int:
     return int(sum(_font(n, size, weight).getlength(t) for n, t in _runs(text)))
 
 
-def draw_text(d: ImageDraw.ImageDraw, xy, text: str, size: int, weight: int = 500, fill=(255, 255, 255)):
+def draw_text(d: ImageDraw.ImageDraw, xy, text: str, size: int, weight: int = 500, fill=(64, 40, 26)):
     x, y = xy
     for n, t in _runs(text):
         f = _font(n, size, weight)
@@ -796,7 +808,7 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
         return _og_card(x, lang)
     W, H = (1080, 1920) if f == "story" else (1080, 1350)
     ph = [p for p in (x.photos or [])][:3]
-    base = Image.new("RGB", (W, H), (10, 10, 15))
+    base = Image.new("RGB", (W, H), (255, 251, 242))
     main = _fetch_img(ph[0]) if ph else None
     top_h = int(H * (0.62 if f == "story" else 0.56))
     if main:
@@ -812,7 +824,7 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
     for yy in range(H):
         t = max(0.0, (yy - top_h * 0.7) / (H - top_h * 0.7))
         grad.putpixel((0, yy), int(255 * min(1, t * 1.6)))
-    shade = Image.new("RGB", (W, H), (10, 10, 15))
+    shade = Image.new("RGB", (W, H), (255, 251, 242))
     base = Image.composite(shade, base, grad.resize((W, H)))
     d = ImageDraw.Draw(base)
     # small photo strip
@@ -829,33 +841,33 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
     y = top_h + (40 if f == "story" else 0)
     tag = DEAL_LBL[lang][x.deal]
     tw = text_w(tag, 30, 800)
-    d.rounded_rectangle((pad, y, pad + tw + 44, y + 58), 29, fill=(255, 45, 85))
-    draw_text(d, (pad + 22, y + 11), tag, 30, 800)
+    d.rounded_rectangle((pad, y, pad + tw + 44, y + 58), 29, fill=(63, 156, 132))
+    draw_text(d, (pad + 22, y + 11), tag, 30, 800, (255, 255, 255))
     y += 90
     price = f"€ {int(x.price or 0):,}".replace(",", ".")
     draw_text(d, (pad, y), price, 132 if f == "story" else 112, 800)
     pw = text_w(price, 132 if f == "story" else 112, 800)
-    draw_text(d, (pad + pw + 10, y + (70 if f == "story" else 58)), PER_LBL[lang][x.deal], 46, 500, (190, 190, 200))
+    draw_text(d, (pad + pw + 10, y + (70 if f == "story" else 58)), PER_LBL[lang][x.deal], 46, 500, (110, 96, 85))
     y += 170 if f == "story" else 145
     place = " · ".join(filter(None, [x.district, (x.area or "")[:28] or None]))
     draw_text(d, (pad, y), place or "", 52, 700)
     y += 78
     facts = " · ".join(filter(None, [ROOMS_LBL[lang].get(x.rooms or 0), f"{int(x.m2)} m²" if x.m2 else None,
                                      f"{x.floor}/{x.total_floors}" if x.floor is not None and x.total_floors else None]))
-    draw_text(d, (pad, y), facts, 42, 500, (200, 200, 210))
+    draw_text(d, (pad, y), facts, 42, 500, (110, 96, 85))
     # brand footer: logo square + short link
     fy = H - (170 if f == "story" else 120)
-    d.rounded_rectangle((pad, fy, pad + 56, fy + 56), 10, fill=(255, 255, 255))
-    d.rectangle((pad, fy + 30, pad + 24, fy + 56), fill=(255, 45, 85))
+    d.rounded_rectangle((pad, fy, pad + 56, fy + 56), 10, fill=(252, 195, 165))
+    d.rectangle((pad, fy + 30, pad + 24, fy + 56), fill=(63, 156, 132))
     host = SITE_HOST.split(":")[0]
-    draw_text(d, (pad + 80, fy + 4), "Kvadrat", 40, 800)
+    draw_text(d, (pad + 80, fy + 4), "Kvart", 40, 800)
     link = f"{host}/l/{x.id}"
-    draw_text(d, (W - pad - text_w(link, 34, 600), fy + 10), link, 34, 600, (255, 255, 255))
+    draw_text(d, (W - pad - text_w(link, 34, 600), fy + 10), link, 34, 600, (63, 156, 132))
     buf = io.BytesIO()
     base.save(buf, "PNG", optimize=True)
     return Response(buf.getvalue(), media_type="image/png",
                     headers={"Cache-Control": "public, max-age=3600",
-                             "Content-Disposition": f'inline; filename="kvadrat-{x.id}-{f}.png"'})
+                             "Content-Disposition": f'inline; filename="kvart-{x.id}-{f}.png"'})
 
 
 _og_cache: dict[tuple, tuple[float, bytes]] = {}
@@ -868,12 +880,12 @@ def _og_card(x: Listing, lang: str) -> Response:
     if hit and time.time() - hit[0] < 6 * 3600:
         return Response(hit[1], media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
     W, H = 1200, 630
-    base = Image.new("RGB", (W, H), (10, 10, 15))
+    base = Image.new("RGB", (W, H), (255, 251, 242))
     main = _fetch_img((x.photos or [None])[0]) if x.photos else None
     split = 470
     if main:
         base.paste(ImageOps.fit(main, (W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(60)), (0, 0))
-        dark = Image.new("RGB", (W, H), (10, 10, 15))
+        dark = Image.new("RGB", (W, H), (255, 251, 242))
         base = Image.blend(base, dark, 0.72)
         ph = ImageOps.fit(main, (W - split, H), Image.LANCZOS)
         fade = Image.new("L", (W - split, H), 255)
@@ -885,22 +897,22 @@ def _og_card(x: Listing, lang: str) -> Response:
     pad = 60
     tag = DEAL_LBL[lang][x.deal]
     tw = text_w(tag, 26, 800)
-    d.rounded_rectangle((pad, 70, pad + tw + 40, 70 + 50), 25, fill=(255, 45, 85))
-    draw_text(d, (pad + 20, 79), tag, 26, 800)
+    d.rounded_rectangle((pad, 70, pad + tw + 40, 70 + 50), 25, fill=(63, 156, 132))
+    draw_text(d, (pad + 20, 79), tag, 26, 800, (255, 255, 255))
     price = f"€ {int(x.price or 0):,}".replace(",", ".")
     size = 96 if text_w(price, 96, 800) < split - pad - 20 else 76
     draw_text(d, (pad, 150), price, size, 800)
     per = PER_LBL[lang][x.deal]
     if per:
-        draw_text(d, (pad, 150 + size + 12), per.strip(), 34, 500, (190, 190, 200))
+        draw_text(d, (pad, 150 + size + 12), per.strip(), 34, 500, (110, 96, 85))
     place = x.district or ""
     draw_text(d, (pad, 330), place[:22], 44, 700)
     facts = " · ".join(filter(None, [ROOMS_LBL[lang].get(x.rooms or 0), f"{int(x.m2)} m²" if x.m2 else None]))
-    draw_text(d, (pad, 392), facts, 34, 500, (200, 200, 210))
+    draw_text(d, (pad, 392), facts, 34, 500, (110, 96, 85))
     fy = H - 100
-    d.rounded_rectangle((pad, fy, pad + 48, fy + 48), 9, fill=(255, 255, 255))
-    d.rectangle((pad, fy + 26, pad + 21, fy + 48), fill=(255, 45, 85))
-    draw_text(d, (pad + 66, fy + 2), "Kvadrat", 36, 800)
+    d.rounded_rectangle((pad, fy, pad + 48, fy + 48), 9, fill=(252, 195, 165))
+    d.rectangle((pad, fy + 26, pad + 21, fy + 48), fill=(63, 156, 132))
+    draw_text(d, (pad + 66, fy + 2), "Kvart", 36, 800)
     buf = io.BytesIO()
     base.save(buf, "JPEG", quality=86, optimize=True, progressive=True)
     data = buf.getvalue()
@@ -917,5 +929,5 @@ def embed_js(slug: str):
     s = re.sub(r"[^a-z0-9-]", "", slug)
     js = (f"(function(){{var d=document,s=d.currentScript,f=d.createElement('iframe');"
           f"f.src='{SITE_URL}/a/{s}?embed=1';f.style.cssText='width:100%;height:640px;border:0;border-radius:16px;overflow:hidden';"
-          f"f.loading='lazy';f.title='Kvadrat';s.parentNode.insertBefore(f,s);}})();")
+          f"f.loading='lazy';f.title='Kvart';s.parentNode.insertBefore(f,s);}})();")
     return Response(js, media_type="application/javascript", headers={"Cache-Control": "public, max-age=3600"})

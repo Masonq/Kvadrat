@@ -17,7 +17,7 @@ from .geo import BEOGRAD, NOVI_SAD, fold, haversine_m
 from .models import GeoCache, Listing
 
 URL = "https://nominatim.openstreetmap.org/search"
-UA = {"User-Agent": "Kvadrat/1.0 (apartment search for Serbia; https://github.com/Masonq/Kvadrat)"}
+UA = {"User-Agent": "Kvart/1.0 (apartment search for Serbia; https://github.com/Masonq/Kvadrat)"}
 CITY = {"beograd": ("Beograd", 44.8125, 20.4612, 30_000), "novi-sad": ("Novi Sad", 45.2551, 19.8452, 14_000)}
 DISTRICTS = {"beograd": BEOGRAD, "novi-sad": NOVI_SAD}
 HOUSE_NO = re.compile(r"\b\d{1,3}[a-zA-Z]?\b")

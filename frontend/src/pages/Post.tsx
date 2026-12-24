@@ -1,377 +1,135 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import * as maplibregl from 'maplibre-gl'
-import {
-  IconArrowLeft, IconArrowRight, IconCamera, IconCheck, IconChevronLeft, IconChevronRight, IconLoader2, IconMapPin, IconSparkles, IconTrash, IconX, IconGripVertical, IconHome, IconMoon, IconKey,
-} from '@tabler/icons-react'
-import { api, type City, type Contacts, type Deal } from '../api'
+import { IconAlertTriangle, IconCameraPlus, IconMapPin, IconStar, IconX } from '@tabler/icons-react'
+import { api, upload } from '../api'
+import { Seg } from '../Filters'
+import { AMEN, district, errText, num, readLS, writeLS } from '../lib'
 import { useStore } from '../store'
-import { useT2 } from '../i18n2'
-import { Seg } from '../components/ui'
-import { ContactFields, LoginGate } from '../components/Auth'
-import { STYLES } from '../components/MapView'
-import { ROOM_OPTS } from '../components/FilterPanel'
-import { num, roomsShort } from '../format'
+import { Art, Btn, Field, Photo, Switch, Top, useTitle } from '../ui'
 
-type Draft = {
-  id?: number; deal: Deal; city: City; address: string; lat: number | null; lng: number | null; exact: boolean; district: string | null
-  price: string; m2: string; rooms: number | null; floor: string; total_floors: string; furnished: string | null
-  pets: boolean; elevator: boolean; parking: boolean; terrace: boolean; ac: boolean; deposit: string
-  description: string; photos: string[]; contacts: Contacts
+interface F { id?: number; deal: string; city: string; address: string; lat: number | null; lng: number | null; exact: boolean; price: string; deposit: string; m2: string; rooms: number | null; floor: string; total_floors: string; furnished: string; terrace: boolean; elevator: boolean; parking: boolean; ac: boolean; pets: boolean; description: string; photos: string[]; phone: string; telegram: string }
+const NEW: F = { deal: 'rent', city: 'beograd', address: '', lat: null, lng: null, exact: false, price: '', deposit: '', m2: '', rooms: null, floor: '', total_floors: '', furnished: 'yes', terrace: false, elevator: false, parking: false, ac: false, pets: false, description: '', photos: [], phone: '', telegram: '' }
+const LIM: Record<string, [number, number]> = { rent: [80, 20000], sale: [10000, 6000000] }
+const STEPS = ['Где находится', 'О квартире', 'Удобства', 'Фотографии', 'Цена и описание', 'Контакты']
+const n = (s: string) => (s ? Number(s.replace(/\D/g, '')) : null)
+// photos keep the order they were picked in, whichever finishes uploading first
+let count = 0
+const rank = new Map<string, number>()
+function placed(list: string[], url: string, no: number) {
+  rank.set(url, no)
+  const i = list.findIndex((p) => (rank.get(p) || 0) > no)
+  return (i < 0 ? [...list, url] : [...list.slice(0, i), url, ...list.slice(i)]).slice(0, 20)
 }
-const EMPTY: Draft = {
-  deal: 'rent', city: 'beograd', address: '', lat: null, lng: null, exact: true, district: null, price: '', m2: '', rooms: null,
-  floor: '', total_floors: '', furnished: null, pets: false, elevator: false, parking: false, terrace: false, ac: false, deposit: '',
-  description: '', photos: [], contacts: {},
-}
-const CENTER: Record<City, [number, number]> = { beograd: [20.4612, 44.8125], 'novi-sad': [19.8452, 45.2551] }
-const KEY = 'kv_post_draft'
-const n = (s: string) => (s.trim() ? Number(s.replace(/[^\d.]/g, '')) : null)
+interface Up { no: number; key: string; url: string; p: number; file: File; bad?: string }
 
 export default function Post() {
   const { id } = useParams()
+  useTitle(id ? 'Изменить объявление' : 'Новое объявление')
   const nav = useNavigate()
-  const { t, user, askLogin, toast, lang } = useStore()
-  const t2 = useT2()
-  const [d, setD] = useState<Draft>(() => {
-    if (id) return EMPTY
-    try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return EMPTY }
-  })
+  const { user, toast } = useStore()
+  const [f, setF] = useState<F>(() => (id ? NEW : { ...NEW, phone: user?.phone || '', telegram: user?.username || '', ...readLS<Partial<F>>('kvart_draft', {}) }))
   const [step, setStep] = useState(0)
-  const [dir, setDir] = useState(1)
+  const [touched, setT] = useState<Record<string, boolean>>({})
+  const [ups, setUps] = useState<Up[]>([])
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const up = (p: Partial<Draft>) => { setErr(''); setD((x) => ({ ...x, ...p })) }
-
-  useEffect(() => { if (!user) askLogin() }, [user, askLogin])
-  // prefill contacts from the profile; load the listing when editing
+  const [done, setDone] = useState(false)
+  const [ready, setReady] = useState(!id)
+  const set = (p: Partial<F>) => setF((x) => ({ ...x, ...p }))
+  const touch = (k: string) => setT((x) => ({ ...x, [k]: true }))
+  useEffect(() => { if (!id && !done) writeLS('kvart_draft', f) }, [f, id, done])
   useEffect(() => {
-    if (!user) return
-    api<{ contacts: Contacts; phone: string | null }>('/api/profile').then((p) => {
-      setD((x) => (Object.keys(x.contacts || {}).some((k) => (x.contacts as any)[k]) ? x : { ...x, contacts: { ...p.contacts, phone: p.contacts.phone || p.phone || '' } }))
-    }).catch(() => {})
-    if (id) {
-      api<{ items: any[] }>('/api/my/listings').then((r) => {
-        const x = r.items.find((i) => i.id === Number(id))
-        if (!x) return
-        setD({
-          id: x.id, deal: x.deal, city: x.city, address: x.address || '', lat: x.lat, lng: x.lng, exact: x.geo_exact, district: x.district,
-          price: String(x.price ?? ''), m2: String(x.m2 ?? ''), rooms: x.rooms, floor: x.floor != null ? String(x.floor) : '',
-          total_floors: x.total_floors != null ? String(x.total_floors) : '', furnished: x.furnished, pets: !!x.pets, elevator: !!x.elevator,
-          parking: !!x.parking, terrace: !!x.terrace, ac: !!x.ac, deposit: x.deposit ? String(x.deposit) : '',
-          description: x.description || '', photos: x.photos || [], contacts: x.contacts || {},
-        })
-      }).catch(() => {})
-    }
-  }, [user, id])
-  useEffect(() => { if (!id) try { localStorage.setItem(KEY, JSON.stringify(d)) } catch { /* */ } }, [d, id])
+    if (id) api('/api/my/listings').then((r) => {
+      const x = r.items.find((y: any) => String(y.id) === id)
+      if (!x) return nav('/my', { replace: true })
+      setF({ ...NEW, ...Object.fromEntries(Object.keys(NEW).filter((k) => x[k] != null).map((k) => [k, typeof (NEW as any)[k] === 'string' ? String(x[k]) : x[k]])), id: x.id, exact: x.geo_exact, phone: x.contacts.phone || '', telegram: x.contacts.telegram || '' } as F)
+      setReady(true)
+    }).catch((e) => toast(errText(e)))
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const steps = [t2.s_type, t2.s_where, t2.s_params, t2.s_photos, t2.s_text, t2.s_contacts, t2.s_preview]
-  const check = (s: number): string => {
-    if (s === 1 && (d.lat == null || d.lng == null)) return t2.err_place
-    if (s === 2) { const p = n(d.price); if (!p || p < (d.deal === 'daily' ? 10 : d.deal === 'rent' ? 80 : 10000)) return t2.err_price }
-    if (s === 3 && d.photos.length < 3) return t2.err_photos
-    if (s === 5 && !Object.values(d.contacts || {}).some((v) => v && String(v).trim())) return t2.err_contacts
-    return ''
+  const p = n(f.price), m2 = n(f.m2), [lo, hi] = LIM[f.deal] || LIM.rent
+  const E = {
+    address: f.lat == null && 'Выберите адрес из подсказок', rooms: f.rooms == null && 'Выберите количество комнат', m2: !(m2 && m2 > 10) && 'Площадь должна быть больше 10 м²',
+    floor: n(f.floor) != null && n(f.total_floors) != null && n(f.floor)! > n(f.total_floors)! && 'Этаж больше, чем этажей в доме',
+    photos: f.photos.length < 3 && 'Добавьте минимум 3 фотографии', price: !p ? 'Укажите цену' : (p < lo || p > hi) && `Проверьте цену: от ${num(lo)} до ${num(hi)} €`,
+    description: f.description.trim().length < 50 && 'Описание слишком короткое (минимум 50 символов)',
+    contacts: f.phone.replace(/\D/g, '').length < 8 && f.telegram.trim().length < 4 && 'Укажите телефон или Telegram',
   }
-  const go = (to: number) => {
-    if (to > step) { const e = check(step); if (e) { setErr(e); return } }
-    setDir(to > step ? 1 : -1); setErr(''); setStep(to)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+  const need: (keyof typeof E)[][] = [['address'], ['rooms', 'm2', 'floor'], [], ['photos'], ['price', 'description'], ['contacts']]
+  const loading = ups.some((u) => !u.bad)
+  const ok = need[step].every((k) => !E[k]) && !(step === 3 && loading)
+  const e = (k: keyof typeof E) => touched[k] && E[k]
+
+  const start = (file: File, key = Math.random().toString(36).slice(2)) => {
+    const u: Up = { key, url: URL.createObjectURL(file), p: 0, file, no: ++count }
+    setUps((x) => [...x.filter((y) => y.key !== key), u])
+    upload(file, (q) => setUps((x) => x.map((y) => (y.key === key ? { ...y, p: q } : y))))
+      .then((r) => { setF((x) => (x.photos.includes(r.url) ? x : { ...x, photos: placed(x.photos, r.url, u.no) })); setUps((x) => x.filter((y) => y.key !== key)); URL.revokeObjectURL(u.url) })
+      .catch((err) => setUps((x) => x.map((y) => (y.key === key ? { ...y, bad: errText(err) } : y))))
   }
-  const publish = async () => {
-    for (let s = 0; s < 6; s++) { const e = check(s); if (e) { setErr(e); setStep(s); return } }
+  const send = async () => {
     setBusy(true)
     try {
-      const body = {
-        id: d.id, deal: d.deal, city: d.city, address: d.address, lat: d.lat, lng: d.lng, exact: d.exact, price: n(d.price), m2: n(d.m2),
-        rooms: d.rooms, floor: n(d.floor), total_floors: n(d.total_floors), furnished: d.furnished, pets: d.pets, elevator: d.elevator,
-        parking: d.parking, terrace: d.terrace, ac: d.ac, deposit: n(d.deposit), description: d.description, photos: d.photos, contacts: d.contacts,
-      }
-      const r = await api<{ id: number; status: string }>('/api/my/listings', { body })
-      try { localStorage.removeItem(KEY) } catch { /* */ }
-      if (r.status === 'pending') toast(t2.pending_note)
-      nav('/my', { replace: true })
-    } catch (e: any) {
-      const m = String(e?.message || '')
-      setErr(m.includes('402') || m.includes('limit') ? t2.err_limit : m.includes('photos') ? t2.err_photos : m.includes('price') ? t2.err_price : m.includes('contacts') ? t2.err_contacts : 'Error')
-    }
-    setBusy(false)
+      await api('/api/my/listings', { body: { ...f, price: p, m2, floor: n(f.floor), total_floors: n(f.total_floors), deposit: f.deal === 'rent' ? n(f.deposit) : null, contacts: { ...(f.phone.trim() ? { phone: f.phone } : {}), ...(f.telegram.trim() ? { telegram: f.telegram.trim().replace(/^.*t\.me\//, '').replace('@', '') } : {}) } } })
+      setDone(true); localStorage.removeItem('kvart_draft'); scrollTo(0, 0)
+    } catch (err) { toast(errText(err)) } finally { setBusy(false) }
   }
-
-  if (!user) return <div className="page post"><LoginGate title={t2.pw_title} sub={t2.my_empty_s} /></div>
+  if (done) return <main className="page narrow done"><motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', damping: 12 }}><Art n="h_house" w={220} className="sway" /></motion.div><h1>Объявление отправлено на проверку</h1><p>Мы напишем, когда оно будет опубликовано. Обычно это занимает до 24 часов.</p><Link className="btn peach" to="/my">В мои объявления</Link></main>
+  if (!ready) return <main className="page narrow"><Top title="Объявление" back="/my" /><div className="mine sk" /></main>
   return (
-    <div className="page post">
-      <div className="post-top">
-        <button className="icon-btn" onClick={() => (step ? go(step - 1) : nav(-1))} aria-label="back"><IconArrowLeft size={20} /></button>
-        <div className="post-title"><b>{id ? t2.pw_edit : t2.pw_title}</b><span>{steps[step]} · {step + 1}/{steps.length}</span></div>
-        <span style={{ width: 40 }} />
-      </div>
-      <div className="post-prog"><motion.i animate={{ width: `${((step + 1) / steps.length) * 100}%` }} transition={{ type: 'spring', stiffness: 260, damping: 30 }} /></div>
-
-      <div className="post-body">
-        <AnimatePresence mode="wait" custom={dir} initial={false}>
-          <motion.section key={step} custom={dir} className="post-step"
-            initial={{ opacity: 0, x: dir * 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: dir * -40 }}
-            transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}>
-            <h2>{steps[step]}</h2>
-            {step === 0 && (
-              <div className="post-grid">
-                <div className="deal-cards">
-                  {([['rent', IconKey, t2.t_sell, t2.t_sell_s], ['daily', IconMoon, t.deal_daily, t2.t_daily_s], ['sale', IconHome, t2.t_sale, t2.t_sale_s]] as const).map(([v, I, title, sub]) => (
-                    <button key={v} type="button" className={`deal-card ${d.deal === v ? 'on' : ''}`} onClick={() => up({ deal: v as Deal })}>
-                      <span className="deal-ic"><I size={24} /></span>
-                      <span className="deal-txt"><b>{title}</b><small>{sub}</small></span>
-                      <span className="ob-check">{d.deal === v && <IconCheck size={15} stroke={3} />}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="pf"><span>{t2.city_h}</span>
-                  <Seg id="pc" value={d.city} onChange={(v: City) => up({ city: v, lat: null, lng: null, district: null })} options={[{ v: 'beograd', label: t.city_beograd }, { v: 'novi-sad', label: t.city_novi_sad }]} />
-                </div>
-              </div>
-            )}
-            {step === 1 && <WhereStep d={d} up={up} />}
-            {step === 2 && (
-              <div className="post-grid">
-                <label className="pf"><span>{t2.price}, € {d.deal === 'rent' ? t.per_rent : d.deal === 'daily' ? t.per_daily : ''}</span>
-                  <input className="input tnum" inputMode="numeric" value={d.price} onChange={(e) => up({ price: e.target.value.replace(/[^\d]/g, '') })} placeholder={d.deal === 'sale' ? '150000' : d.deal === 'daily' ? '50' : '700'} />
-                </label>
-                <div className="pf-row">
-                  <label className="pf"><span>{t2.area}, m²</span><input className="input tnum" inputMode="decimal" value={d.m2} onChange={(e) => up({ m2: e.target.value })} placeholder="45" /></label>
-                  <label className="pf"><span>{t2.floor}</span><input className="input tnum" inputMode="numeric" value={d.floor} onChange={(e) => up({ floor: e.target.value.replace(/\D/g, '') })} placeholder="3" /></label>
-                  <label className="pf"><span>{t2.of_floors}</span><input className="input tnum" inputMode="numeric" value={d.total_floors} onChange={(e) => up({ total_floors: e.target.value.replace(/\D/g, '') })} placeholder="5" /></label>
-                </div>
-                <div className="pf"><span>{t2.rooms}</span>
-                  <div className="chips-wrap">{ROOM_OPTS.map((r) => <button key={r} type="button" className={`chip ${d.rooms === r ? 'on' : ''}`} onClick={() => up({ rooms: r })}>{roomsShort(r, t)}</button>)}</div>
-                </div>
-                <div className="pf"><span>{t2.furn}</span>
-                  <div className="chips-wrap">{([['yes', t2.furn_yes], ['semi', t2.furn_semi], ['no', t2.furn_no]] as const).map(([v, l]) => <button key={v} type="button" className={`chip ${d.furnished === v ? 'on' : ''}`} onClick={() => up({ furnished: v })}>{l}</button>)}</div>
-                </div>
-                <div className="pf"><span>{t2.features}</span>
-                  <div className="chips-wrap">
-                    {([['pets', t2.feat_pets], ['elevator', t2.feat_elev], ['parking', t2.feat_park], ['terrace', t2.feat_terr], ['ac', t2.feat_ac]] as const).map(([k, l]) => (
-                      <button key={k} type="button" className={`chip ${d[k] ? 'on' : ''}`} onClick={() => up({ [k]: !d[k] } as Partial<Draft>)}>{d[k] && <IconCheck size={15} stroke={3} />}{l}</button>
-                    ))}
-                  </div>
-                </div>
-                {d.deal === 'rent' && <label className="pf"><span>{t2.deposit}, €</span><input className="input tnum" inputMode="numeric" value={d.deposit} onChange={(e) => up({ deposit: e.target.value.replace(/\D/g, '') })} placeholder="700" /></label>}
-              </div>
-            )}
-            {step === 3 && <PhotosStep photos={d.photos} set={(p) => up({ photos: p })} />}
-            {step === 4 && (
-              <div className="post-grid">
-                <textarea className="input post-text" rows={9} value={d.description} placeholder={t2.desc_ph} onChange={(e) => up({ description: e.target.value })} />
-                <AiButton d={d} lang={lang} onText={(s) => up({ description: s })} />
-              </div>
-            )}
-            {step === 5 && (
-              <div className="post-grid ob-form">
-                <p className="muted">{t2.contacts_hint}</p>
-                <ContactFields value={d.contacts} onChange={(c) => up({ contacts: c })} />
-              </div>
-            )}
-            {step === 6 && <Preview d={d} />}
-          </motion.section>
-        </AnimatePresence>
-        <AnimatePresence>{err && <motion.p className="post-err" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{err}</motion.p>}</AnimatePresence>
-      </div>
-
-      <div className="post-bar">
-        <button className="btn btn-ghost" onClick={() => (step ? go(step - 1) : nav(-1))}><IconChevronLeft size={18} />{t2.back}</button>
-        {step < steps.length - 1
-          ? <button className="btn btn-primary" onClick={() => go(step + 1)}>{t2.next}<IconChevronRight size={18} /></button>
-          : <button className="btn btn-accent" onClick={publish} disabled={busy}>{busy ? <><IconLoader2 size={18} className="spin" />{t2.publishing}</> : <>{d.id ? t2.save : t2.publish}<IconArrowRight size={18} /></>}</button>}
-      </div>
-    </div>
+    <main className="page narrow post">
+      <Top title={STEPS[step]} back={step === 0 ? (id ? '/my' : true) : undefined} right={<span className="stepn">{step + 1}/6</span>} />
+      <div className="prog" role="progressbar" aria-valuemin={1} aria-valuemax={6} aria-valuenow={step + 1}><motion.i animate={{ width: `${((step + 1) / 6) * 100}%` }} /></div>
+      <AnimatePresence mode="wait">
+        <motion.div key={step} className="form" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.18 }}>
+          {step === 0 && <><Seg value={f.deal} set={(deal) => set({ deal })} items={[['rent', 'Сдаю'], ['sale', 'Продаю']]} /><Seg value={f.city} set={(city) => set({ city, address: '', lat: null, lng: null })} items={[['beograd', 'Белград'], ['novi-sad', 'Нови-Сад']]} /><Address f={f} set={set} err={e('address')} touch={() => touch('address')} /></>}
+          {step === 1 && <>
+            <div className={`field ${e('rooms') ? 'bad' : ''}`}><span>Комнаты</span><div className="chips">{[[0.5, 'Студия'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']].map(([v, l]) => <button key={l} className={`chip ${f.rooms === v ? 'on' : ''}`} aria-pressed={f.rooms === v} onClick={() => set({ rooms: v as number })}>{l}</button>)}</div>{e('rooms') && <em>{e('rooms')}</em>}</div>
+            <Field label="Площадь, м²" err={e('m2')}><input inputMode="numeric" value={f.m2} onBlur={() => touch('m2')} onChange={(x) => set({ m2: x.target.value.replace(/\D/g, '').slice(0, 4) })} /></Field>
+            <div className="two"><Field label="Этаж" err={e('floor')}><input inputMode="numeric" value={f.floor} onBlur={() => touch('floor')} onChange={(x) => set({ floor: x.target.value.replace(/\D/g, '').slice(0, 2) })} /></Field><Field label="Этажей в доме"><input inputMode="numeric" value={f.total_floors} onBlur={() => touch('floor')} onChange={(x) => set({ total_floors: x.target.value.replace(/\D/g, '').slice(0, 2) })} /></Field></div>
+            <div className="field"><span>Мебель</span><Seg value={f.furnished} set={(furnished) => set({ furnished })} items={[['yes', 'Есть'], ['semi', 'Частично'], ['no', 'Нет']]} /></div></>}
+          {step === 2 && <div className="cardb">{AMEN.map((a) => <Switch key={a.id} on={f[a.id]} set={(v) => set({ [a.id]: v } as any)} label={a.name} />)}</div>}
+          {step === 3 && <>
+            <p className="soft">Первое фото станет обложкой. Снимайте днём и горизонтально, так квартиру выберут быстрее.</p>
+            <div className="ups">
+              {f.photos.map((u, i) => <div key={u} className="up"><Photo src={u} />{i === 0 ? <b>Обложка</b> : <button className="up-s" aria-label="Сделать обложкой" onClick={() => set({ photos: [u, ...f.photos.filter((x) => x !== u)] })}><IconStar size={17} /></button>}<button className="up-x" aria-label="Удалить фото" onClick={() => set({ photos: f.photos.filter((x) => x !== u) })}><IconX size={17} /></button></div>)}
+              {ups.map((u) => <div key={u.key} className={`up ${u.bad ? 'bad' : ''}`}><img src={u.url} alt="" />{u.bad ? <button className="up-r" onClick={() => start(u.file, u.key)}><IconAlertTriangle size={22} />{u.bad}<u>Повторить</u></button> : <span className="up-p"><i style={{ width: `${u.p * 100}%` }} />{Math.round(u.p * 100)}%</span>}<button className="up-x" aria-label="Убрать" onClick={() => setUps((x) => x.filter((y) => y.key !== u.key))}><IconX size={17} /></button></div>)}
+              {f.photos.length + ups.length < 20 && <label className="up add"><IconCameraPlus size={30} />Добавить<input type="file" accept="image/*" multiple hidden onChange={(x) => { [...(x.target.files || [])].slice(0, 20 - f.photos.length - ups.length).forEach((y) => start(y)); x.target.value = ''; touch('photos') }} /></label>}
+            </div>
+            {!loading && e('photos') && <p className="error" role="alert">{E.photos}</p>}</>}
+          {step === 4 && <>
+            <div className={f.deal === 'rent' ? 'two' : ''}><Field label={f.deal === 'rent' ? 'Цена в месяц, €' : 'Цена, €'} err={e('price')}><input inputMode="numeric" value={p ? num(p) : ''} onBlur={() => touch('price')} onChange={(x) => set({ price: x.target.value.replace(/\D/g, '').slice(0, 8) })} /></Field>
+              {f.deal === 'rent' && <Field label="Залог, €"><input inputMode="numeric" value={n(f.deposit) ? num(n(f.deposit)!) : ''} onChange={(x) => set({ deposit: x.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="нет" /></Field>}</div>
+            <Field label="Описание" err={e('description')} hint={`${f.description.trim().length} из 5000. Расскажите о доме, районе и условиях`}><textarea rows={8} maxLength={5000} value={f.description} onBlur={() => touch('description')} onChange={(x) => set({ description: x.target.value })} /></Field></>}
+          {step === 5 && <>
+            <Field label="Телефон" err={e('contacts')}><input type="tel" value={f.phone} placeholder="+381" onBlur={() => touch('contacts')} onChange={(x) => set({ phone: x.target.value.slice(0, 32) })} /></Field>
+            <Field label="Telegram" hint="Необязательно, если есть телефон"><input value={f.telegram} placeholder="@имя" onBlur={() => touch('contacts')} onChange={(x) => set({ telegram: x.target.value.slice(0, 64) })} /></Field>
+            <div className="sum"><Photo src={f.photos[0]} /><span><b>{p ? num(p) : ''} €</b><small>{f.rooms === 0.5 ? 'Студия' : `Комнат: ${f.rooms}`}, {f.m2} м²</small><small>{f.address}</small></span></div>
+            <p className="soft">Телефон увидят все посетители объявления. Отправляя, вы соглашаетесь с <Link to="/legal/rules">правилами размещения</Link>.</p></>}
+        </motion.div>
+      </AnimatePresence>
+      <div className="foot">{step > 0 && <button className="btn soft" onClick={() => setStep(step - 1)}>Назад</button>}
+        {step < 5 ? <Btn disabled={!ok} onClick={() => { setStep(step + 1); scrollTo(0, 0) }}>Далее</Btn> : <Btn busy={busy} disabled={!ok} onClick={send}>Отправить на проверку</Btn>}</div>
+    </main>
   )
 }
 
-function WhereStep({ d, up }: { d: Draft; up: (p: Partial<Draft>) => void }) {
-  const t2 = useT2()
-  const box = useRef<HTMLDivElement>(null)
-  const map = useRef<maplibregl.Map | null>(null)
-  const marker = useRef<maplibregl.Marker | null>(null)
-  const [q, setQ] = useState(d.address)
-  const [items, setItems] = useState<{ label: string; sub: string; lat: number; lng: number; exact: boolean }[]>([])
-  const [focus, setFocus] = useState(false)
-  const dref = useRef(d)
-  dref.current = d
-
-  const place = useCallback((lng: number, lat: number, fly = true) => {
-    const m = map.current
-    if (!m) return
-    if (!marker.current) {
-      const el = document.createElement('div')
-      el.className = 'pin'
-      el.innerHTML = '<i></i>'
-      marker.current = new maplibregl.Marker({ element: el, draggable: true, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(m)
-      marker.current.on('dragend', () => {
-        const p = marker.current!.getLngLat()
-        up({ lat: p.lat, lng: p.lng })
-        api<{ district: string | null }>(`/api/geo/district?city=${dref.current.city}&lat=${p.lat}&lng=${p.lng}`).then((r) => up({ district: r.district })).catch(() => {})
-      })
-    } else marker.current.setLngLat([lng, lat])
-    if (fly) m.flyTo({ center: [lng, lat], zoom: 16, duration: 900 })
-  }, [up])
-
+function Address({ f, set, err, touch }: { f: F; set: (p: Partial<F>) => void; err: any; touch: () => void }) {
+  const [list, setList] = useState<any[] | null>(null)
+  const [area, setArea] = useState('')
+  const [fail, setFail] = useState(false)
+  const typed = useRef(false)
   useEffect(() => {
-    if (!box.current) return
-    const m = new maplibregl.Map({ container: box.current, style: STYLES.dark, center: d.lng ? [d.lng, d.lat!] : CENTER[d.city], zoom: d.lng ? 16 : 11.5, attributionControl: { compact: true } })
-    m.touchZoomRotate.disableRotation()
-    m.dragRotate.disable()
-    map.current = m
-    m.on('load', () => { if (dref.current.lng != null) place(dref.current.lng, dref.current.lat!, false) })
-    m.on('click', (e) => {
-      place(e.lngLat.lng, e.lngLat.lat, false)
-      up({ lat: e.lngLat.lat, lng: e.lngLat.lng })
-      api<{ district: string | null }>(`/api/geo/district?city=${dref.current.city}&lat=${e.lngLat.lat}&lng=${e.lngLat.lng}`).then((r) => up({ district: r.district })).catch(() => {})
-    })
-    return () => { m.remove(); map.current = null; marker.current = null }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (q.trim().length < 3 || q === d.address) { setItems([]); return }
-    const tm = setTimeout(() => {
-      api<{ items: typeof items }>(`/api/geo/search?city=${d.city}&q=${encodeURIComponent(q)}`).then((r) => setItems(r.items)).catch(() => {})
-    }, 350)
-    return () => clearTimeout(tm)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, d.city])
-
+    if (!typed.current || f.address.trim().length < 3) { setList(null); return }
+    const t = setTimeout(() => api(`/api/geo/search?city=${f.city}&q=${encodeURIComponent(f.address)}`).then((r) => { setList(r.items); setFail(false) }).catch(() => setFail(true)), 450)
+    return () => clearTimeout(t)
+  }, [f.address, f.city])
+  useEffect(() => { if (f.lat != null) api(`/api/geo/district?city=${f.city}&lat=${f.lat}&lng=${f.lng}`).then((r) => setArea(r.district || '')).catch(() => {}); else setArea('') }, [f.lat, f.lng, f.city])
   return (
-    <div className="post-grid">
-      <div className="addr">
-        <IconMapPin size={18} />
-        <input className="input" value={q} placeholder={t2.addr_ph} onChange={(e) => setQ(e.target.value)} onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)} />
-        {q && <button className="addr-x" onClick={() => { setQ(''); setItems([]) }}><IconX size={16} /></button>}
-        <AnimatePresence>
-          {focus && items.length > 0 && (
-            <motion.ul className="addr-list" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
-              {items.map((it, i) => (
-                <li key={i}><button onMouseDown={(e) => e.preventDefault()} onClick={() => {
-                  setQ(it.label); setItems([]); up({ address: it.label, lat: it.lat, lng: it.lng }); place(it.lng, it.lat)
-                  api<{ district: string | null }>(`/api/geo/district?city=${d.city}&lat=${it.lat}&lng=${it.lng}`).then((r) => up({ district: r.district })).catch(() => {})
-                }}><b>{it.label}</b>{it.sub && <span>{it.sub}</span>}</button></li>
-              ))}
-            </motion.ul>
-          )}
-        </AnimatePresence>
-      </div>
-      <div className="post-map" ref={box} />
-      <p className="muted small">{t2.addr_hint}{d.district ? ` · ${d.district}` : ''}</p>
-      <label className="check-row"><input type="checkbox" checked={!d.exact} onChange={(e) => up({ exact: !e.target.checked })} /> {t2.hide_exact}</label>
-    </div>
-  )
-}
-
-function PhotosStep({ photos, set }: { photos: string[]; set: (p: string[]) => void }) {
-  const t2 = useT2()
-  const [loading, setLoading] = useState(0)
-  const inp = useRef<HTMLInputElement>(null)
-  const ref = useRef(photos)
-  ref.current = photos
-  const add = async (files: FileList | null) => {
-    if (!files) return
-    const list = [...files].slice(0, 20 - ref.current.length)
-    setLoading(list.length)
-    for (const f of list) {
-      const fd = new FormData()
-      fd.append('file', f)
-      try {
-        const r = await fetch('/api/upload', { method: 'POST', body: fd, headers: { Authorization: `Bearer ${localStorage.getItem('kv_token') || ''}` } })
-        if (r.ok) { const j = await r.json(); set([...ref.current, j.url]) }
-      } catch { /* */ }
-      setLoading((x) => x - 1)
-    }
-  }
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 160, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
-  const [dragId, setDragId] = useState<string | null>(null)
-  const onEnd = (e: DragEndEvent) => {
-    setDragId(null)
-    const { active, over } = e
-    if (!over || active.id === over.id) return
-    set(arrayMove(photos, photos.indexOf(String(active.id)), photos.indexOf(String(over.id))))
-    navigator.vibrate?.(8)
-  }
-  return (
-    <div className="post-grid">
-      <p className="muted small">{t2.ph_hint}</p>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={(e) => { setDragId(String(e.active.id)); navigator.vibrate?.(12) }} onDragEnd={onEnd} onDragCancel={() => setDragId(null)}>
-        <SortableContext items={photos} strategy={rectSortingStrategy}>
-          <div className="ph-grid">
-            {photos.map((p, i) => <SortPhoto key={p} id={p} cover={i === 0} label={t2.ph_cover} onRemove={() => set(photos.filter((x) => x !== p))} />)}
-            {Array.from({ length: loading }, (_, i) => <div key={`l${i}`} className="ph ph-load skeleton"><IconLoader2 size={22} className="spin" /></div>)}
-            {photos.length < 20 && (
-              <button className="ph ph-add" onClick={() => inp.current?.click()}>
-                <IconCamera size={26} /><span>{t2.ph_add}</span>
-              </button>
-            )}
-          </div>
-        </SortableContext>
-        <DragOverlay dropAnimation={{ duration: 220, easing: 'cubic-bezier(.32,.72,0,1)' }}>
-          {dragId && <div className="ph ph-lift"><img src={dragId} alt="" /></div>}
-        </DragOverlay>
-      </DndContext>
-      <input ref={inp} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} />
-    </div>
-  )
-}
-
-function SortPhoto({ id, cover, label, onRemove }: { id: string; cover: boolean; label: string; onRemove: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
-  return (
-    <div ref={setNodeRef} className={`ph ph-sort ${isDragging ? 'dragging' : ''}`} style={{ transform: CSS.Transform.toString(transform), transition }} {...attributes} {...listeners}>
-      <img src={id} alt="" draggable={false} />
-      {cover && <span className="ph-cover">{label}</span>}
-      <button className="ph-del" onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onClick={onRemove} aria-label="remove"><IconTrash size={15} /></button>
-      <span className="ph-grip" aria-hidden><IconGripVertical size={14} /></span>
-    </div>
-  )
-}
-
-function AiButton({ d, lang, onText }: { d: Draft; lang: string; onText: (s: string) => void }) {
-  const t2 = useT2()
-  const [busy, setBusy] = useState(false)
-  return (
-    <button className="btn btn-ghost ai-btn" disabled={busy} onClick={async () => {
-      setBusy(true)
-      try {
-        const r = await api<{ text: string }>('/api/ai/describe', { body: { text: d.description, lang, facts: {
-          deal: d.deal, city: d.city, district: d.district, address: d.address, price: d.price, m2: d.m2, rooms: d.rooms, floor: d.floor,
-          total_floors: d.total_floors, furnished: d.furnished, pets: d.pets, elevator: d.elevator, parking: d.parking, terrace: d.terrace, ac: d.ac, deposit: d.deposit } } })
-        onText(r.text)
-      } catch { /* */ }
-      setBusy(false)
-    }}>
-      {busy ? <IconLoader2 size={18} className="spin" /> : <IconSparkles size={18} />}{busy ? t2.ai_wait : t2.ai_btn}
-    </button>
-  )
-}
-
-function Preview({ d }: { d: Draft }) {
-  const { t } = useStore()
-  const per = d.deal === 'rent' ? t.per_rent : d.deal === 'daily' ? t.per_daily : ''
-  return (
-    <div className="pv">
-      <div className="pv-card">
-        {d.photos[0] && <img src={d.photos[0]} alt="" />}
-        <div className="pv-info">
-          <b className="tnum">€ {num(Number(d.price) || 0)} <small>{per}</small></b>
-          <span>{[d.district, d.address].filter(Boolean).join(' · ')}</span>
-          <small>{[d.rooms != null ? roomsShort(d.rooms, t) : null, d.m2 ? `${d.m2} m²` : null, d.floor ? `${d.floor}/${d.total_floors || '?'}` : null].filter(Boolean).join(' · ')}</small>
-        </div>
-      </div>
-      {d.description && <p className="pv-desc">{d.description}</p>}
+    <div className="addrf">
+      <Field label="Адрес" err={err || (fail && 'Подсказки сейчас недоступны. Попробуйте ещё раз')} hint="Начните писать улицу, можно по-русски"><input value={f.address} autoComplete="off" onBlur={() => setTimeout(touch, 200)} onChange={(x) => { typed.current = true; set({ address: x.target.value, lat: null, lng: null }) }} /></Field>
+      {list && <div className="sug">{list.length ? list.map((a, i) => <button key={i} onMouseDown={(x) => x.preventDefault()} onClick={() => { typed.current = false; setList(null); set({ address: a.label, lat: a.lat, lng: a.lng, exact: a.exact }) }}><IconMapPin size={19} /><span>{a.label}<small>{a.sub}</small></span></button>) : <p className="soft">Ничего не нашли. Попробуйте написать латиницей</p>}</div>}
+      {area && <p className="okl"><IconMapPin size={18} />Район: {district(area)}</p>}
     </div>
   )
 }

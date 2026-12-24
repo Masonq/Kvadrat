@@ -96,7 +96,11 @@ class Listing(Base):
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    tg_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    email: Mapped[str | None] = mapped_column(String(160), unique=True)
+    pass_hash: Mapped[str | None] = mapped_column(String(200))
+    is_admin: Mapped[bool | None] = mapped_column(Boolean)
+    prefs: Mapped[dict | None] = mapped_column(JSONB)               # {messages, searches, prices, news}: False = off
     name: Mapped[str | None] = mapped_column(String(120))
     username: Mapped[str | None] = mapped_column(String(64))
     lang: Mapped[str] = mapped_column(String(4), default="sr")
@@ -142,6 +146,7 @@ class SavedSearch(Base):
     filters: Mapped[dict] = mapped_column(JSONB, default=dict)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     sent_count: Mapped[int] = mapped_column(Integer, default=0)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # new flats up to here were announced in the app
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -240,7 +245,7 @@ class Report(Base):
 
 
 class ListingDay(Base):
-    """Per-day counters for apartments posted on Kvadrat (owner stats)."""
+    """Per-day counters for apartments posted on Kvart (owner stats)."""
     __tablename__ = "listing_days"
     listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
@@ -249,3 +254,101 @@ class ListingDay(Base):
     contacts: Mapped[int] = mapped_column(Integer, default=0)
     favs: Mapped[int] = mapped_column(Integer, default=0)
     src: Mapped[dict] = mapped_column(JSONB, default=dict)   # where the views came from: feed, tg, share, widget, agent, bot, direct
+
+
+# ------------------------------------------------------------------ Kvart: chats, services, notices
+
+class Chat(Base):
+    """A talk between two people about an apartment, a master or a service request."""
+    __tablename__ = "chats"
+    __table_args__ = (UniqueConstraint("topic", "topic_id", "guest_id", name="uq_chat"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic: Mapped[str] = mapped_column(String(10))           # listing | provider | request
+    topic_id: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    host_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)    # who is written to
+    guest_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)   # who writes first
+    host_read: Mapped[int] = mapped_column(Integer, default=0)      # last message id seen
+    guest_read: Mapped[int] = mapped_column(Integer, default=0)
+    blocked_by: Mapped[int | None] = mapped_column(Integer)
+    last_text: Mapped[str | None] = mapped_column(String(200))
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (UniqueConstraint("sender_id", "client_id", name="uq_msg_client"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    client_id: Mapped[str] = mapped_column(String(40))       # made on the phone: a resend after an outage is not a duplicate
+    text: Mapped[str | None] = mapped_column(Text)
+    photo: Mapped[str | None] = mapped_column(String(200))
+    reply_to: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Notice(Base):
+    __tablename__ = "notices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))            # listing | price | search | service | news
+    title: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str | None] = mapped_column(String(400))
+    link: Mapped[str | None] = mapped_column(String(200))
+    read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Provider(Base):
+    """A master's card in one service category."""
+    __tablename__ = "providers"
+    __table_args__ = (UniqueConstraint("user_id", "category", name="uq_provider"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(16), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    about: Mapped[str] = mapped_column(String(1000))
+    area: Mapped[str | None] = mapped_column(String(120))
+    price: Mapped[str | None] = mapped_column(String(80))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    photo: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(10), default="pending")   # pending | active | rejected | hidden
+    reason: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ServiceRequest(Base):
+    __tablename__ = "service_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(16), index=True)
+    text: Mapped[str] = mapped_column(String(1500))
+    area: Mapped[str | None] = mapped_column(String(120))
+    when: Mapped[str | None] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(10), default="open")      # open | closed | hidden
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Setting(Base):
+    """Numbers the admin changes on the fly (duplicate thresholds, price alarms)."""
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[float] = mapped_column(Float)
+
+
+class DupCheck(Base):
+    """«Are these two the same flat?» — the answers are kept to tune the thresholds later."""
+    __tablename__ = "dup_checks"
+    __table_args__ = (UniqueConstraint("listing_id", "other_id", name="uq_dup"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"), index=True)
+    other_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"))
+    hard: Mapped[bool] = mapped_column(Boolean, default=False)
+    photo_dist: Mapped[int | None] = mapped_column(Integer)      # differing bits of the photo fingerprints, 0..64
+    text_sim: Mapped[float | None] = mapped_column(Float)        # 0..1
+    decision: Mapped[str | None] = mapped_column(String(10))     # same | different
+    decided_by: Mapped[int | None] = mapped_column(Integer)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -23,7 +23,7 @@ from shapely.ops import unary_union, voronoi_diagram
 from .geo import DISTRICTS
 
 OUT = Path(__file__).resolve().parent.parent / "data" / "districts.json"
-UA = {"User-Agent": "Kvadrat/1.0 (apartment search for Serbia; https://github.com/Masonq/Kvadrat)"}
+UA = {"User-Agent": "Kvart/1.0 (apartment search for Serbia; https://github.com/Masonq/Kvadrat)"}
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 CITY_Q = {"beograd": "Beograd", "novi-sad": "Novi Sad"}
 

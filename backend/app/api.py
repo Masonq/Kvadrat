@@ -24,7 +24,7 @@ from .filters import Filters, describe, polygon_ok, sql_conditions
 from .geo import DISTRICTS
 from .models import (AuthSession, Favorite, Listing, LoginCode, RunLog, SavedSearch, Source, User, now)
 
-app = FastAPI(title="Kvadrat", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Kvart", docs_url=None, redoc_url=None, openapi_url=None)
 DIST = ROOT / "frontend" / "dist"
 MEDIA = ROOT / "media"
 MEDIA.mkdir(exist_ok=True)
@@ -61,7 +61,7 @@ def _drop(x: Listing):
     return None
 
 
-# «best»: freshness, nudged by quality (up to +60h) and by being posted directly on Kvadrat (+48h)
+# «best»: freshness, nudged by quality (up to +60h) and by being posted directly on Kvart (+48h)
 BEST = text("listings.posted_at + make_interval(hours => (COALESCE(listings.qscore, 45) * 0.6"
             " + CASE WHEN listings.source = 'user' THEN 48 ELSE 0 END)::int) DESC")
 SORTS = {
@@ -84,14 +84,20 @@ def current_user(authorization: str | None = Header(None), db: Session = Depends
     return db.get(User, sess.user_id) if sess else None
 
 
+def is_admin(u: User) -> bool:
+    return bool(u.is_admin) or (u.tg_id is not None and u.tg_id in ADMIN_TG_IDS)
+
+
 def need_user(user: User | None = Depends(current_user)) -> User:
     if not user:
         raise HTTPException(401, "auth")
+    if user.banned:
+        raise HTTPException(403, "banned")
     return user
 
 
 def need_admin(user: User = Depends(need_user)) -> User:
-    if user.tg_id not in ADMIN_TG_IDS:
+    if not is_admin(user):
         raise HTTPException(403, "admin")
     return user
 
@@ -120,7 +126,7 @@ def upsert_user(db: Session, tg: dict) -> User:
 
 def me_dict(u: User) -> dict:
     return {"id": u.id, "name": u.name, "username": u.username, "lang": u.lang,
-            "admin": u.tg_id in ADMIN_TG_IDS, "bot": BOT_USERNAME, "role": u.role, "onboarded": bool(u.onboarded),
+            "admin": is_admin(u), "email": u.email, "tg": u.tg_id is not None, "prefs": u.prefs or {}, "phone": u.phone, "bot": BOT_USERNAME, "role": u.role, "onboarded": bool(u.onboarded),
             "partner": bool(u.partner), "slug": u.slug, "avatar": u.avatar}
 
 
@@ -271,9 +277,12 @@ def _live_detail(db: Session, x: Listing):
 
 
 @app.get("/api/listings/{lid}")
-def listing(lid: int, lang: str = "sr", db: Session = Depends(get_db)):
+def listing(lid: int, lang: str = "ru", db: Session = Depends(get_db), user: User | None = Depends(current_user)):
     x = db.get(Listing, lid)
     if not x:
+        raise HTTPException(404)
+    mine = bool(user and (x.owner_id == user.id or is_admin(user)))
+    if x.source == "user" and x.status not in ("active", "closed") and not mine:
         raise HTTPException(404)
     if not x.is_canonical and x.group_id:
         canon = db.scalar(select(Listing).where(Listing.group_id == x.group_id, Listing.is_canonical.is_(True)))
@@ -284,6 +293,7 @@ def listing(lid: int, lang: str = "sr", db: Session = Depends(get_db)):
     if x.source == "user":
         d["contacts"] = {k: v for k, v in (x.contacts or {}).items() if k != "owner"}
         d["status"] = x.status
+        d["mine"] = bool(user and x.owner_id == user.id)
     d.update({
         "photos": x.photos or [], "description": x.description, "lang": x.lang, "url": x.url,
         "elevator": x.elevator, "parking": x.parking, "terrace": x.terrace, "ac": x.ac, "heating": x.heating,
@@ -480,7 +490,7 @@ def favorites(user: User = Depends(need_user), db: Session = Depends(get_db)):
     return {"items": [dict(card(x), active=x.active) for x in rows]}
 
 
-@app.post("/api/favorites/{lid}")
+@app.post("/api/favorites/{lid:int}")
 def fav_add(lid: int, user: User = Depends(need_user), db: Session = Depends(get_db)):
     if not db.get(Listing, lid):
         raise HTTPException(404)
@@ -494,7 +504,7 @@ def fav_add(lid: int, user: User = Depends(need_user), db: Session = Depends(get
     return {"ok": True}
 
 
-@app.delete("/api/favorites/{lid}")
+@app.delete("/api/favorites/{lid:int}")
 def fav_del(lid: int, user: User = Depends(need_user), db: Session = Depends(get_db)):
     f = db.scalar(select(Favorite).where(Favorite.user_id == user.id, Favorite.listing_id == lid))
     if f:
@@ -576,17 +586,17 @@ def share_page(lid: int, db: Session = Depends(get_db)):
     page = _index_html()
     x = db.get(Listing, lid)
     if x:
-        per = {"rent": " €/mes", "daily": " €/noć", "sale": " €"}[x.deal]
+        per = {"rent": " € в месяц", "daily": " € за ночь", "sale": " €"}[x.deal]
         price = f"{int(x.price):,}".replace(",", ".") + per if x.price else ""
-        title = html.escape(f"{price} · {x.title or 'Stan'}")
+        title = html.escape(f"{price} · {(x.title if x.source == 'user' else None) or 'Квартира'}")
         desc_ = html.escape(", ".join(filter(None, [x.district, x.area, f"{x.m2:g} m²" if x.m2 else None])))
-        img = f"{SITE_URL}/api/listings/{x.id}/card.png?f=og&v={int(x.price or 0)}"
+        img = f"{SITE_URL}/api/listings/{x.id}/card.png?f=og&lang=ru&v={int(x.price or 0)}"
         tags = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc_}">'
                 f'<meta property="og:image" content="{html.escape(img)}"><meta property="og:image:width" content="1200">'
                 f'<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
-                f'<title>{title} — Kvadrat</title>')
+                f'<title>{title} — Kvart</title>')
         page = re.sub(r'<meta property="og:(title|description|image)"[^>]*>', "", page)
-        page = page.replace("<title>Kvadrat</title>", "").replace("</head>", tags + "</head>", 1)
+        page = page.replace("<title>Kvart</title>", "").replace("</head>", tags + "</head>", 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
 
@@ -596,11 +606,11 @@ def agent_page(slug: str, db: Session = Depends(get_db)):
     u = db.scalar(select(User).where(User.slug == slug))
     if u:
         n = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status == "active")) or 0
-        title = html.escape(f"{u.agency or u.name} — {n} stanova na Kvadrat")
-        tags = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="Beograd · Novi Sad">'
+        title = html.escape(f"{u.agency or u.name} — {n} квартир на Kvart")
+        tags = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="Белград и Нови-Сад">'
                 f'<meta property="og:image" content="{SITE_URL}/og.jpg"><title>{title}</title>')
         page = re.sub(r'<meta property="og:(title|description|image)"[^>]*>', "", page)
-        page = page.replace("<title>Kvadrat</title>", "").replace("</head>", tags + "</head>", 1)
+        page = page.replace("<title>Kvart</title>", "").replace("</head>", tags + "</head>", 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
 
@@ -620,7 +630,7 @@ async def not_found(request: Request, exc):
 @app.get("/robots.txt")
 def robots():
     from fastapi.responses import PlainTextResponse
-    return PlainTextResponse(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /my\nDisallow: /post\nSitemap: {SITE_URL}/sitemap.xml\n")
+    return PlainTextResponse(f"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /my\nDisallow: /post\nDisallow: /chats\nDisallow: /profile\nSitemap: {SITE_URL}/sitemap.xml\n")
 
 
 _sm_cache: list = [0.0, ""]
@@ -635,7 +645,7 @@ def sitemap(db: Session = Depends(get_db)):
                          .order_by(desc(Listing.id)).limit(40000)).all()
         slugs = db.scalars(select(User.slug).where(User.slug.is_not(None), User.banned.is_not(True))).all()
         urls = [f"<url><loc>{SITE_URL}/</loc><changefreq>hourly</changefreq></url>"]
-        urls += [f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/map", "/districts", "/faq", "/terms", "/privacy")]
+        urls += [f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/search", "/map", "/services", "/articles")]
         urls += [f"<url><loc>{SITE_URL}/a/{s}</loc></url>" for s in slugs]
         urls += [f"<url><loc>{SITE_URL}/l/{i}</loc>" + (f"<lastmod>{d.date().isoformat()}</lastmod>" if d else "") + "</url>" for i, d in ids]
         _sm_cache[:] = [time.time(), '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"]
@@ -643,5 +653,9 @@ def sitemap(db: Session = Depends(get_db)):
 
 
 from .engage import router as _engage_router  # noqa: E402
+from .kvart import router as _kvart_router  # noqa: E402
+from .review import router as _review_router  # noqa: E402
 
 app.include_router(_engage_router)
+app.include_router(_kvart_router)
+app.include_router(_review_router)

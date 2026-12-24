@@ -1,0 +1,8 @@
+[Unit]
+Description=Kvart full crawl (all listings, removes gone ones)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kvart/backend
+ExecStart=/opt/kvart/.venv/bin/python -m app.scrape full
+TimeoutStartSec=6h

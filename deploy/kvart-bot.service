@@ -1,0 +1,12 @@
+[Unit]
+Description=Kvart Telegram bot
+After=network.target postgresql.service
+
+[Service]
+WorkingDirectory=/opt/kvart/backend
+ExecStart=/opt/kvart/.venv/bin/python -m app.bot
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

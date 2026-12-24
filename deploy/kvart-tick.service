@@ -1,0 +1,8 @@
+[Unit]
+Description=Kvart collector (new listings, Telegram, details, notifications)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kvart/backend
+ExecStart=/opt/kvart/.venv/bin/python -m app.scrape tick
+TimeoutStartSec=50min

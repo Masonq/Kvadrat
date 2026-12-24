@@ -38,11 +38,10 @@ def ping_pending(x: Listing, u: User):
     """New apartment waiting for moderation → admin gets it with one-tap buttons."""
     who = u.agency or u.name or (f"@{u.username}" if u.username else f"id {u.id}")
     price = f"€ {x.price:,}".replace(",", " ") if x.price else "—"
-    text = (f"🆕 <b>Na proveri</b>\n{x.title or ''}\n{price} · {x.district or x.city}\n{who}"
+    text = (f"🆕 <b>На проверке</b>\n{x.title or ''}\n{price} · {x.district or x.city}\n{who}"
             f"{' · partner' if u.partner else ''}\n\n{(x.description or '')[:300]}")
-    notify_admins(text, [[{"text": "✅ Odobri", "callback_data": f"mod:ok:{x.id}"},
-                          {"text": "❌ Odbij", "callback_data": f"mod:no:{x.id}"}],
-                         [{"text": "Otvori", "url": f"{SITE_URL}/l/{x.id}"}, {"text": "Admin", "url": f"{SITE_URL}/admin"}]])
+    notify_admins(text, [[{"text": "✅ Одобрить", "callback_data": f"mod:ok:{x.id}"}],
+                         [{"text": "Открыть", "url": f"{SITE_URL}/l/{x.id}"}, {"text": "Админка", "url": f"{SITE_URL}/admin"}]])
 
 
 # ----------------------------------------------------------------- per-day counters
@@ -155,7 +154,7 @@ def report(lid: int, body: ReportIn, req: Request, db: Session = Depends(get_db)
              "agent": "Agencija kao vlasnik", "other": "Drugo"}[body.reason]
     notify_admins(f"🚩 <b>Prijava</b>: {label}\n{x.title or ''} · {x.source}\n{(body.text or '')[:300]}"
                   + ("\n\n<b>Oglas je automatski sakriven</b> (3 prijave)" if hidden else ""),
-                  [[{"text": "Otvori", "url": f"{SITE_URL}/l/{x.id}"}, {"text": "Admin", "url": f"{SITE_URL}/admin"}]])
+                  [[{"text": "Открыть", "url": f"{SITE_URL}/l/{x.id}"}, {"text": "Админка", "url": f"{SITE_URL}/admin"}]])
     return {"ok": True}
 
 
@@ -186,7 +185,7 @@ def report_act(lid: int, body: ReportAct, admin: User = Depends(need_admin), db:
         x.hidden_reason = "reports"
         if x.source == "user":
             x.status = "rejected"
-            x.reject_reason = "Prijave korisnika"
+            x.reject_reason = "По жалобам пользователей"
     elif body.action in ("dismiss", "restore") and x.hidden_reason == "reports":
         x.hidden_reason = None
     for r in db.scalars(select(Report).where(Report.listing_id == lid, Report.status == "open")):
@@ -223,7 +222,11 @@ def price_drops(limit: int = 200) -> dict:
             fav.notified_price = x.price
             if old - x.price < max(old * 0.02, 5 if x.deal != "sale" else 500):
                 continue     # tiny changes are noise
-            if u.price_alerts is False or not u.tg_id or sent >= limit:
+            if u.price_alerts is False or (u.prefs or {}).get("prices") is False or sent >= limit:
+                continue
+            from .kvart import add_notice
+            add_notice(s, u.id, "price", "Квартира из избранного подешевела", f"Было {old:,.0f} €, стало {x.price:,.0f} €".replace(",", " "), f"/l/{x.id}")
+            if not u.tg_id:
                 continue
             t = DROP_T.get(u.lang, DROP_T["sr"])
             pct = round((old - x.price) / old * 100)
