@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 from PIL import Image, ImageFilter, ImageOps, ImageStat
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from .db import session_scope
 from .models import Listing
@@ -235,7 +235,8 @@ def run(limit: int = 200, workers: int = 10) -> dict:
     from .pipeline import quality
     with session_scope() as s:
         todo = s.execute(select(Listing.id, Listing.photos).where(
-            Listing.active.is_(True), Listing.photo_ok.is_(None), Listing.photos.is_not(None))
+            Listing.active.is_(True), Listing.photo_ok.is_(None), Listing.photos.is_not(None),
+            or_(Listing.detail_done.is_(True), Listing.detail_tries >= 4))   # one small preview says nothing about the listing
             .order_by(Listing.posted_at.desc()).limit(limit)).all()
     if not todo:
         return {"checked": 0}

@@ -63,7 +63,9 @@ def _drop(x: Listing):
 
 # «best»: freshness, nudged by quality (up to +60h) and by being posted directly on Kvart (+48h)
 BEST = text("listings.posted_at + make_interval(hours => (COALESCE(listings.qscore, 45) * 0.6"
-            " + CASE WHEN listings.source = 'user' THEN 48 ELSE 0 END)::int) DESC")
+            " + CASE WHEN listings.source = 'user' THEN 48 ELSE 0 END"
+            # until the crawler has fetched the full-size photos and checked them, the card has only a small preview
+            " - CASE WHEN listings.photo_ok IS NULL AND listings.source <> 'user' THEN 96 ELSE 0 END)::int) DESC")
 SORTS = {
     "best": [BEST],
     "new": [desc(Listing.posted_at)],

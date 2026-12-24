@@ -318,7 +318,7 @@ def job(name: str, arg: str | None = None):
             fetch_details(http, 400, stats)
             stats["geocoded"] = geocode.run(60)
             post_process(http, stats)
-            stats["photoqa"] = photoqa.run(250)
+            stats["photoqa"] = photoqa.run(500)
             try:
                 from . import api  # noqa: F401 — loads accounts/engage in the right order (they import api)
                 from . import accounts

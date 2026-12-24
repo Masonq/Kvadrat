@@ -8,7 +8,7 @@ import { NET, dealName, per, place, price, shortTitle } from './lib'
 import { useStore } from './store'
 
 export const Art = ({ n, w, className = '' }: { n: string; w?: number; className?: string }) =>
-  <img src={`/art/${n}.webp`} alt="" className={`art ${className}`} style={w ? { width: w } : undefined} draggable={false} />
+  <img src={`/art/${n}.webp?v=2`} alt="" className={`art ${className}`} style={w ? { width: w } : undefined} draggable={false} />
 
 export function Heart({ id, className = '' }: { id: number; className?: string }) {
   const { favs, toggleFav } = useStore()
