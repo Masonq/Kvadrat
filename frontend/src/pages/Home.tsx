@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { Link, useNavigate, useNavigationType } from 'react-router-dom'
+import { Link, useNavigationType } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { IconBellFilled, IconChevronRight, IconHeart, IconHeartFilled, IconSearch } from '@tabler/icons-react'
+import { IconChevronRight, IconHeart } from '@tabler/icons-react'
 import { api, type Card } from '../api'
 import { viewed } from '../device'
 import { EndlessGrid, useEndless } from '../feed'
 import { Seg } from '../Filters'
+import { Hello } from '../Hello'
 import { InstallCard } from '../Install'
 import { readLS, writeLS } from '../lib'
 import { useStore } from '../store'
@@ -23,12 +24,8 @@ let signals: { viewed: number[]; liked: number[] } | null = null
 
 export default function Home() {
   useTitle('')
-  const nav = useNavigate()
-  const { user, badges, need, favs } = useStore()
+  const { favs } = useStore()
   const type = useNavigationType()
-  // a service name or a very long one would break the line
-  const word = user?.name?.trim().split(/\s+/)[0] || ''
-  const first = word && word.length <= 9 && word !== 'Администратор' ? word : ''
   const last = readLS<string>('kvart_last', '')
   const { d, err, reload } = useLoad(async () => {
     if (picks && Date.now() - picks.at < 600000) return picks
@@ -44,18 +41,7 @@ export default function Home() {
   const feed = useEndless(`feed:${deal}:${me.viewed.join()}:${me.liked.join()}`, (page, signal) => api('/api/feed', { body: { deal, page, limit: 24, ...me }, signal }))
   return (
     <main className="page home">
-      <section className="hello">
-        <Art n="h_house" className="hello-art" />
-        <div className="hello-tx">
-          <h1>Привет{first && `, ${first}`}! <IconHeartFilled size={20} className="coral beat" /></h1>
-          <p>Поможем найти уютный дом в&nbsp;Белграде</p>
-        </div>
-        <button className="bell" aria-label={`Уведомления${badges.notices ? `: ${badges.notices} новых` : ''}`} onClick={() => need(() => nav('/notices'))}>
-          <IconBellFilled size={22} />{badges.notices > 0 && <i className="dot" />}
-        </button>
-      </section>
-
-      <button className="searchbar" onClick={() => nav('/search?focus=1')}><IconSearch size={20} />Найти уютный дом...</button>
+      <Hello />
 
       <nav className="tiles" aria-label="Разделы">
         {TILES.map((t, i) => (
