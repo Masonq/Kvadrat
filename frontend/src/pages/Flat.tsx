@@ -8,7 +8,6 @@ import { useBack, useOver } from '../back'
 import { hit, markViewed } from '../device'
 import { Gallery } from '../Gallery'
 import { ago, cityName, district, errText, near, per, price, roomsName, sum, size } from '../lib'
-import { FloorPlate, Perk } from '../perks'
 import { MapView } from '../MapView'
 import { useStore } from '../store'
 import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
@@ -64,15 +63,15 @@ export default function Flat() {
   const tel = d.contacts?.phone?.replace(/[^\d+]/g, '')
   const heat = d.heating ? HEAT[d.heating.toLowerCase()] : ''
   const am = [
-    d.terrace && { t: 'Балкон', i: <Perk n="balcony" />, c: 'peach', x: 'Есть балкон или терраса: можно сушить вещи и пить кофе на воздухе.' },
-    d.elevator && { t: 'Лифт', i: <Perk n="lift" />, c: 'mint', x: 'В доме есть лифт. Удобно с коляской, чемоданами и покупками.' },
-    d.parking && { t: 'Парковка', i: <Perk n="parking" />, c: 'sand', x: 'Есть место для машины. Уточните, входит ли оно в цену.' },
-    d.ac && { t: 'Кондиционер', i: <Perk n="ac" />, c: 'mint', x: 'Летом в Белграде бывает очень жарко, с ним намного легче.' },
-    d.pets && { t: 'Можно с питомцем', i: <Perk n="pets" />, c: 'lilac', x: 'Хозяин не против животных. Заранее скажите, какой у вас питомец.' },
-    d.furnished === 'yes' && { t: 'С мебелью', i: <Perk n="sofa" />, c: 'sand', x: 'Мебель уже есть. Спросите, что именно останется в квартире.' },
-    d.furnished === 'no' && { t: 'Без мебели', i: <Perk n="empty" />, c: 'sand', x: 'Квартира пустая, мебель понадобится своя.' },
-    d.heating && { t: `Отопление${heat ? `: ${heat.toLowerCase()}` : ''}`, i: <Perk n="heat" />, c: 'peach', x: 'Спросите хозяина, сколько выходит в месяц зимой: сумма сильно зависит от вида отопления.' },
-    d.floor != null && { t: `${d.floor <= 0 ? 'Нижний этаж' : `${d.floor} этаж`}${d.total_floors ? ` из ${d.total_floors}` : ''}`, i: <FloorPlate t={`${Math.max(0, d.floor)}${d.total_floors ? `/${d.total_floors}` : ''}`} />, c: 'lilac', x: d.floor <= 0 ? 'Квартира на уровне земли. По-сербски это «приземље», нулевой этаж.' : 'В Сербии этажи считают с нулевого: сербский первый этаж это наш второй. Если это важно, уточните у хозяина.' },
+    d.terrace && { t: 'Балкон', i: <Art n="p_balc" />, c: 'peach', x: 'Есть балкон или терраса: можно сушить вещи и пить кофе на воздухе.' },
+    d.elevator && { t: 'Лифт', i: <Art n="p_lift" />, c: 'mint', x: 'В доме есть лифт. Удобно с коляской, чемоданами и покупками.' },
+    d.parking && { t: 'Парковка', i: <Art n="p_car" />, c: 'sand', x: 'Есть место для машины. Уточните, входит ли оно в цену.' },
+    d.ac && { t: 'Кондиционер', i: <Art n="p_ac" />, c: 'mint', x: 'Летом в Белграде бывает очень жарко, с ним намного легче.' },
+    d.pets && { t: 'Можно с питомцем', i: <Art n="p_dog" />, c: 'lilac', x: 'Хозяин не против животных. Заранее скажите, какой у вас питомец.' },
+    d.furnished === 'yes' && { t: 'С мебелью', i: <Art n="p_sofa" />, c: 'sand', x: 'Мебель уже есть. Спросите, что именно останется в квартире.' },
+    d.furnished === 'no' && { t: 'Без мебели', i: <Art n="p_boxes" />, c: 'sand', x: 'Квартира пустая, мебель понадобится своя.' },
+    d.heating && { t: `Отопление${heat ? `: ${heat.toLowerCase()}` : ''}`, i: <Art n="p_heat" />, c: 'peach', x: 'Спросите хозяина, сколько выходит в месяц зимой: сумма сильно зависит от вида отопления.' },
+    d.floor != null && { t: `${d.floor <= 0 ? 'Нижний этаж' : `${d.floor} этаж`}${d.total_floors ? ` из ${d.total_floors}` : ''}`, i: <><Art n="p_stairs" /><em>{`${Math.max(0, d.floor)}${d.total_floors ? `/${d.total_floors}` : ''}`}</em></>, c: 'lilac', x: d.floor <= 0 ? 'Квартира на уровне земли. По-сербски это «приземље», нулевой этаж.' : 'В Сербии этажи считают с нулевого: сербский первый этаж это наш второй. Если это важно, уточните у хозяина.' },
   ].filter(Boolean) as Note[]
   return (
     <main className="page flatp">
