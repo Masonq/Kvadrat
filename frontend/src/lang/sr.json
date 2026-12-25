@@ -56,7 +56,7 @@
 "Что ищете": "Šta tražite",
 "Снять": "Skini",
 "Купить": "Kupi",
-"Район, улица или метраж": "Deo grada, ulica ili kvadratura",
+"Район, улица или метраж": "Deo grada, ulica, m²",
 "Показать квартиры": "Prikaži stanove",
 "Kvart на экран телефона": "Kvart na ekranu telefona",
 "Нажмите «Поделиться» в меню браузера": "Pritisnite „Podeli“ u meniju pregledača",
@@ -587,7 +587,6 @@
 "Разместите анкету бесплатно": "Postavite profil besplatno",
 "Анкета": "Profil",
 "Анкеты проверяем · Без комиссии": "Proveravamo profile · Bez provizije",
-"· Рядом": "· U blizini",
 "Оставить заявку": "Pošalji zahtev",
 "Мастеров пока нет": "Još nema majstora",
 "Оставьте заявку: её увидят мастера, когда появятся в этом разделе.": "Pošaljite zahtev: videće ga majstori kada se pojave u ovoj kategoriji.",
@@ -653,5 +652,6 @@
 "Если аккаунт с адресом {0} есть, письмо уже в пути. Загляните и в «Спам». Ссылка работает один час.": "Ako postoji nalog sa adresom {0}, poruka je već na putu. Pogledajte i neželjenu poštu. Link važi jedan sat.",
 "Намного дешевле обычного": "Mnogo jeftinije nego obično",
 "Почти вдвое дешевле похожих квартир. Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман. Не переводите деньги до просмотра.": "Skoro upola jeftinije od sličnih stanova. Razlog može biti stanje zgrade ili greška u ceni, ali tako izgleda i prevara. Ne šaljite novac pre nego što vidite stan.",
-"Снять||жильё": "Iznajmi"
+"Снять||жильё": "Iznajmi",
+"Рядом": "U blizini"
 }

@@ -222,7 +222,7 @@ input,textarea,[contenteditable],.desc,.article p,.article li,.minimap-t b,.full
 
 /* the list of remarks of 24 December */
 .page>.sec{margin-bottom:-6px}@media(min-width:900px){.page>.sec{margin-bottom:-12px}}
-.flat-t,.flat-pl>span{display:flex}.flat-t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.flat-t i{font-style:normal;flex:none;white-space:pre}.flat-pl>span{flex-wrap:wrap;height:1.35em;line-height:1.35}.flat-pl i{font-style:normal;white-space:pre}
+.flat-t,.flat-pl>span{display:flex}.flat-pl>span{flex-wrap:wrap;height:1.35em;line-height:1.35}.flat-pl i{font-style:normal;white-space:pre}
 .fab{transition:transform .28s,opacity .28s}.fab.off{transform:translateY(24px) scale(.8);opacity:0;pointer-events:none}
 .nw{white-space:nowrap}.trust .nw{display:inline-flex;align-items:center;gap:6px}
 .stats{display:flex;gap:14px;align-items:center}.stats span{display:inline-flex;align-items:center;gap:4px}
@@ -273,3 +273,7 @@ input,textarea,[contenteditable],.desc,.article p,.article li,.minimap-t b,.full
 .a-con .st{align-self:center;margin:0}.master>small svg{display:inline-block;vertical-align:-3px;margin-right:5px}
 :lang(sr) .cat b{font-size:13.5px;letter-spacing:-.03em;overflow-wrap:normal}.mine>a .stats span{flex-direction:row;align-items:center;gap:4px}
 @media(max-width:379px){:lang(sr) .cat b{font-size:11.5px}}@media(min-width:900px){:lang(sr) .cat b{font-size:inherit}}
+.flat .flat-t{position:relative;display:flex;flex-wrap:wrap;height:1.25em;overflow:hidden;background:inherit}.flat-t u{width:1px;height:1.25em;margin-right:-1px}.flat-t span{flex:none;position:relative;white-space:nowrap;background:inherit}.flat-t i{position:absolute;left:0;right:0;top:0;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cats>div{grid-template-columns:minmax(0,1fr)}.trust i{font-style:normal}.mecard b{overflow-wrap:anywhere;hyphens:auto}
+@media(max-width:389px){.trust .nw{flex-basis:100%;justify-content:center}.trust i{display:none}}
+@media(max-width:359px){.cat span{font-size:11.5px}.mecard{gap:12px;padding:16px}.mecard b{font-size:18px}.searchbar{padding:0 14px;gap:9px}.searchbar input::placeholder{font-size:14px;letter-spacing:-.02em}.cat-h{gap:12px;padding:14px}.cat-h .art{width:88px}.cat-h .btn{padding:0 14px;white-space:nowrap}}

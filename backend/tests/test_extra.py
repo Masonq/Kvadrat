@@ -238,3 +238,24 @@ def test_limits_without_redis():
     assert [cache.allow("x", 2, 60) for _ in range(3)] == [True, True, False]
     cache.put("k", {"a": 1}, 60)
     assert cache.get("k") == {"a": 1} and cache.get("no") is None
+
+
+def test_saving_from_two_tabs_at_once(c, adm):
+    from concurrent.futures import ThreadPoolExecutor
+    h, o = user(c, "Две вкладки"), user(c, "Сдаёт")
+    ids = [live(c, adm, o, price=700 + i, m2=80 + 3 * i) for i in range(3)]
+    kvart._hits.clear()
+    with ThreadPoolExecutor(8) as p:
+        r = list(p.map(lambda i: c.post("/api/favorites/sync", json={"ids": ids[::-1] if i % 2 else ids}, headers=h), range(16)))
+        a = list(p.map(lambda i: c.post(f"/api/favorites/{ids[0]}", headers=o), range(8)))
+    assert {x.status_code for x in r + a} == {200} and all(x.json()["ids"] == sorted(ids) for x in r)
+
+
+def test_a_wide_range_is_not_a_warning(c, adm):
+    """Half of the median, but a quarter of the neighbours cost the same: nothing odd."""
+    h = user(c, "Разброс")
+    with session_scope() as s:
+        s.query(User).filter(User.id == me(c, h)["id"]).update({"partner": True})
+    ids = [live(c, adm, h, price=p, m2=150, rooms=4.0) for p in (300, 300, 300, 300, 700, 700, 800, 900, 900)]
+    b = c.get(f"/api/listings/{ids[0]}").json()["bench"]
+    assert b["delta"] <= -45 and b["low"] <= 300 and b["verdict"] == "ok"

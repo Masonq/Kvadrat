@@ -587,7 +587,6 @@
 "Разместите анкету бесплатно": "Post your profile for free",
 "Анкета": "Profile",
 "Анкеты проверяем · Без комиссии": "We check profiles · No commission",
-"· Рядом": "· Nearby",
 "Оставить заявку": "Leave a request",
 "Мастеров пока нет": "Nobody here yet",
 "Оставьте заявку: её увидят мастера, когда появятся в этом разделе.": "Leave a request: people will see it when they join this section.",
@@ -653,5 +652,6 @@
 "Если аккаунт с адресом {0} есть, письмо уже в пути. Загляните и в «Спам». Ссылка работает один час.": "If there is an account for {0}, a letter is on its way. Check the spam folder too. The link works for one hour.",
 "Намного дешевле обычного": "Far below the usual price",
 "Почти вдвое дешевле похожих квартир. Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман. Не переводите деньги до просмотра.": "Almost half the price of similar flats. It may be the state of the building or a mistake in the price, but scams look like this too. Do not send money before a viewing.",
-"Снять||жильё": "Rent"
+"Снять||жильё": "Rent",
+"Рядом": "Nearby"
 }

@@ -62,6 +62,10 @@ def test_search_by_size():
     assert parse_q("75 кв. м Milana") == (["milana"], [75.0])
     assert parse_q("60 квадратов") == ([], [60.0])
     assert parse_q("Kralja Milana 12") == (["kralja", "milana", "12"], [])   # a house, not a size
+    assert parse_q("Врачар,") == (["vracar"], []) and parse_q("Врачар, 75 м²") == (["vracar"], [75.0])
+    assert parse_q("Врачар 75") == parse_q("75, Врачар") == (["vracar"], [75.0])
+    assert parse_q("Новый Београд, 60")[1] == [] and parse_q("Novi Beograd, 60") == (["novi", "beograd"], [60.0])
+    assert parse_q("Његошева 12, Врачар") == (["njegoseva", "12", "vracar"], []) and parse_q(",") == ([], [])
     x = Listing(city="beograd", deal="rent", active=True, is_canonical=True, m2=74, search_text="vracar")
     assert matches(x, Filters(q="75 м2")) and not matches(x, Filters(q="90"))
 

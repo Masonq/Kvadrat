@@ -26,5 +26,5 @@ def bench(db: Session, x: Listing) -> dict | None:
             d = round((x.price / mid - 1) * 100)
             # inside the usual half of the flats the price is normal, whatever the percent says
             v = "ok" if lo <= x.price <= hi or abs(d) < 5 else "low" if d < 0 else "high"
-            return {"low": round(lo), "mid": round(mid), "high": round(hi), "n": n, "delta": d, "verdict": "odd" if d <= -45 else v}
+            return {"low": round(lo), "mid": round(mid), "high": round(hi), "n": n, "delta": d, "verdict": "odd" if d <= -45 and x.price < lo else v}
     return None

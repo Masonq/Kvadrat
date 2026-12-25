@@ -24,7 +24,7 @@ export function Services() {
         </motion.div>))}</div>
       <div className="helpc"><Art n="s_plant" /><span><b>Не знаете, кто нужен?</b>Опишите проблему, мастера ответят сами</span><Link className="btn coral" to="/services/request">Заявка <IconArrowRight size={20} /></Link></div>
       <div className="helpc sand"><Art n="h_re" /><span><b>Вы мастер?</b>Разместите анкету бесплатно</span><Link className="btn mint" to="/services/provider">Анкета</Link></div>
-      <p className="trust"><IconHeartFilled size={15} /><IconHeartFilled size={15} /><IconHeartFilled size={15} />Анкеты проверяем · Без комиссии<span className="nw">· Рядом <Art n="s_leaf" w={24} /></span></p>
+      <p className="trust"><IconHeartFilled size={15} /><IconHeartFilled size={15} /><IconHeartFilled size={15} />Анкеты проверяем · Без комиссии<span className="nw"><i>·</i>Рядом <Art n="s_leaf" w={24} /></span></p>
     </main>
   )
 }

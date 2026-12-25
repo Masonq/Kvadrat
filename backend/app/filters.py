@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, func, or_
 
-from .geo import fold, point_in_polygon
+from .geo import DISTRICTS, fold, point_in_polygon
 from .models import Listing
 
 BELOW_MARKET = -7.0  # % below district median
@@ -20,13 +20,25 @@ _SIZE = re.compile(r"(?<![\d.,])(\d{2,3}(?:[.,]\d)?)\s*(?:(?:kv\b\.?\s*)?(?:m2|m
 SIZE_GAP = 2      # «75» also finds 73–77 m²
 
 
+_EDGES = ".,;:!?()[]«»\"'·–—/"
+# after one of these a bare number is a size («Врачар 75»); after a street it is a house («Kralja Milana 12»)
+_PLACES = {w for d in DISTRICTS.values() for n in d for w in fold(n).split()} | set(
+    "dorcol savamala dedinje senjak banovo brdo karaburma mirijevo zeleni venac konjarnik medakovic autokomanda skadarlija slavija "
+    "vidikovac cerak zarkovo miljakovac bezanijska kosa lekino crveni krst sumice neimar terazije kosutnjak".split())
+
+
 def parse_q(q: str) -> tuple[list[str], list[float]]:
     """Search line → words for the text and sizes in m². «врачар 75 м²» → ["vracar"], [75.0]; a lone number is a size too."""
     t = fold(q).strip()
     if re.fullmatch(r"\d{2,3}([.,]\d)?", t):
         return [], [float(t.replace(",", "."))]
     sizes = [float(x.replace(",", ".")) for x in _SIZE.findall(t)]
-    return _SIZE.sub(" ", t).split()[:6], sizes
+    words = [w for w in (x.strip(_EDGES) for x in _SIZE.sub(" ", t).split()) if w]
+    nums = [w for w in words if re.fullmatch(r"\d{2,3}([.,]\d)?", w)]
+    if len(nums) == 1 and not sizes and all(w in _PLACES for w in words if w != nums[0]):
+        words.remove(nums[0])
+        sizes = [float(nums[0].replace(",", "."))]
+    return words[:6], sizes
 
 
 class Filters(BaseModel):

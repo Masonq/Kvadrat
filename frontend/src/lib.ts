@@ -46,6 +46,8 @@ export function roomsName(r: number | null) {
   if (lang === 'sr') return `${SOBAN[r] || 'Višesoban'} stan`
   return `${r >= 5 ? '5+' : comma(r)}-комнатная квартира`
 }
+/** For a card too narrow for the whole word. */
+export const tinyTitle = (r: number | null) => (r == null ? 'Квартира' : r <= 0.5 ? 'Студия' : `${comma(r)}-комн.`)
 export const shortTitle = (c: Pick<Card, 'rooms' | 'm2'>) =>
   (c.rooms == null ? 'Квартира' : c.rooms <= 0.5 ? 'Студия' : lang === 'sr' ? SOBAN[c.rooms] || 'Višesoban' : c.rooms % 1 ? `${comma(c.rooms)}-комн.` : `${c.rooms}-комнатная`) + (c.m2 ? `, ${size(c.m2)} м²` : '')
 /** People look for «Дорчол», not for its municipality; areas we have no Russian name for stay out. */

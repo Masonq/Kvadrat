@@ -520,11 +520,10 @@ def favorites(user: User = Depends(need_user), db: Session = Depends(get_db)):
 
 @app.post("/api/favorites/{lid:int}")
 def fav_add(lid: int, user: User = Depends(need_user), db: Session = Depends(get_db)):
-    if not db.get(Listing, lid):
+    x = db.get(Listing, lid)
+    if not x:
         raise HTTPException(404)
-    if not db.scalar(select(Favorite).where(Favorite.user_id == user.id, Favorite.listing_id == lid)):
-        x = db.get(Listing, lid)
-        db.add(Favorite(user_id=user.id, listing_id=lid, notified_price=x.price))
+    if db.execute(_fav_insert([{"user_id": user.id, "listing_id": lid, "notified_price": x.price}])).rowcount:
         if x.source == "user" and x.owner_id != user.id:
             from .engage import bump_day
             bump_day(db, lid, "favs")
@@ -543,14 +542,18 @@ def fav_del(lid: int, user: User = Depends(need_user), db: Session = Depends(get
 
 @app.post("/api/favorites/sync")
 def fav_sync(body: IdsBody, user: User = Depends(need_user), db: Session = Depends(get_db)):
-    have = set(db.scalars(select(Favorite.listing_id).where(Favorite.user_id == user.id)))
-    valid = set(db.scalars(select(Listing.id).where(Listing.id.in_(body.ids[:300]))))
-    for i in body.ids[:300]:
-        if i in valid and i not in have:
-            db.add(Favorite(user_id=user.id, listing_id=i, notified_price=db.scalar(select(Listing.price).where(Listing.id == i))))
-            have.add(i)
-    db.commit()
-    return {"ids": sorted(have)}
+    # sorted: two tabs syncing at once take the rows in one order and do not lock each other
+    rows = db.execute(select(Listing.id, Listing.price).where(Listing.id.in_(body.ids[:300])).order_by(Listing.id)).all()
+    if rows:
+        db.execute(_fav_insert([{"user_id": user.id, "listing_id": i, "notified_price": p} for i, p in rows]))
+        db.commit()
+    return {"ids": sorted(db.scalars(select(Favorite.listing_id).where(Favorite.user_id == user.id)))}
+
+
+def _fav_insert(rows: list[dict]):
+    """The same flat may be saved from two tabs at the same moment."""
+    from sqlalchemy.dialects.postgresql import insert
+    return insert(Favorite).values(rows).on_conflict_do_nothing(constraint="uq_fav")
 
 
 # ----------------------------------------------------------------- admin
