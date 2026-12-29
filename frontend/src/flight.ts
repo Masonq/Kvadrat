@@ -33,25 +33,50 @@ export function fly(track: HTMLElement, { wide, calm, to, house, rooms }: Way) {
     }
   }
   // the point of the house glides to the middle of the screen while the scale grows
+  const at = (t: number, z: number) => {
+    const e = Math.min(1, t * 1.5), s = (1 - e) * (1 - e)
+    return { x: B.x - (B.x - from.x) * z0 * s / z, y: B.y - (B.y - from.y) * z0 * s / z, z }
+  }
   const look = () => {
     if (dead) return
-    const e = Math.min(1, cam.t * 1.5), s = (1 - e) * (1 - e), dx = (B.x - from.x) * z0 * s, dy = (B.y - from.y) * z0 * s
-    km.set({ x: B.x - dx / cam.z + cam.dx, y: B.y - dy / cam.z + cam.dy, z: cam.z })
+    const c = at(cam.t, cam.z), m = Math.max(0, 1 - p * 8)      // the shift after the mouse ends with the first screen
+    km.set({ x: c.x + cam.dx * m, y: c.y + cam.dy * m, z: c.z })
+  }
+  const end = house ? 0.5 : 0.9, z1 = house ? (wide ? 6.4 : 4.4) : 0.95      // without a flat the flight ends over the district
+  // The city cannot be redrawn 60 times a second. The frames of the way are drawn beforehand by a worker, the scroll only stretches and blends them.
+  const ready = () => {
+    if (calm || !to) return
+    const go = () => {
+      if (dead) return
+      const l: Parameters<typeof km.film>[0] = [at(0, z0 * 0.72), { ...at(0, z0), full: true }]
+      // a new frame when the scale has grown enough or the camera has gone 7% of the screen aside; closer steps where the houses rise
+      let a = l[1]
+      for (let i = 1; i <= 400; i++) {
+        const n = i / 400, v = at(n < 0.5 ? 2 * n * n : 1 - 2 * (1 - n) * (1 - n), z0 * Math.pow(z1 / z0, n))
+        if (i < 400 && v.z / a.z < (v.z < 1 ? 1.32 : 1.19) && Math.abs(v.x - a.x) * v.z < S.clientWidth * 0.07 && Math.abs(v.y - a.y) * v.z < S.clientHeight * 0.07) continue
+        l.push(a = v)
+      }
+      km.film(l, 2, intro ? 2000 : 0, wide ? 2.6e6 : 1.1e6)
+      if (intro && !p) intro.restart()
+    }
+    Promise.race([document.fonts.load('500 12px "Golos Text Variable"', 'Аб'), new Promise((r) => setTimeout(r, 900))]).then(go, go)
+    qa('.rm img').forEach((i) => { (i as HTMLImageElement).decode().catch(() => {}) })
   }
   const km = KMap(host, {
     data: MAP, x: from.x, y: from.y, z: z0, dark: true, still: true, quiet: !wide, dpr: 2, max: 12, lat: lang !== 'ru',
-    mask: wide ? undefined : (_, y) => p < 0.1 && y < h0.offsetTop + h0.offsetHeight + 14, onMove: () => !dead && pins(),
-    onReady: () => { if (house) { const m = km.mark(B.x, B.y); if (m && Math.hypot(m.x - B.x, m.y - B.y) < 60) { B.x = m.x; B.y = m.y; mark = m } else if (m) km.mark(1e7, 1e7) } look() },
+    top: wide ? undefined : (z) => (z < z0 * 1.05 ? h0.offsetTop + h0.offsetHeight + 14 + S.clientHeight * 0.08 : 0),
+    lazy: !calm && !!to, worker: typeof OffscreenCanvas === 'undefined' ? null : () => new Worker(new URL('./kfilm.js', import.meta.url), { type: 'module' }),
+    onMove: () => !dead && pins(), busy: () => !!raf || (house && p > 0.505),
+    onReady: () => { if (house) { const m = km.mark(B.x, B.y); if (m && Math.hypot(m.x - B.x, m.y - B.y) < 60) { B.x = m.x; B.y = m.y; mark = m } else if (m) km.mark(1e7, 1e7) } look(); ready() },
   })
   const stop = () => { dead = true; cancelAnimationFrame(raf); T.kill(); intro?.kill(); gsap.killTweensOf(cam); io.disconnect(); km.destroy() }
   // nothing is drawn while the screen is out of sight
   const io = new IntersectionObserver(([e]) => km.sleep(!e.isIntersecting)); io.observe(S)
   let intro: gsap.core.Tween | null = null
   if (calm || !to) return stop
-  if (scrollY < 40) intro = gsap.fromTo(cam, { z: z0 * 0.72 }, { z: z0, duration: 1.8, ease: 'power3.out', onUpdate: () => { if (!p) look() } })
+  if (scrollY < 40) intro = gsap.fromTo(cam, { z: z0 * 0.72 }, { z: z0, duration: 1.8, ease: 'power3.out', paused: true, onUpdate: () => { if (!p) look() } })
 
-  const end = house ? 0.5 : 0.9, z1 = house ? (wide ? 6.4 : 4.4) : 0.95      // without a flat the flight ends over the district
-  T.to(cam, { t: 1, duration: end, ease: 'power1.inOut' }, 0).to(cam, { z: z1, duration: end, ease: (n: number) => (Math.pow(z1 / z0, n) - 1) / (z1 / z0 - 1) }, 0)
+  T.to(cam, { t: 1, duration: end, ease: 'power1.inOut' }, 0).fromTo(cam, { z: z0 }, { z: z1, immediateRender: false, duration: end, ease: (n: number) => (Math.pow(z1 / z0, n) - 1) / (z1 / z0 - 1) }, 0)
   const k = house ? 1 : 2.2      // the short flight has fewer screens: the same parting takes a larger part of it
   T.fromTo(h0, { y: 0, autoAlpha: 1 }, { y: -160, autoAlpha: 0, duration: 0.1 * k, ease: 'power1.in', immediateRender: false }, 0.01)
     .fromTo(q('.dock'), { autoAlpha: 1, yPercent: 0 }, { autoAlpha: 0, yPercent: 50, duration: 0.07 * k, immediateRender: false }, 0.01).fromTo(q('.veil'), { opacity: 1 }, { opacity: 0.35, duration: 0.15 * k, immediateRender: false }, 0.02)
@@ -85,14 +110,16 @@ export function fly(track: HTMLElement, { wide, calm, to, house, rooms }: Way) {
   T.to({}, { duration: 0.001 }, 0.999)
 
   const bar = q('.prg i')!
-  const run = () => {
+  let last = 0
+  const run = (now: number) => {
     raf = 0
     if (dead) return
+    const dt = Math.min(50, last ? now - last : 16); last = now
     const d = goal - p
-    p = Math.abs(d) < 0.0004 ? goal : p + d * 0.14
+    p = Math.abs(d) < 0.0004 ? goal : p + d * (1 - Math.exp(-dt / 100))
     T.progress(p)
     bar.style.transform = wide ? `scaleY(${p})` : `scaleX(${p})`
-    if (p !== goal) raf = requestAnimationFrame(run)
+    if (p !== goal) raf = requestAnimationFrame(run); else last = 0
   }
   const onS = () => {
     const r = track.getBoundingClientRect()
