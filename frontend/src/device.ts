@@ -24,7 +24,7 @@ export function useWide() {
   useEffect(() => { const f = () => set(WIDE.matches); WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f) }, [])
   return w
 }
-/** No flight, no pinned screens: the person asked for less motion or saves traffic. */
+/** Nothing moves by itself: the person asked for less motion or saves traffic. */
 export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches || !!(navigator as any).connection?.saveData
 
 // ---- flats that were opened: the feed learns from them

@@ -12,7 +12,6 @@
   "dependencies": {
     "@fontsource-variable/golos-text": "^6.0.0",
     "@tabler/icons-react": "^3.53.0",
-    "gsap": "^3.15.1",
     "maplibre-gl": "^6.20.0",
     "motion": "^14.14.0",
     "photoswipe": "^5.4.4",

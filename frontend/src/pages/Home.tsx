@@ -1,114 +1,135 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigationType } from 'react-router-dom'
-import { IconArrowRight, IconChevronRight, IconMap2 } from '@tabler/icons-react'
+import { IconArrowDown, IconArrowRight, IconChevronRight, IconMap2 } from '@tabler/icons-react'
 import { api, toQuery, type Card } from '../api'
-import { calm, isWide, useWide, viewed } from '../device'
-import { useEndless } from '../feed'
-import { meta, Seg } from '../Filters'
-import { AskForm, Deals, Hero, toFilters, type Ask } from '../Hero'
+import { AskForm, toFilters, type Ask } from '../Ask'
+import { calm, useWide } from '../device'
+import { meta } from '../Filters'
 import { lang } from '../i18n'
-import { CAT_ICONS, CAT_TINT } from '../icons'
+import { CAT_ICONS } from '../icons'
 import { InstallCard } from '../Install'
-import { CATS, PICS, district, flats, readLS, writeLS } from '../lib'
+import { CATS, district, flats, line, num, per, price, spot } from '../lib'
 import { useStore } from '../store'
-import { Empty, Failed, FlatCard, FlatSkeleton, Photo, useLoad, useTitle } from '../ui'
+import { Failed, FlatCard, FlatSkeleton, Heart, Photo, useLoad, useTitle } from '../ui'
 import { ARTICLE_ICONS } from './Info'
+import { Feed, useAsk } from './HomeParts'
 
 const CityMap = lazy(() => import('../CityMap'))
-const AREAS: [string, string][] = [['Stari grad', 'Калемегдан, Дорчол и пешеходный центр'], ['Vračar', 'Храм Святого Саввы, кафе и тихие улицы'], ['Savski venac', 'Набережная Савы и новые башни'], ['Novi Beograd', 'Широкие проспекты, парки и бизнес-центры'], ['Zemun', 'Старые улочки у Дуная и башня Гардош'], ['Zvezdara', 'Лес, обсерватория и спокойные кварталы']]
+interface Found { total: number; big: string | null; top: Card[]; items: Card[]; at: number }
+const found = new Map<string, Found>()
+const WIPE = { q: '', max: '', rooms: '', area: '' }
 
-let signals: { viewed: number[]; liked: number[] } | null = null
-// what was typed and found stays while the tab lives: «back» from a flat must not lose it
-let kept: Ask = { deal: readLS<string>('kvart_deal', 'rent') === 'sale' ? 'sale' : 'rent', q: '', max: '', rooms: '', area: '' }
-const found = new Map<string, { items: Card[]; total: number; at: number }>()
-
+/** The home page: the search and five flats on the first screen, then the list, on a desktop with the map. Nothing on it follows the scroll. */
 export default function Home() {
   useTitle('')
   const { favs } = useStore()
   const wide = useWide(), type = useNavigationType()
-  const [a, setA] = useState(kept)
-  const set = (p: Partial<Ask>) => setA((x) => { kept = { ...x, ...p }; if (p.deal) writeLS('kvart_deal', p.deal); return kept })
+  const [a, set] = useAsk()
   const f = useMemo(() => toFilters(a), [a]), key = toQuery(f)
   const [d, setD] = useState(() => found.get(key) || null)
-  const [old, setOld] = useState(false)      // the list on the screen answers the previous question
+  const [old, setOld] = useState(false)      // what is on the screen answers the previous question
   const [err, setErr] = useState(false)
   const [n, retry] = useState(0)
-  const [on, setOn] = useState<number | null>(null)
-  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const k = found.get(key)
-    setErr(false); setOn(null)
+    setErr(false)
     if (k && Date.now() - k.at < 600000) { setD(k); setOld(false); return }
     const ac = new AbortController()
     setOld(true)
-    const t = setTimeout(() => api<{ items: Card[]; total: number }>('/api/search', { body: { filters: f, sort: 'best', limit: 12 }, signal: ac.signal })
-      .then((r) => { const x = { items: r.items, total: r.total, at: Date.now() }; found.set(key, x); setD(x); setOld(false) }).catch((e) => e.name !== 'AbortError' && setErr(true)), d ? 300 : 0)
+    const t = setTimeout(() => api<Omit<Found, 'at'>>('/api/home', { body: { filters: f }, signal: ac.signal })
+      .then((r) => { const x = { ...r, at: Date.now() }; found.set(key, x); setD(x); setOld(false) }).catch((e) => e.name !== 'AbortError' && setErr(true)), d ? 300 : 0)
     return () => { clearTimeout(t); ac.abort() }
   }, [key, n]) // eslint-disable-line react-hooks/exhaustive-deps
-  // the first screen always shows flats for rent with photos, whatever is typed below
-  const { d: top } = useLoad(async () => tops || (tops = (await api<{ items: Card[] }>('/api/search', { body: { filters: { deal: 'rent', with_photo: true }, sort: 'best', limit: 24 } })).items), [])
-  const { d: m } = useLoad(() => meta(), [])
-  const areas = useMemo(() => Object.entries((m?.counts?.beograd?.[a.deal] || {}) as Record<string, number>).filter(([k]) => k).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k]) => k), [m, a.deal])
-  const go = () => list.current?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' })
-  const items = d?.items.slice(0, wide ? 10 : 4)
+  const go = () => document.getElementById('list')?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' })
+  const again = () => retry(n + 1)
   return (
     <main className="home">
-      <Hero cards={top?.filter((c) => c.photos.length)} toList={go} form={<AskForm a={a} set={set} n={d && !old ? d.total : null} go={go} />} />
-
-      <div id="list" ref={list} className="w lead"><h2>{a.deal === 'rent' ? 'Снять квартиру' : 'Купить квартиру'}</h2>{wide && <Deals v={a.deal} set={(deal) => set({ deal, area: '', max: '' })} />}</div>
-      <nav className="tiles hs" aria-label="Разделы">
-        <Link to="/search?deal=rent"><i><Photo src={top?.[0]?.photos[0]} area="Vračar" /></i>Снять||жильё</Link>
-        <Sale />
-        {CATS.map((c) => { const I = CAT_ICONS[c.id]; return <Link key={c.id} to={`/services/${c.id}`}><i style={{ background: CAT_TINT[c.id] }}><I size={28} stroke={1.5} /></i>{c.name}</Link> })}
-      </nav>
-
-      <div className="split"><section aria-label="Объявления">
-        <div className="kchips hs" role="group" aria-label="Районы"><button type="button" aria-pressed={!a.area} onClick={() => set({ area: '' })}>Весь Белград</button>{areas.map((x) => <button type="button" key={x} aria-pressed={a.area === x} onClick={() => set({ area: x })}>{district(x)}</button>)}</div>
-        <div className="sbw cap"><h3>{d ? flats(d.total) : 'Ищем...'}{a.area && `, ${district(a.area)}`}</h3>{wide ? <Link className="more" to={`/search?${key}`}>С фильтрами<IconArrowRight size={19} /></Link> : <Link className="more" to={`/map?${key}`}><IconMap2 size={20} />На карте</Link>}</div>
-        {err ? <Failed retry={() => retry(n + 1)} /> : items?.length === 0 ? <div className="none"><h3>Ничего не нашлось</h3><p className="mut">Поднимите цену или уберите часть условий.</p><button className="btn drk sm" onClick={() => set({ q: '', max: '', rooms: '', area: '' })}>Сбросить условия</button></div>
-          : <div className={`lst ${old ? 'old' : ''}`}>{items ? items.map((c) => <FlatCard key={c.id} c={c} when on={wide && on === c.id} onOver={wide ? (x) => x && setOn(x.id) : undefined} />) : [0, 1, 2, 3].map((i) => <FlatSkeleton key={i} />)}</div>}
-        {!!items?.length && <Link to={`/search?${key}`} className="btn sec all">Все квартиры и фильтры<IconArrowRight size={19} /></Link>}
-      </section>{wide && <Suspense fallback={<div className="mapw" />}><CityMap items={items || []} on={on} setOn={setOn} /></Suspense>}</div>
-
-      <InstallCard />
+      <First d={d} err={err} old={old} go={go} wipe={() => set(WIPE)} again={again}><AskForm a={a} set={set} n={d && !old ? d.total : null} go={go} /></First>
+      <List d={d} err={err} old={old} a={a} set={set} query={key} again={again} />
+      {!wide && <InstallCard />}
       <Feed liked={favs} type={type} />
 
-      <section className="sect w"><h2>Районы Белграда</h2>
-        <div className="dst hs">{AREAS.map(([x, t]) => <Link key={x} to={`/search?deal=${a.deal}&d=${encodeURIComponent(x)}`}><span><img src={`/art/${PICS[x]}.webp`} alt="" loading="lazy" draggable={false} /></span><h3>{district(x)}</h3><small>{t}</small></Link>)}</div></section>
-
-      <Know />
-
-      <section className="give"><div><h2>Сдаёте или продаёте квартиру?</h2><p>Разместите объявление бесплатно. Проверим его и покажем на карте города.</p><Link to="/post" className="btn wh">Разместить объявление</Link></div><img src="/art/night.webp" alt="" loading="lazy" draggable={false} /></section>
+      <section className="sect w"><div className="sech"><h2 className="hb">{wide ? 'Мастера для дома' : 'Мастера'}</h2><Link className="more" to="/services/request">Оставить заявку{wide && <IconArrowRight size={19} />}</Link></div>
+        <div className="svc">{CATS.map((c) => { const I = CAT_ICONS[c.id]; return <Link key={c.id} to={`/services/${c.id}`}><I size={wide ? 32 : 25} stroke={1.5} /><span>{c.name}</span>{wide && <IconArrowRight size={22} />}</Link> })}</div></section>
+      <Areas deal={a.deal} />
+      <Know wide={wide} />
+      <section className="give"><div><h2 className="hb">Сдаёте или продаёте квартиру?</h2><Link to="/post" className="btn wh">Разместить объявление</Link></div>{wide && <img src="/art/kitchen.webp" alt="" loading="lazy" decoding="async" draggable={false} />}</section>
     </main>
   )
 }
-let tops: Card[] | null = null
-let sale: Card | null = null
-function Sale() {
-  const { d } = useLoad(async () => sale || (sale = (await api<{ items: Card[] }>('/api/search', { body: { filters: { deal: 'sale', with_photo: true }, sort: 'best', limit: 1 } })).items[0] || null), [])
-  return <Link to="/search?deal=sale"><i><Photo src={d?.photos[0]} area="Savski venac" /></i>Купить</Link>
-}
 
-/** The personal feed grows by a tap: under it there are still districts, articles and the footer. */
-function Feed({ liked, type }: { liked: Set<number>; type: string }) {
-  const [deal, setDeal] = useState(() => readLS('kvart_feed', 'all'))
-  // what the person likes is read once per visit to the page: the order must not jump while scrolling
-  const [me] = useState(() => (type === 'POP' && signals ? signals : (signals = { viewed: viewed(), liked: [...liked].reverse() })))
-  const l = useEndless(`feed:${deal}:${me.viewed.join()}:${me.liked.join()}`, (page, signal) => api('/api/feed', { body: { deal, page, limit: isWide() ? 12 : 6, ...me }, signal }), true, true)
-  if (l.items && !l.items.length && deal === 'all') return null
+function First({ d, err, old, go, wipe, again, children }: { d: Found | null; err: boolean; old: boolean; go: () => void; wipe: () => void; again: () => void; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null), wide = useWide()
+  // the header and the phone menu are dark over the dark top and light below it; the browser itself tells about the change, nobody listens to the scroll
+  useLayoutEffect(() => {
+    const c = document.body.classList, tag = document.querySelector('meta[name=theme-color]'), el = box.current!
+    const head = (x: boolean) => { c.toggle('dk-h', x); tag?.setAttribute('content', x ? '#0D1418' : '#FFFFFF') }, menu = (x: boolean) => c.toggle('dk-t', x)
+    let high = 0, l: IntersectionObserver[] = []
+    const watch = () => {
+      if (innerHeight === high) return
+      high = innerHeight; l.forEach((o) => o.disconnect())
+      const line = innerWidth < 900 ? 57 : 73, low = Math.max(0, high - 50), end = el.getBoundingClientRect().bottom
+      head(end > line); menu(end > low)
+      l = ([[line, head], [low, menu]] as const).map(([y, f]) => { const o = new IntersectionObserver(([e]) => f(e.isIntersecting), { rootMargin: `-${y}px 0px 0px 0px` }); o.observe(el); return o })
+    }
+    watch(); addEventListener('resize', watch)
+    return () => { removeEventListener('resize', watch); l.forEach((o) => o.disconnect()); head(false); menu(false) }
+  }, [])
+  const l = d ? (d.top.length ? d.top : d.items.slice(0, 5)) : null
+  // a long price and «All N» do not fit in one line of the last tile: the button goes up, to the heart
+  const end = l?.[l.length - 1], long = end ? (price(end.price) + per(end.deal) + `Все ${num(d!.total)}`).length : 0
   return (
-    <section className="sect w feed"><div className="sech"><h2>Лента</h2><Seg value={deal} set={(v) => { setDeal(v); writeLS('kvart_feed', v) }} items={[['all', 'Для вас'], ['rent', 'Аренда'], ['sale', 'Продажа']]} /></div>
-      {l.err && !l.items ? <Failed retry={l.retry} /> : l.items?.length === 0 ? <Empty title="Здесь пока пусто" text="Объявления скоро появятся." /> : <div className="g4">{l.items ? l.items.map((c) => <FlatCard key={c.id} c={c} when />) : [0, 1, 2, 3].map((i) => <FlatSkeleton key={i} />)}</div>}
-      {l.items && l.more && <button className="btn sec all" aria-busy={l.busy} disabled={l.busy} onClick={l.retry}>{l.busy ? <i className="spin" /> : l.err ? 'Попробовать снова' : 'Показать ещё'}</button>}
+    <section className="hro" ref={box} aria-label="Поиск квартиры"><h1 className="vh">Квартиры и&nbsp;мастера в&nbsp;Белграде</h1>
+      {children}
+      {err && (old || !d) ? <div className="hro-c"><div className="hc no"><b>Нет связи</b><button type="button" className="btn wh" onClick={again}>Попробовать снова</button></div></div>
+        : l && !l.length ? <div className="hro-c"><div className="hc no"><b>Ничего не нашлось</b><button type="button" className="btn wh" onClick={wipe}>Сбросить условия</button></div></div>
+          : <div className={`hro-c n${l ? l.length : 5}`} aria-busy={old}>
+            {l ? l.map((c, i) => (
+              <article key={c.id} className="hc"><Link to={`/l/${c.id}`} aria-label={`${price(c.price)}, ${line(c)}, ${spot(c)}`}><Photo src={(!i && d!.big) || c.photos[0]} area={c.district} eager />
+                <span className="b"><b>{price(c.price)}{c.price != null && <small> {per(c.deal)}</small>}</b></span></Link>{c.top && <span className="promo">Реклама</span>}<Heart id={c.id} /></article>
+            )) : [0, 1, 2, 3, 4].map((i) => <div key={i} className="hc" />)}
+            {wide && d && d.total > 5 && <button type="button" className={`alln ${long > 22 ? 'up' : long > 17 ? 'upm' : ''}`} onClick={go}>{`Все ${num(d.total)}`}<IconArrowDown size={19} /></button>}
+          </div>}
     </section>
   )
 }
 
-function Know() {
+function List({ d, err, old, a, set, query, again }: { d: Found | null; err: boolean; old: boolean; a: Ask; set: (p: Partial<Ask>) => void; query: string; again: () => void }) {
+  const wide = useWide()
+  const [on, setOn] = useState<number | null>(null)
+  const { d: m } = useLoad(() => meta(), [])
+  const areas = useMemo(() => Object.entries((m?.counts?.beograd?.[a.deal] || {}) as Record<string, number>).filter(([k]) => k).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k]) => k), [m, a.deal])
+  const cut = !!d && d.total > 6
+  // first the flats that are not on the first screen
+  const items = useMemo(() => { if (!d) return null; const up = new Set(d.top.map((c) => c.id)); return [...d.items].sort((x, y) => Number(up.has(x.id)) - Number(up.has(y.id))).slice(0, 6) }, [d])
+  const pins = useMemo(() => (d ? [...new Map([...d.top, ...d.items].map((c) => [c.id, c])).values()] : []), [d])
+  useEffect(() => setOn(null), [query])
+  return (
+    <div id="list" className="split"><section aria-label="Объявления">
+      <div className="kchips hs" role="group" aria-label="Районы"><button type="button" aria-pressed={!a.area} onClick={() => set({ area: '' })}>Весь Белград</button>{areas.map((x) => <button type="button" key={x} aria-pressed={a.area === x} onClick={() => set({ area: x })}>{district(x)}</button>)}</div>
+      <div className="sbw cap"><h2>{d ? flats(d.total) : 'Ищем...'}{a.area && `, ${district(a.area)}`}</h2>{wide ? <Link className="more" to={`/search?${query}`}>С фильтрами<IconArrowRight size={19} /></Link> : <Link className="more" to={`/map?${query}`}><IconMap2 size={20} />На карте</Link>}</div>
+      {err && (old || !d) ? <Failed retry={again} /> : items?.length === 0 ? <div className="none"><h3>Ничего не нашлось</h3><p className="mut">Поднимите цену или уберите часть условий.</p></div>
+        : <div className={`lst ${old ? 'old' : ''} ${cut || !items ? 'cut' : ''}`}>{items ? items.map((c) => <FlatCard key={c.id} c={c} when on={wide && on === c.id} onOver={wide ? (x) => x && setOn(x.id) : undefined} />) : [0, 1, 2, 3, 4, 5].map((i) => <FlatSkeleton key={i} />)}</div>}
+      {cut && !err && <Link to={`/search?${query}`} className="btn drk all">{`Все ${flats(d.total)}`}</Link>}
+    </section>{wide && <Suspense fallback={<div className="mapw" />}><CityMap items={pins} on={on} setOn={setOn} /></Suspense>}</div>
+  )
+}
+
+const prices = new Map<string, { district: string; n: number; from: number }[]>()
+function Areas({ deal }: { deal: string }) {
+  const { d } = useLoad(async () => { if (!prices.has(deal)) prices.set(deal, (await api(`/api/home/areas?deal=${deal}`)).items); return prices.get(deal)! }, [deal])
+  if (!d?.length) return null
+  return (
+    <section className="sect w"><div className="sech"><h2 className="hb">Районы Белграда</h2></div>
+      <div className="ars">{d.map((x) => <Link key={x.district} to={`/search?deal=${deal}&d=${encodeURIComponent(x.district)}`}><span className="nm">{district(x.district)}</span><span className="pc"><b>{`от ${price(x.from)}`}</b>{flats(x.n)}</span></Link>)}</div></section>
+  )
+}
+
+function Know({ wide }: { wide: boolean }) {
   const { d } = useLoad<{ items: { slug: string; title: string }[] }>(() => api(`/api/articles?lang=${lang}`), [])
   if (!d?.items.length) return null
   return (
-    <section className="sect w know"><div><h2>Полезно знать</h2><p className="mut">Коротко о том, что понадобится в первый месяц в Белграде.</p></div>
-      <div className="ls">{d.items.map((x) => { const I = ARTICLE_ICONS(x.slug); return <Link key={x.slug} to={`/articles/${x.slug}`}><I size={24} stroke={1.5} /><span>{x.title}</span><IconChevronRight size={20} /></Link> })}</div></section>
+    <section className="sect w know"><div><h2 className="hb">Полезно знать</h2></div>
+      <div className="ls">{d.items.map((x) => { const I = ARTICLE_ICONS(x.slug); return <Link key={x.slug} to={`/articles/${x.slug}`}><I size={24} stroke={1.5} /><span>{x.title}</span>{wide ? <IconArrowRight size={20} /> : <IconChevronRight size={20} />}</Link> })}</div></section>
   )
 }

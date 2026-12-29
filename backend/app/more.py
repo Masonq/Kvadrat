@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from .api import BEST, MEDIA, TOP, card, current_user, need_admin, need_mod, need_user
 from .config import ROOT, SITE_URL
 from .db import get_db, session_scope
+from .filters import Filters, sql_conditions
 from .models import Chat, Event, Listing, Message, Provider, PushSub, Review, ServiceRequest, Setting, User, now
 
 router = APIRouter()
@@ -330,33 +331,50 @@ def refresh_rate() -> float | None:
     return None
 
 
-# ----------------------------------------------------------------- the first screen: a flight over the city to a real flat
+# ----------------------------------------------------------------- the first screen: search, five flats, the list
 
-@lru_cache(maxsize=4000)
-def _wide(url: str) -> bool:
-    """The picture fills a big screen: at least 1600 px wide and lying, not standing."""
+@lru_cache(maxsize=8000)
+def _wide(url: str, least: int) -> bool:
+    """The picture fills a big screen: wide enough and lying, not standing."""
     try:
         with Image.open(MEDIA / url.removeprefix("/media/")) as im:
-            return im.width >= 1600 and im.width >= im.height
+            return im.width >= least and im.width >= im.height
     except Exception:
         return False
 
 
-@router.get("/api/flight")
-def flight(db: Session = Depends(get_db)):
-    """A checked flat with a known house and three big photos. None: the flight ends at the district with most flats."""
-    L = Listing
-    live = [L.city == "beograd", L.active.is_(True), L.is_canonical.is_(True), L.hidden_reason.is_(None)]
-    rows = db.scalars(select(L).where(*live, L.source == "user", L.geo_exact.is_(True), L.price.is_not(None), L.deal.in_(("rent", "sale")),
-                                      L.lat.between(44.775, 44.855), L.lng.between(20.373, 20.537),
-                                      func.jsonb_array_length(L.photos) >= 3).order_by(case((L.deal == "rent", 0), else_=1), TOP, BEST).limit(40))
-    for x in rows:
-        big = [u for u in x.photos if u.startswith("/media/") and _wide(u)][:3]
-        if len(big) == 3:
-            n = db.scalar(select(func.count()).select_from(L).where(*live, L.deal == x.deal, L.district == x.district)) if x.district else 0
-            return {"flat": {**card(x), "photos": big, "elevator": x.elevator, "parking": x.parking, "terrace": x.terrace, "ac": x.ac, "heating": x.heating}, "n": n}
-    row = db.execute(select(L.district, func.count().label("n")).where(*live, L.deal == "rent", L.district.in_(FLY)).group_by(L.district).order_by(desc("n")).limit(1)).first()
-    return {"flat": None, "district": row[0], "n": row[1]} if row else {"flat": None, "district": None, "n": 0}
+class HomeIn(BaseModel):
+    filters: Filters = Filters()
 
 
-FLY = ("Stari grad", "Vračar", "Savski venac", "Palilula", "Zvezdara", "Novi Beograd", "Zemun")
+@router.post("/api/home")
+def home(body: HomeIn, db: Session = Depends(get_db)):
+    """One answer for the whole screen: how many flats, five with photos for the top (the first one is wide), the best for the list and the map."""
+    conds = sql_conditions(body.filters)
+    pick = select(Listing).where(*conds).order_by(TOP, BEST, desc(Listing.id)).limit(24)
+    total = db.scalar(select(func.count()).select_from(Listing).where(*conds)) or 0
+    items = db.scalars(pick).all()
+    seen: set[str] = set()
+    pool = []
+    for x in db.scalars(pick.where(func.jsonb_array_length(Listing.photos) > 0).limit(60)):      # one flat given twice must not stand twice
+        if x.photos[0] not in seen:
+            seen.add(x.photos[0])
+            pool.append(x)
+    big = next(((x, u) for n in (1, 4) for x in pool for u in x.photos[:n] if u.startswith("/media/") and _wide(u, 1200)), None)
+    if big:
+        pool = [big[0]] + [x for x in pool if x is not big[0]]
+    return {"total": total, "big": big[1] if big else None, "top": [card(x) for x in pool[:5]], "items": [card(x) for x in items]}
+
+
+@router.get("/api/home/areas")
+def home_areas(deal: str = "rent", db: Session = Depends(get_db)):
+    """Districts of Belgrade with flats: how many and from what price. A price under a third of the usual one is a typing mistake or a trap."""
+    by: dict[str, list] = {}
+    for d, p in db.execute(select(Listing.district, Listing.price).where(*sql_conditions(Filters(deal=deal)), Listing.district.is_not(None))):
+        by.setdefault(d, []).append(p)
+    out = []
+    for d, l in by.items():
+        paid = sorted(p for p in l if p)
+        if paid:
+            out.append({"district": d, "n": len(l), "from": next(p for p in paid if p >= statistics.median(paid) * 0.3)})
+    return {"items": sorted(out, key=lambda x: -x["n"])[:8]}

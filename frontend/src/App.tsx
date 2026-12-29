@@ -66,9 +66,9 @@ function Tabs() {
     </nav>
   )
 }
-const Foot = () => (
+const Foot = ({ home }: { home: boolean }) => (
   <footer className="ft"><div className="w">
-    <div><span className="logo"><Logo />Kvart</span><p className="mut">Жильё и мастера в Белграде на русском, сербском и английском.</p></div>
+    <div><span className="logo"><Logo />Kvart</span>{!home && <p className="mut">Жильё и мастера в Белграде на русском, сербском и английском.</p>}</div>
     <nav aria-label="Жильё"><b>Жильё</b><Link to="/search?deal=rent">Снять||жильё</Link><Link to="/search?deal=sale">Купить</Link><Link to="/post">Разместить объявление</Link></nav>
     <nav aria-label="Услуги"><b>Услуги</b><Link to="/services">Все мастера</Link><Link to="/services/request">Оставить заявку</Link><Link to="/services/provider">Стать мастером</Link></nav>
     <nav aria-label="Помощь"><b>Помощь</b><Link to="/articles">Полезно знать</Link><Link to="/legal/terms">Соглашение</Link><Link to="/legal/privacy">Конфиденциальность</Link></nav>
@@ -98,7 +98,7 @@ export default function App() {
           <Route path="*" element={<main className="page"><Empty icon={IconMapPinOff} title="Страница не найдена"><button className="btn drk" onClick={() => nav('/')}>На главную</button></Empty></main>} />
         </Routes></Suspense>
       </motion.div>
-      {!NOFOOT.test(p) && <Foot />}
+      {!NOFOOT.test(p) && <Foot home={p === '/'} />}
       {tabs && <Tabs />}
       <Onboarding />
     </div>

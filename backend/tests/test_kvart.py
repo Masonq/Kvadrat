@@ -324,6 +324,21 @@ def test_flats_without_an_address_belong_to_their_district(c):
     assert [c.get(f"/api/listings/{i}").json()["placed"] for i in ids] == [False, True]
 
 
-def test_flight(c):
-    r = c.get("/api/flight").json()
-    assert set(r) >= {"flat", "n"}
+def test_home(c):
+    from app.db import session_scope
+    from app.models import Listing
+    kvart._hits.clear()
+    h = user(c, "Дом")
+    for i in range(4):
+        assert flat(c, h, price=600 + i).status_code == 200
+    with session_scope() as s:
+        for x in s.query(Listing).filter(Listing.source == "user"):
+            x.active, x.is_canonical, x.hidden_reason = True, True, None
+        total = s.query(Listing).filter(Listing.deal == "rent", Listing.city == "beograd", Listing.active.is_(True), Listing.is_canonical.is_(True), Listing.hidden_reason.is_(None)).count()
+        s.add(Listing(source="tg", source_id="trap", url="x", deal="rent", city="beograd", district="Stari grad", price=20, m2=40, photos=[], active=True, is_canonical=True))
+    r = c.post("/api/home", json={"filters": {"deal": "rent"}}).json()
+    assert r["total"] == total + 1 and 1 <= len(r["top"]) <= 5 and all(x["photos"] for x in r["top"])
+    assert len({x["photos"][0] for x in r["top"]}) == len(r["top"])
+    assert c.post("/api/home", json={"filters": {"deal": "rent", "price_max": 1}}).json() == {"total": 0, "big": None, "top": [], "items": []}
+    a = {x["district"]: x for x in c.get("/api/home/areas?deal=rent").json()["items"]}
+    assert a["Stari grad"]["from"] > 20 and a["Stari grad"]["n"] >= 4
