@@ -59,7 +59,7 @@ export function fly(track: HTMLElement, { wide, calm, to, house, rooms }: Way) {
       km.film(l, 2, intro ? 2000 : 0, wide ? 2.6e6 : 1.1e6)
       if (intro && !p) intro.restart()
     }
-    Promise.race([document.fonts.load('500 12px "Golos Text Variable"', 'Аб'), new Promise((r) => setTimeout(r, 900))]).then(go, go)
+    Promise.race([document.fonts.load('500 12px "Golos Text Variable"', '\u0410\u0431'), new Promise((r) => setTimeout(r, 900))]).then(go, go)
     qa('.rm img').forEach((i) => { (i as HTMLImageElement).decode().catch(() => {}) })
   }
   const km = KMap(host, {
