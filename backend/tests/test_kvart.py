@@ -322,3 +322,8 @@ def test_flats_without_an_address_belong_to_their_district(c):
     p = {x[0]: x for x in c.post("/api/map", json={"filters": {"deal": "rent", "districts": ["Rakovica"]}}).json()["points"]}
     assert (p[ids[0]][5], p[ids[0]][7]) == (False, "Rakovica") and p[ids[1]][5] is True
     assert [c.get(f"/api/listings/{i}").json()["placed"] for i in ids] == [False, True]
+
+
+def test_flight(c):
+    r = c.get("/api/flight").json()
+    assert set(r) >= {"flat", "n"}

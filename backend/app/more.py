@@ -6,18 +6,20 @@ import json
 import logging
 import os
 import statistics
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 
 import httpx
+from PIL import Image
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, desc, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .api import BEST, TOP, card, current_user, need_admin, need_mod, need_user
+from .api import BEST, MEDIA, TOP, card, current_user, need_admin, need_mod, need_user
 from .config import ROOT, SITE_URL
 from .db import get_db, session_scope
 from .models import Chat, Event, Listing, Message, Provider, PushSub, Review, ServiceRequest, Setting, User, now
@@ -326,3 +328,35 @@ def refresh_rate() -> float | None:
         except Exception as e:
             log.warning("rate %s: %s", urlsplit(url).hostname, str(e)[:120])
     return None
+
+
+# ----------------------------------------------------------------- the first screen: a flight over the city to a real flat
+
+@lru_cache(maxsize=4000)
+def _wide(url: str) -> bool:
+    """The picture fills a big screen: at least 1600 px wide and lying, not standing."""
+    try:
+        with Image.open(MEDIA / url.removeprefix("/media/")) as im:
+            return im.width >= 1600 and im.width >= im.height
+    except Exception:
+        return False
+
+
+@router.get("/api/flight")
+def flight(db: Session = Depends(get_db)):
+    """A checked flat with a known house and three big photos. None: the flight ends at the district with most flats."""
+    L = Listing
+    live = [L.city == "beograd", L.active.is_(True), L.is_canonical.is_(True), L.hidden_reason.is_(None)]
+    rows = db.scalars(select(L).where(*live, L.source == "user", L.geo_exact.is_(True), L.price.is_not(None), L.deal.in_(("rent", "sale")),
+                                      L.lat.between(44.775, 44.855), L.lng.between(20.373, 20.537),
+                                      func.jsonb_array_length(L.photos) >= 3).order_by(case((L.deal == "rent", 0), else_=1), TOP, BEST).limit(40))
+    for x in rows:
+        big = [u for u in x.photos if u.startswith("/media/") and _wide(u)][:3]
+        if len(big) == 3:
+            n = db.scalar(select(func.count()).select_from(L).where(*live, L.deal == x.deal, L.district == x.district)) if x.district else 0
+            return {"flat": {**card(x), "photos": big, "elevator": x.elevator, "parking": x.parking, "terrace": x.terrace, "ac": x.ac, "heating": x.heating}, "n": n}
+    row = db.execute(select(L.district, func.count().label("n")).where(*live, L.deal == "rent", L.district.in_(FLY)).group_by(L.district).order_by(desc("n")).limit(1)).first()
+    return {"flat": None, "district": row[0], "n": row[1]} if row else {"flat": None, "district": None, "n": 0}
+
+
+FLY = ("Stari grad", "Vračar", "Savski venac", "Palilula", "Zvezdara", "Novi Beograd", "Zemun")

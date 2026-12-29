@@ -1,7 +1,7 @@
-import '@fontsource-variable/nunito'
-import '@fontsource/caveat/500.css'
+import '@fontsource-variable/golos-text'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
+import './admin.css'
 import { start } from './i18n'
 
 // the language first: texts outside components are read while the app loads

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconAlertTriangle, IconCameraPlus, IconMapPin, IconStar, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCameraPlus, IconCircleCheck, IconMapPin, IconStar, IconX } from '@tabler/icons-react'
 import { before, useBack } from '../back'
 import { api, upload } from '../api'
 import { Seg } from '../Filters'
 import { AMEN, district, errText, num, readLS, writeLS } from '../lib'
 import { useStore } from '../store'
-import { Art, Btn, Field, Photo, Switch, Top, useTitle } from '../ui'
+import { Btn, Field, Photo, Switch, Top, useTitle } from '../ui'
 
 interface F { id?: number; deal: string; city: string; address: string; lat: number | null; lng: number | null; exact: boolean; price: string; deposit: string; m2: string; rooms: number | null; floor: string; total_floors: string; furnished: string; terrace: boolean; elevator: boolean; parking: boolean; ac: boolean; pets: boolean; description: string; photos: string[]; phone: string; telegram: string }
 const NEW: F = { deal: 'rent', city: 'beograd', address: '', lat: null, lng: null, exact: false, price: '', deposit: '', m2: '', rooms: null, floor: '', total_floors: '', furnished: 'yes', terrace: false, elevator: false, parking: false, ac: false, pets: false, description: '', photos: [], phone: '', telegram: '' }
@@ -83,7 +83,7 @@ export default function Post() {
       setDone(true); localStorage.removeItem('kvart_draft'); scrollTo(0, 0)
     } catch (err) { toast(errText(err)) } finally { setBusy(false) }
   }
-  if (done) return <main className="page narrow done"><motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', damping: 12 }}><Art n="h_house" w={220} className="sway" /></motion.div><h1>Объявление отправлено на проверку</h1><p>Мы напишем, когда оно будет опубликовано. Обычно это занимает до 24 часов.</p><button className="btn peach" onClick={() => finish('/my')}>В мои объявления</button></main>
+  if (done) return <main className="page narrow done"><IconCircleCheck size={56} stroke={1.3} className="green" /><h1>Объявление отправлено на проверку</h1><p>Мы напишем, когда оно будет опубликовано. Обычно это занимает до 24 часов.</p><button className="btn pri" onClick={() => finish('/my')}>В мои объявления</button></main>
   if (!ready) return <main className="page narrow"><Top title="Объявление" back="/my" /><div className="mine sk" /></main>
   return (
     <main className="page narrow post">
@@ -117,7 +117,7 @@ export default function Post() {
             <p className="soft">Телефон увидят все посетители объявления. Отправляя, вы соглашаетесь с <Link to="/legal/rules">правилами размещения</Link>.</p></>}
         </motion.div>
       </AnimatePresence>
-      <div className="foot">{step > 0 && <button className="btn soft" onClick={prev}>Назад</button>}
+      <div className="foot">{step > 0 && <button className="btn sec" onClick={prev}>Назад</button>}
         {step < 5 ? <Btn disabled={!ok} onClick={() => { setSp({ step: String(step + 2) }) }}>Далее</Btn> : <Btn busy={busy} disabled={!ok} onClick={send}>Отправить на проверку</Btn>}</div>
     </main>
   )

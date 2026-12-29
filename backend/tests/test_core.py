@@ -64,7 +64,14 @@ def test_search_by_size():
     assert parse_q("Kralja Milana 12") == (["kralja", "milana", "12"], [])   # a house, not a size
     assert parse_q("Врачар,") == (["vracar"], []) and parse_q("Врачар, 75 м²") == (["vracar"], [75.0])
     assert parse_q("Врачар 75") == parse_q("75, Врачар") == (["vracar"], [75.0])
-    assert parse_q("Новый Београд, 60")[1] == [] and parse_q("Novi Beograd, 60") == (["novi", "beograd"], [60.0])
+    assert parse_q("Новый Београд, 60") == parse_q("Novi Beograd, 60") == parse_q("Новый-Белград 60") == (["novi beograd"], [60.0])
+    # every Russian name on a card finds its district, and the name of the chosen city changes nothing
+    from app.geo import RU_NAMES, fold
+    for sr, ru in RU_NAMES.items():
+        for q in (ru, ru.replace("-", " "), ru.lower() + ", 57", f"{ru} 57"):
+            assert parse_q(q)[0] == [fold(sr)], q
+    assert parse_q("Врачар, Белград") == parse_q("Vračar, Beograd") == (["vracar"], []) and parse_q("Белград") == ([], [])
+    assert parse_q("Лиман, Нови-Сад", "novi-sad") == (["liman"], []) and parse_q("Београд на води")[0] == ["beograd na vodi"]
     assert parse_q("Његошева 12, Врачар") == (["njegoseva", "12", "vracar"], []) and parse_q(",") == ([], [])
     x = Listing(city="beograd", deal="rent", active=True, is_canonical=True, m2=74, search_text="vracar")
     assert matches(x, Filters(q="75 м2")) and not matches(x, Filters(q="90"))

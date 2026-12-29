@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { IconCertificate, IconChevronRight, IconCircleCheck, IconFileText, IconMap2, IconReceipt2, IconShieldCheck, IconTool, IconVocabulary } from '@tabler/icons-react'
 import { api } from '../api'
 import { LANGS, lang, setLang } from '../i18n'
 import { readLS, writeLS } from '../lib'
-import { Art, Empty, Failed, Top, useLoad, useTitle } from '../ui'
+import { Empty, Logo, Failed, Top, useLoad, useTitle } from '../ui'
 
+const AI: Record<string, typeof IconFileText> = { 'beli-karton': IconCertificate, 'safe-rent': IconShieldCheck, bills: IconReceipt2, words: IconVocabulary }
+export const ARTICLE_ICONS = (slug: string) => AI[slug] || IconFileText
 export function Articles() {
   useTitle('Полезно знать')
   const { d, err, reload } = useLoad<{ items: any[] }>(() => api(`/api/articles?lang=${lang}`), [])
   return (
-    <main className="page narrow"><Top title="Полезно знать" back /><div className="bookh"><Art n="h_book" /></div>
-      {err ? <Failed retry={reload} /> : d?.items.map((a, i) => <motion.div key={a.slug} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}><Link to={`/articles/${a.slug}`} className="note"><Art n={a.icon} w={50} /><span><b>{a.title}</b><small>{a.lead}</small></span></Link></motion.div>)}
+    <main className="page narrow"><Top title="Полезно знать" back /><p className="mut lead-t">Коротко о том, что понадобится в первый месяц в Белграде.</p><div className="ls big-ls">
+      {err ? <Failed retry={reload} /> : d?.items.map((a) => { const I = ARTICLE_ICONS(a.slug); return <Link key={a.slug} to={`/articles/${a.slug}`}><I size={26} stroke={1.5} /><span>{a.title}<small>{a.lead}</small></span><IconChevronRight size={20} /></Link> })}</div>
     </main>
   )
 }
@@ -21,7 +24,7 @@ export function Article() {
   useTitle(d?.title || '')
   return (
     <main className="page narrow article"><Top title="" back="/articles" />
-      {err ? ((err as any).status === 404 ? <Empty art="h_book" title="Статья не найдена" /> : <Failed retry={reload} />) : d && <><h1>{d.title}</h1>{d.body.map(([k, v]: any, i: number) => (k === 'h' ? <h2 key={i}>{v}</h2> : k === 'li' ? <ul key={i}>{v.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p key={i} className={k === 'note' ? 'tip' : ''}>{v}</p>))}</>}
+      {err ? ((err as any).status === 404 ? <Empty icon={IconFileText} title="Статья не найдена" /> : <Failed retry={reload} />) : d && <><h1>{d.title}</h1>{d.body.map(([k, v]: any, i: number) => (k === 'h' ? <h2 key={i}>{v}</h2> : k === 'li' ? <ul key={i}>{v.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p key={i} className={k === 'note' ? 'tip' : ''}>{v}</p>))}</>}
     </main>
   )
 }
@@ -90,9 +93,9 @@ export function Legal() {
 }
 
 const SL = [
-  { a: 'h_house', t: 'Найдём уютный дом', x: 'Квартиры со всего города в одном месте и на русском языке.' },
-  { a: 'f_ok', t: 'Проверяем объявления', x: 'Отметка «Проверено» значит, что объявление посмотрел модератор.' },
-  { a: 's_bunny', t: 'И поможем по дому', x: 'Уборка, ремонт, переезд: мастера, которые вас поймут.' },
+  { a: IconMap2, t: 'Ваш дом в Белграде', x: 'Квартиры со всего города в одном месте и на русском языке.' },
+  { a: IconCircleCheck, t: 'Проверяем объявления', x: 'Отметка «Проверено» значит, что объявление посмотрел модератор.' },
+  { a: IconTool, t: 'И поможем по дому', x: 'Уборка, ремонт, переезд: мастера, которые вас поймут.' },
 ]
 export function Onboarding() {
   const [i, setI] = useState(() => (readLS('kvart_seen', false) || location.pathname !== '/' ? -1 : 0))
@@ -101,11 +104,11 @@ export function Onboarding() {
   return (
     <AnimatePresence>{s && (
       <motion.div className="onb" role="dialog" aria-modal aria-label="Знакомство" exit={{ opacity: 0 }}>
-        <div className="onb-h"><div className="langs" role="radiogroup" aria-label="Язык">{LANGS.map(([l, n, s]) => <button key={l} role="radio" aria-checked={l === lang} aria-label={n} className={l === lang ? 'on' : ''} onClick={() => l !== lang && setLang(l)}>{s}</button>)}</div><button className="linkb" onClick={end}>Пропустить</button></div>
+        <div className="onb-h"><Logo s={34} /><div className="seg langs" role="group" aria-label="Язык">{LANGS.map(([l, n, s]) => <button key={l} aria-pressed={l === lang} aria-label={n} onClick={() => l !== lang && setLang(l)}>{s}</button>)}</div><button className="linkb" onClick={end}>Пропустить</button></div>
         <AnimatePresence mode="wait"><motion.div key={i} className="onb-s" initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }} transition={{ duration: 0.22 }} drag="x" dragConstraints={{ left: 0, right: 0 }} onDragEnd={(_, d) => { if (d.offset.x < -60) i < 2 ? setI(i + 1) : end(); if (d.offset.x > 60 && i > 0) setI(i - 1) }}>
-          <Art n={s.a} className="sway" /><h1>{s.t}</h1><p>{s.x}</p></motion.div></AnimatePresence>
+          <s.a size={64} stroke={1.2} /><h1>{s.t}</h1><p>{s.x}</p></motion.div></AnimatePresence>
         <div className="onb-d">{SL.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</div>
-        <button className="btn peach" onClick={() => (i < 2 ? setI(i + 1) : end())}>{i < 2 ? 'Далее' : 'Начать'}</button>
+        <button className="btn pri" onClick={() => (i < 2 ? setI(i + 1) : end())}>{i < 2 ? 'Далее' : 'Начать'}</button>
       </motion.div>)}</AnimatePresence>
   )
 }

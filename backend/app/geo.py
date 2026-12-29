@@ -164,3 +164,18 @@ def haversine_m(lat1, lng1, lat2, lng2) -> float:
     dlat, dlng = radians(lat2 - lat1), radians(lng2 - lng1)
     a = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlng / 2) ** 2
     return 2 * 6371000 * asin(sqrt(a))
+
+
+# how the interface writes the names in Russian (the same list as in frontend/src/lib.ts)
+RU_NAMES: dict[str, str] = {
+    "Stari grad": "Стари-Град", "Vračar": "Врачар", "Savski venac": "Савски-Венац", "Palilula": "Палилула",
+    "Zvezdara": "Звездара", "Voždovac": "Вождовац", "Čukarica": "Чукарица", "Rakovica": "Раковица",
+    "Novi Beograd": "Новый Белград", "Zemun": "Земун", "Surčin": "Сурчин", "Grocka": "Гроцка",
+    "Obrenovac": "Обреновац", "Lazarevac": "Лазаревац", "Mladenovac": "Младеновац", "Barajevo": "Бараево",
+    "Sopot": "Сопот", "Dorćol": "Дорчол", "Savamala": "Савамала", "Centar": "Центр",
+    "Liman": "Лиман", "Grbavica": "Грбавица", "Novo naselje": "Ново-Населье", "Detelinara": "Детелинара",
+    "Telep": "Телеп", "Adice": "Адице", "Podbara": "Подбара", "Salajka": "Салайка",
+    "Rotkvarija": "Ротквария", "Sajmište": "Саймиште", "Satelit": "Сателит", "Klisa": "Клиса",
+    "Petrovaradin": "Петроварадин", "Sremska Kamenica": "Сремска-Каменица", "Veternik": "Ветерник", "Futog": "Футог",
+    "Avijatičarsko naselje": "Авиятичарско-Населье", "Banatić": "Банатич",
+}

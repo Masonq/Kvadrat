@@ -16,6 +16,17 @@ export function hit(kind: 'open' | 'search' | 'view' | 'contact', id: number | s
   api('/api/hit', { body: { who: who(), kind } }).catch(() => {})
 }
 
+// ---- two layouts: the desktop one starts at 900 px
+const WIDE = matchMedia('(min-width:900px)')
+export const isWide = () => WIDE.matches
+export function useWide() {
+  const [w, set] = useState(WIDE.matches)
+  useEffect(() => { const f = () => set(WIDE.matches); WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f) }, [])
+  return w
+}
+/** No flight, no pinned screens: the person asked for less motion or saves traffic. */
+export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches || !!(navigator as any).connection?.saveData
+
 // ---- flats that were opened: the feed learns from them
 export const viewed = () => readLS<number[]>('kvart_viewed', [])
 export const markViewed = (id: number) => writeLS('kvart_viewed', [id, ...viewed().filter((x) => x !== id)].slice(0, 60))

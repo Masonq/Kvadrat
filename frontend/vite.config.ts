@@ -20,7 +20,8 @@ export default defineConfig({
         manualChunks(id: string) {
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react'      // otherwise it lands in the map file and drags it to every page
           if (id.includes('maplibre-gl') && !id.includes('.css')) return 'map'
-          if (/node_modules\/(gsap|lenis|motion|framer-motion)/.test(id)) return 'anim'
+          if (/node_modules\/(motion|framer-motion)/.test(id)) return 'anim'
+          if (/node_modules\/gsap/.test(id)) return 'gsap'
         },
       },
     },

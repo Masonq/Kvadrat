@@ -56,6 +56,16 @@ export const near = (c: Pick<Card, 'district' | 'area'>) => {
   if (lang !== 'ru') return a || district(c.district)
   return DISTRICTS[a] || (a.startsWith('Dorćol') ? DISTRICTS['Dorćol'] : '') || district(c.district)
 }
+/** «2-комн., 57 м² · 3 этаж» */
+export const line = (c: Pick<Card, 'rooms' | 'm2' | 'floor'>) =>
+  [[tinyTitle(c.rooms), c.m2 && `${size(c.m2)} м²`].filter(Boolean).join(', '), c.floor != null && (c.floor <= 0 ? 'нижний этаж' : `${c.floor} этаж`)].filter(Boolean).join(' · ')
+/** «Врачар, Његошева»: the district and the street, when it is known. */
+export const spot = (c: Pick<Card, 'district' | 'area' | 'city' | 'address'>) => {
+  const a = near(c), st = c.address?.split(',')[0].trim()
+  return [a || cityName(c.city), st && st !== a && st !== c.area && st !== c.district ? st : ''].filter(Boolean).join(', ')
+}
+export const flats = (n: number) => `${num(n)} ${plural(n, 'квартира', 'квартиры', 'квартир')}`
+export const PICS: Record<string, string> = { 'Stari grad': 'a_stari', Vračar: 'a_vracar', 'Savski venac': 'a_savski', 'Novi Beograd': 'a_nbg', Zemun: 'a_zemun', Zvezdara: 'a_zvezd' }
 export const place = (c: Pick<Card, 'district' | 'area' | 'city'>) => [near(c), cityName(c.city)].filter(Boolean).join(', ')
 
 export function ago(iso?: string | null) {
@@ -94,24 +104,36 @@ export function errText(e: unknown) {
 }
 
 export const CATS = [
-  { id: 'cleaning', name: 'Уборка', text: 'Регулярная и генеральная', art: 's_clean', tone: 'peach' },
-  { id: 'plumber', name: 'Сантехник', text: 'Протечки, монтаж и засоры', art: 's_plumb', tone: 'mint' },
-  { id: 'electrician', name: 'Электрик', text: 'Проводка, свет и розетки', art: 's_elec', tone: 'sand' },
-  { id: 'carpenter', name: 'Плотник', text: 'Мебель, сборка и ремонт', art: 's_carp', tone: 'mint' },
-  { id: 'painter', name: 'Маляр', text: 'Покраска стен и отделка', art: 's_paint', tone: 'peach' },
-  { id: 'ac', name: 'Кондиционер', text: 'Чистка, заправка и ремонт', art: 's_ac', tone: 'mint' },
-  { id: 'moving', name: 'Переезд', text: 'Перевезти вещи и мебель', art: 'h_us', tone: 'sand' },
-  { id: 'handyman', name: 'Мастер на час', text: 'Мелкие дела по дому', art: 'h_re', tone: 'peach' },
+  { id: 'cleaning', name: 'Уборка', text: 'Регулярная и генеральная' },
+  { id: 'plumber', name: 'Сантехник', text: 'Протечки, монтаж и засоры' },
+  { id: 'electrician', name: 'Электрик', text: 'Проводка, свет и розетки' },
+  { id: 'carpenter', name: 'Плотник', text: 'Мебель, сборка и ремонт' },
+  { id: 'painter', name: 'Маляр', text: 'Покраска стен и отделка' },
+  { id: 'ac', name: 'Кондиционер', text: 'Чистка, заправка и ремонт' },
+  { id: 'moving', name: 'Переезд', text: 'Перевезти вещи и мебель' },
+  { id: 'handyman', name: 'Мастер на час', text: 'Мелкие дела по дому' },
 ] as const
 export const catName = (id: string) => CATS.find((c) => c.id === id)?.name || 'Другое'
 
 export const AMEN = [
-  { id: 'terrace', name: 'Балкон', art: 'f_balc', tone: 'peach' },
-  { id: 'elevator', name: 'Лифт', art: 'f_lift', tone: 'peach' },
-  { id: 'parking', name: 'Парковка', art: 'f_park', tone: 'sand' },
-  { id: 'ac', name: 'Кондиционер', art: '', tone: 'mint' },
-  { id: 'pets', name: 'Можно с питомцем', art: '', tone: 'lilac' },
+  { id: 'terrace', name: 'Балкон' },
+  { id: 'elevator', name: 'Лифт' },
+  { id: 'parking', name: 'Парковка' },
+  { id: 'ac', name: 'Кондиционер' },
+  { id: 'pets', name: 'Можно с питомцем' },
 ] as const
 
 export const readLS = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch { return d } }
 export const writeLS = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* */ } }
+
+// i18n-off
+const SPOTS: [Record<string, string>, number, number][] = [
+  [{ ru: 'храм Святого Саввы', sr: 'Hram Svetog Save', en: 'Temple of Saint Sava' }, 44.79804, 20.46919], [{ ru: 'Калемегдан', sr: 'Kalemegdan', en: 'Kalemegdan' }, 44.82307, 20.44968],
+  [{ ru: 'площадь Славия', sr: 'Slavija', en: 'Slavija Square' }, 44.80264, 20.46633], [{ ru: 'площадь Республики', sr: 'Trg republike', en: 'Republic Square' }, 44.81618, 20.46009],
+]
+// i18n-on
+/** Minutes on foot to the places everybody knows, only when the house is known and they are near. */
+export function walk(c: Pick<Card, 'lat' | 'lng' | 'geo_exact'>) {
+  if (!c.geo_exact || c.lat == null || c.lng == null) return []
+  return SPOTS.map(([n, a, b]) => ({ name: n[lang], min: Math.max(1, Math.round((Math.hypot((c.lat! - a) * 111132, (c.lng! - b) * 78973.6) * 1.3) / 80)) })).filter((x) => x.min <= 25).sort((a, b) => a.min - b.min).slice(0, 2)
+}

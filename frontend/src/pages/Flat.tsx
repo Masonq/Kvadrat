@@ -1,51 +1,37 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconAlertTriangle, IconArrowsMaximize, IconChevronDown, IconScale, IconTrendingDown, IconTrendingUp, IconBrandTelegram, IconRoute, IconX, IconChevronLeft, IconDots, IconExternalLink, IconFlag, IconHeart, IconLanguage, IconMessageCircleFilled, IconPhoneFilled, IconPhoto, IconShare2 } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowLeft, IconArrowRight, IconArrowsMaximize, IconBrandTelegram, IconChevronLeft, IconCircleCheck, IconExternalLink, IconFlag, IconFlame, IconHomeOff, IconLanguage, IconMapPin, IconMessage, IconPackage, IconPencil, IconPhone, IconPhoto, IconRoute, IconShare2, IconSofa, IconTrendingDown, IconX } from '@tabler/icons-react'
 import { api, ApiError, emptyFilters, type Bench, type Detail } from '../api'
 import { useBack, useOver } from '../back'
-import { hit, markViewed } from '../device'
+import { hit, markViewed, useWide } from '../device'
 import { Gallery } from '../Gallery'
+import { AMEN_ICONS } from '../icons'
 import { lang } from '../i18n'
-import { ago, cityName, comma, num, district, errText, near, per, perM2, plural, price, roomsName, sum, size } from '../lib'
-import { MapView } from '../MapView'
+import { ago, cityName, comma, district, errText, near, num, per, perM2, plural, price, roomsName, size, sum, walk } from '../lib'
 import { useStore } from '../store'
-import { Art, Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
+import { Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
 
+const MapView = lazy(() => import('../MapView').then((m) => ({ default: m.MapView })))
 const REASONS = [['scam', 'Похоже на обман'], ['gone', 'Уже сдано или продано'], ['price', 'Другая цена'], ['photos', 'Чужие или неверные фото'], ['agent', 'Агент выдаёт себя за хозяина'], ['other', 'Другое']]
 const HEAT: Record<string, string> = { centralno: 'Центральное', gas: 'Газовое', struja: 'Электрическое', ta: 'Накопительная печь', klima: 'Кондиционер', podno: 'Тёплый пол' }
 
-type Note = { t: string; x: string; c: string; i: ReactNode }
-/** Only pictures in an even grid; a tap tells what the picture means and why it matters. */
-function Perks({ items }: { items: Note[] }) {
-  const [on, setOn] = useState(-1)
-  const p = items[on]
-  return <><h2>Удобства</h2>
-    <div className="perks">{items.map((a, i) => <button key={a.t} className={`${a.c} ${i === on ? 'on' : ''}`} aria-label={a.t} aria-expanded={i === on} title={a.t} onClick={() => setOn(i === on ? -1 : i)}>{a.i}</button>)}</div>
-    <div aria-live="polite" className="perk-l">{p && <motion.p key={p.t} className="perk-x" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}><b>{p.t}</b>{p.x}</motion.p>}</div></>
-}
 
 const FAIR = {
-  ok: { c: 'mint', i: <IconScale size={20} />, x: 'Большая половина похожих квартир стоит примерно столько же.' },
-  low: { c: 'mint', i: <IconTrendingDown size={20} />, x: 'Дешевле, чем похожие квартиры. Спросите, почему: иногда дело в состоянии или шуме, а иногда это просто удача.' },
-  high: { c: 'sand', i: <IconTrendingUp size={20} />, x: 'Дороже, чем похожие квартиры. Возможно, дело в ремонте или виде. Можно попробовать договориться.' },
-  odd: { c: 'coralb', i: <IconAlertTriangle size={20} />, x: 'Почти вдвое дешевле похожих квартир. Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман. Не переводите деньги до просмотра.' },
+  ok: '', low: 'Спросите, почему дешевле: иногда дело в состоянии или шуме, а иногда это просто удача.', high: 'Возможно, дело в ремонте или виде. Можно попробовать договориться.',
+  odd: 'Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман. Не переводите деньги до просмотра.',
 }
-/** One line under the price; a tap shows the range it was compared with. */
-function Fair({ b, p, where }: { b: Bench; p: number; where: string }) {
+/** Where the price stands among the similar flats of the district. */
+function Fair({ b, p }: { b: Bench; p: number }) {
   useStore()
-  const [on, setOn] = useState(false)
-  const f = FAIR[b.verdict], a = Math.min(b.low, p) * 0.85, z = Math.max(b.high, p) * 1.1, at = (v: number) => `${((v - a) / (z - a)) * 100}%`
-  const pc = Math.abs(b.delta)
+  const a = Math.min(b.low, p) * 0.88, z = Math.max(b.high, p) * 1.08, at = (v: number) => ((v - a) / (z - a)) * 100, pc = Math.abs(b.delta), close = at(b.high) - at(b.low) < 34
   return (
-    <div className={`fair ${f.c}`}>
-      <button aria-expanded={on} onClick={() => setOn(!on)}>{f.i}<b>{b.verdict === 'ok' ? 'Обычная цена для района' : b.verdict === 'odd' ? 'Намного дешевле обычного' : b.verdict === 'low' ? `На ${pc}% дешевле обычного` : `На ${pc}% дороже обычного`}</b><IconChevronDown size={20} className={on ? 'up' : ''} /></button>
-      {on && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
-        <div className="fair-l" role="img" aria-label={`Похожие квартиры стоят от ${sum(b.low)} до ${sum(b.high)}, эта ${sum(p)}`}><i style={{ left: at(b.low), right: `calc(100% - ${at(b.high)})` }} /><em style={{ left: at(p) }} /></div>
-        <p><b>Обычно {sum(b.low)} – {sum(b.high)}</b>{f.x}</p>
-        <small>Сравнили с похожими по площади: {where}, {num(b.n)} {plural(b.n, 'объявление', 'объявления', 'объявлений')}</small>
-      </motion.div>}
+    <div className={`fair ${b.verdict}`}>
+      <b>{b.verdict === 'ok' ? 'Обычная цена для района' : b.verdict === 'odd' ? 'Намного дешевле обычного' : b.verdict === 'low' ? `На ${pc}% дешевле обычного` : `На ${pc}% дороже обычного`}</b>
+      <div className="fair-l" role="img" aria-label={`Похожие квартиры стоят от ${sum(b.low)} до ${sum(b.high)}, эта ${sum(p)}`}><i style={{ left: `${at(b.low)}%`, right: `${100 - at(b.high)}%` }} /><em style={{ left: `${at(p)}%` }} /></div>
+      <div className={`fair-n ${close ? 'close' : ''}`}><span style={{ left: `${at(b.low)}%` }}>{sum(b.low)}</span><span style={{ left: `${at(b.high)}%` }}>{sum(b.high)}</span></div>
+      {FAIR[b.verdict] && <p>{FAIR[b.verdict]}</p>}<small>Сравнили с похожими по площади: {num(b.n)} {plural(b.n, 'объявление', 'объявления', 'объявлений')}</small>
     </div>
   )
 }
@@ -53,19 +39,21 @@ function Fair({ b, p, where }: { b: Bench; p: number; where: string }) {
 export default function Flat() {
   const { id } = useParams()
   const nav = useNavigate()
+  const wide = useWide()
+  const { back } = useBack()
   const { need, toast } = useStore()
   const { d, setD, err, reload } = useLoad(() => api<Detail>(`/api/listings/${id}?lang=${lang}`), [id])
   const [map, setMap] = useState(false)
-  const [menu, setMenu] = useState(false)
   const [report, setReport] = useState(false)
   const [busy, setBusy] = useState('')
   const [full, setFull] = useState(false)
   const [orig, setOrig] = useState(false)
+  const [tel, setTel] = useState(false)
   useTitle(d ? roomsName(d.rooms) : '')
   // a foreign description is translated by itself; the original is one tap away
   useEffect(() => { if (d && String(d.id) === id && d.can_translate && !d.translation && d.description) translate(d, true) }, [d?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setFull(false); setOrig(false)
+    setFull(false); setOrig(false); setTel(false)
     api(`/api/listings/${id}/track`, { body: { kind: 'view', src: 'direct' } }).catch(() => {})
     hit('view', Number(id)); markViewed(Number(id))
   }, [id])
@@ -73,77 +61,73 @@ export default function Flat() {
     setBusy('tr')
     try { const t = await api(`/api/listings/${x.id}/translate?lang=${lang}`, { method: 'POST' }); setD((y) => (y && y.id === x.id ? { ...y, translation: t } : y)) } catch { if (!quiet) toast('Перевод сейчас недоступен. Попробуйте позже') } finally { setBusy('') }
   }
-  if (err) return <main className="page">{(err as ApiError).status === 404 ? <Empty art="h_zh" title="Объявление не найдено" text="Возможно, его уже сняли с публикации."><button className="btn peach" onClick={() => nav('/search')}>К поиску</button></Empty> : <Failed retry={reload} />}</main>
-  if (!d || String(d.id) !== id && !d.id) return <main className="page flatp"><div className="hero sk" /><div className="pad"><i className="sk ln" /><i className="sk ln w60" /><i className="sk ln w40" /></div></main>
+  if (err) return <main className="page">{(err as ApiError).status === 404 ? <Empty icon={IconHomeOff} title="Объявление не найдено" text="Возможно, его уже сняли с публикации."><button className="btn drk" onClick={() => nav('/search')}>К поиску</button></Empty> : <Failed retry={reload} />}</main>
+  if (!d) return <main className="flat"><div className="w only-w"><div className="gal sk" /></div><div className="hero sk only-p" /><div className="w"><i className="sk ln w40" /><i className="sk ln w60" /><i className="sk ln w40" /></div></main>
 
-  const tr = d.translation?.description
-  const desc = (!orig && tr) || d.description
+  const tr = d.translation?.description, desc = (!orig && tr) || d.description
   const called = () => hit('contact', d.id)
   const chat = () => need(async () => {
     setBusy('chat'); called()
     try { nav(`/chats/${(await api('/api/chats', { body: { topic: 'listing', id: d.id } })).id}`) } catch (e) { toast(errText(e)) } finally { setBusy('') }
   })
   const share = async () => {
-    setMenu(false)
     const u = `${location.origin}/l/${d.id}?src=share`
     try { if (navigator.share) await navigator.share({ title: roomsName(d.rooms), url: u }); else { await navigator.clipboard.writeText(u); toast('Ссылка скопирована') } } catch { /* closed */ }
   }
-  const tel = d.contacts?.phone?.replace(/[^\d+]/g, '')
+  const phone = d.contacts?.phone, tg = d.contacts?.telegram
+  const reveal = () => { setTel(true); called(); api(`/api/listings/${d.id}/contact`, { method: 'POST' }).catch(() => {}) }
+  // the ways to reach the owner, the best one first
+  const ways = (d.mine ? [(c: string) => <button key="e" className={`btn ${c}`} onClick={() => nav(`/post/${d.id}`)}><IconPencil size={20} />Редактировать объявление</button>] : [
+    phone && ((c: string) => (tel ? <a key="p" className={`btn ${c}`} href={`tel:${phone.replace(/[^\d+]/g, '')}`}><IconPhone size={20} />{phone}</a> : <button key="p" className={`btn ${c}`} onClick={reveal}><IconPhone size={20} />Показать телефон</button>)),
+    d.direct && ((c: string) => <Btn key="c" className={c} busy={busy === 'chat'} disabled={!d.active} onClick={chat}><IconMessage size={20} />Написать</Btn>),
+    tg && ((c: string) => <a key="t" className={`btn ${c}`} href={`https://t.me/${tg}`} target="_blank" rel="noreferrer" onClick={called}><IconBrandTelegram size={20} />Telegram</a>),
+    !d.direct && ((c: string) => <a key="s" className={`btn ${c}`} href={d.url} target="_blank" rel="noreferrer nofollow" onClick={called}><IconExternalLink size={20} />{d.source === 'tg' ? 'Пост в Telegram' : `Открыть на ${d.source_name && d.source_name.includes('.') ? d.source_name : { '4zida': '4zida.rs', cityexpert: 'cityexpert.rs' }[d.source] || 'сайте'}`}</a>),
+  ].filter(Boolean)) as ((c: string) => ReactNode)[]
+  const facts = [
+    d.rooms != null && [d.rooms <= 0.5 ? 'Студия' : comma(d.rooms), d.rooms <= 0.5 ? 'планировка' : 'комнаты'], d.m2 && [`${size(d.m2)} м²`, 'площадь'],
+    d.floor != null && [d.floor <= 0 ? 'Нижний' : d.total_floors ? `${d.floor} из ${d.total_floors}` : String(d.floor), 'этаж'], d.deposit && [sum(d.deposit), 'залог'], d.price_m2 && d.deal !== 'daily' && [perM2(d.price_m2), 'за м²'],
+  ].filter(Boolean) as [string, string][]
   const heat = d.heating ? HEAT[d.heating.toLowerCase()] : ''
-  const am = [
-    d.terrace && { t: 'Балкон', i: <Art n="p_balc" />, c: 'peach', x: 'Есть балкон или терраса: можно сушить вещи и пить кофе на воздухе.' },
-    d.elevator && { t: 'Лифт', i: <Art n="p_lift" />, c: 'mint', x: 'В доме есть лифт. Удобно с коляской, чемоданами и покупками.' },
-    d.parking && { t: 'Парковка', i: <Art n="p_car" />, c: 'sand', x: 'Есть место для машины. Уточните, входит ли оно в цену.' },
-    d.ac && { t: 'Кондиционер', i: <Art n="p_ac" />, c: 'mint', x: 'Летом в Белграде бывает очень жарко, с ним намного легче.' },
-    d.pets && { t: 'Можно с питомцем', i: <Art n="p_dog" />, c: 'lilac', x: 'Хозяин не против животных. Заранее скажите, какой у вас питомец.' },
-    d.furnished === 'yes' && { t: 'С мебелью', i: <Art n="p_sofa" />, c: 'sand', x: 'Мебель уже есть. Спросите, что именно останется в квартире.' },
-    d.furnished === 'no' && { t: 'Без мебели', i: <Art n="p_boxes" />, c: 'sand', x: 'Квартира пустая, мебель понадобится своя.' },
-    d.heating && { t: `Отопление${heat ? `: ${heat.toLowerCase()}` : ''}`, i: <Art n="p_heat" />, c: 'peach', x: 'Спросите хозяина, сколько выходит в месяц зимой: сумма сильно зависит от вида отопления.' },
-    d.floor != null && { t: `${d.floor <= 0 ? 'Нижний этаж' : `${d.floor} этаж`}${d.total_floors ? ` из ${d.total_floors}` : ''}`, i: <><Art n="p_stairs" /><em>{`${Math.max(0, d.floor)}${d.total_floors ? `/${d.total_floors}` : ''}`}</em></>, c: 'lilac', x: d.floor <= 0 ? 'Квартира на уровне земли. По-сербски это «приземље», нулевой этаж.' : 'В Сербии этажи считают с нулевого: сербский первый этаж это наш второй. Если это важно, уточните у хозяина.' },
-  ].filter(Boolean) as Note[]
+  const am = ([[d.terrace, 'Балкон', AMEN_ICONS.terrace], [d.elevator, 'Лифт', AMEN_ICONS.elevator], [d.parking, 'Парковка', AMEN_ICONS.parking], [d.ac, 'Кондиционер', AMEN_ICONS.ac], [d.pets, 'Можно с питомцем', AMEN_ICONS.pets],
+    [d.furnished === 'yes', 'С мебелью', IconSofa], [d.furnished === 'semi', 'Мебель частично', IconSofa], [d.furnished === 'no', 'Без мебели', IconPackage], [!!d.heating, heat ? `Отопление: ${heat.toLowerCase()}` : 'Отопление', IconFlame]] as [unknown, string, typeof IconSofa][]).filter((x) => x[0])
+  const addr = d.placed ? d.address : null, where = [addr, near(d) || district(d.district), cityName(d.city)].filter(Boolean).join(', ')
+  const foot = walk(d)
+  const money = <><div className="sum-p"><b>{price(d.price)}</b>{d.deal !== 'sale' && d.price != null && <span>{per(d.deal)}</span>}</div>
+    {!!d.price_drop && <p className="drop"><IconTrendingDown size={19} />Цена снизилась на {sum(d.price_drop)}</p>}{!d.active && <p className="off-l">Снято с публикации</p>}</>
+  const seal = d.direct ? <div className="seal ok"><IconCircleCheck size={22} stroke={1.6} /><span><b>Проверено модератором</b>Обновлено {ago(d.posted_at)}</span></div>
+    : <div className="seal"><IconExternalLink size={22} stroke={1.6} /><span><b>Собрано с другого сайта</b>Обновлено {ago(d.posted_at)}</span></div>
+  const beware = <Link to="/articles/safe-rent" className="beware"><IconAlertTriangle size={22} stroke={1.6} /><span><b>Не платите до просмотра.</b> Как снять квартиру и не потерять деньги</span></Link>
+  const about = desc && <section className="about"><Text t={desc} cut={!full} />
+    {desc.length > 420 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
+    {tr ? <button className="linkb" onClick={() => setOrig(!orig)}><IconLanguage size={20} />{orig ? 'Показать перевод' : 'Показать оригинал'}</button>
+      : d.can_translate && (busy === 'tr' ? <p className="soft trl"><i className="spin" />Переводим описание...</p> : <button className="linkb" onClick={() => translate(d)}><IconLanguage size={20} />Перевести на русский</button>)}</section>
+  const perks = am.length > 0 && <section><h2>Удобства</h2><div className="am">{am.map(([, t, I]) => <div key={t}><I size={24} stroke={1.5} />{t}</div>)}</div></section>
+  const single = d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng, exact: d.geo_exact, district: d.placed ? null : d.district, price: d.price } : null
+  const places = single && <section className="where"><h2>Где находится</h2><p className="mut">{foot.length ? `Пешком: ${foot.map((x) => `${x.name} ${x.min} мин`).join(', ')}` : d.geo_exact ? where : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</p>
+    <div className="minimap"><Suspense fallback={null}><MapView f={{ ...emptyFilters(), city: d.city }} still={!wide} single={single} /></Suspense><button className="btn wh sm" onClick={() => setMap(true)}><IconArrowsMaximize size={19} />Открыть карту</button></div></section>
+  const more = `/search?deal=${d.deal === 'sale' ? 'sale' : 'rent'}${d.city !== 'beograd' ? `&city=${d.city}` : ''}${d.district ? `&d=${encodeURIComponent(d.district)}` : ''}`
+  const sim = d.similar.length > 0 && <section className="sim"><div className="sech w"><h2>{wide ? 'Похожие квартиры' : 'Похожие'}</h2><Link className="more" to={more}>{wide ? 'Смотреть все' : 'Все'}<IconArrowRight size={19} /></Link></div><div className="sim-r hs">{d.similar.slice(0, wide ? 4 : 8).map((c) => <FlatCard key={c.id} c={c} />)}</div></section>
+  const ttl = `${roomsName(d.rooms)}${d.m2 ? `, ${size(d.m2)} м²` : ''}`
   return (
-    <main className="page flatp">
-      <Photos d={d} onMenu={() => setMenu(true)} />
-      <div className="flat-b">
-        <p className="dream">{d.active ? 'Квартира вашей мечты' : 'Уже снято с публикации'} {d.active && <Art n="f_leaf" w={16} className="sway" />}</p>
-        <h1 className="clamp2">{roomsName(d.rooms)}</h1>
-        <div className="ttl"><p className="big"><b>{price(d.price)}</b>{d.deal !== 'sale' && d.price != null && <span>{per(d.deal)}</span>}{d.price_m2 && d.deal !== 'daily' && <small>{perM2(d.price_m2)} за м²</small>}</p><button className="share" aria-label="Поделиться" onClick={share}><IconShare2 size={20} /><span>Поделиться</span></button></div>
-        {d.price_drop && <p className="drop">Цена снизилась на {sum(d.price_drop)}</p>}
-        {!!d.deposit && <p className="dep">Залог {sum(d.deposit)}</p>}
-        {d.bench && <Fair key={`f${d.id}`} b={d.bench} p={d.price!} where={district(d.district)} />}
-        <div className="facts">
-          {d.rooms != null && <div><Art n="f_key" /><span>Комнат<b>{d.rooms <= 0.5 ? 'Студия' : comma(d.rooms)}</b></span></div>}
-          {d.m2 && <div><Art n="f_home" /><span>Площадь<b>{size(d.m2)} м²</b></span></div>}
-          <div><Art n="f_pin" /><span>Район<b>{near(d) || cityName(d.city)}</b></span></div>
+    <main className="flat">
+      {wide ? <div className="w">
+        <div className="fl-top"><button className="lnk" onClick={() => back('/search')}><IconArrowLeft size={20} />К результатам</button><div><Heart id={d.id} className="btn sec sm">{(on) => (on ? 'В избранном' : 'В избранное')}</Heart><button className="btn sec sm" onClick={share}><IconShare2 size={20} />Поделиться</button><button className="ib tt" aria-label="Пожаловаться" data-tip="Пожаловаться" onClick={() => setReport(true)}><IconFlag size={21} stroke={1.6} /></button></div></div>
+        <Mosaic d={d} />
+        <div className="cols"><div className="main">
+          <section><h1>{ttl}</h1><p className="mut adr"><IconMapPin size={20} stroke={1.6} />{where}</p>{facts.length > 0 && <div className="fc">{facts.map(([b, t]) => <div key={t}><b>{b}</b><span>{t}</span></div>)}</div>}{about}</section>
+          {perks}{places}
+        </div><div className="side"><aside className="box">{money}{d.bench && d.price != null && <Fair b={d.bench} p={d.price} />}<div className="ways">{ways.map((w, i) => w(i ? 'sec' : 'pri'))}</div>{seal}</aside>{beware}</div></div>
+      </div> : <>
+        <Swipe d={d} onShare={share} />
+        <div className="sheet-p">
+          <section className="p">{money}<h1>{ttl}</h1><p className="mut adr"><IconMapPin size={18} stroke={1.6} />{where}</p>{facts.length > 0 && <div className="fc">{[...facts, ...(d.furnished === 'yes' && facts.length % 3 ? [['Есть', 'мебель'] as [string, string]] : [])].map(([b, t]) => <div key={t}><b>{b}</b><span>{t}</span></div>)}</div>}{d.bench && d.price != null && <Fair b={d.bench} p={d.price} />}</section>
+          <div className="p">{about}{seal}</div>{perks && <div className="p">{perks}</div>}{places && <div className="p">{places}</div>}
+          <div className="p">{ways.length > 2 && <div className="ways">{ways.slice(2).map((w) => w('sec'))}</div>}{beware}<button className="lnk mut" onClick={() => setReport(true)}><IconFlag size={19} />Пожаловаться на объявление</button></div>
         </div>
-        {am.length > 0 && <Perks key={d.id} items={am} />}
-        <div className="contact">
-          <h2>Связаться <IconHeart size={18} className="coral beat" /></h2>
-          {d.mine ? <button className="btn mint wide" onClick={() => nav(`/post/${d.id}`)}>Редактировать объявление</button>
-            : <>
-              {(tel || d.contacts?.telegram || d.direct) && <div className="two">
-                {tel && <a className="btn peach call" href={`tel:${tel}`} onClick={() => { called(); api(`/api/listings/${d.id}/contact`, { method: 'POST' }).catch(() => {}) }}><IconPhoneFilled size={26} /><span>Позвонить<small>{d.contacts!.phone}</small></span></a>}
-                {d.contacts?.telegram && !(tel && d.direct) && <a className={`btn ${tel ? 'mint' : 'peach'} call`} href={`https://t.me/${d.contacts.telegram}`} target="_blank" rel="noreferrer" onClick={called}><IconBrandTelegram size={26} /><span>Telegram<small>@{d.contacts.telegram}</small></span></a>}
-                {d.direct && <Btn className="mint call" busy={busy === 'chat'} onClick={chat} disabled={!d.active}><IconMessageCircleFilled size={26} /><span>Написать<small>в чате</small></span></Btn>}
-              </div>}
-              {!d.direct && <a className={tel || d.contacts?.telegram ? 'src' : 'btn mint wide'} href={d.url} target="_blank" rel="noreferrer nofollow" onClick={called}><IconExternalLink size={tel || d.contacts?.telegram ? 18 : 22} />{d.source === 'tg' ? 'Открыть пост в Telegram' : `Открыть на ${d.source_name && d.source_name.includes('.') ? d.source_name : { '4zida': '4zida.rs', cityexpert: 'cityexpert.rs' }[d.source] || 'сайте'}`}</a>}
-            </>}
-          <p className="seal">{d.direct ? <><Art n="f_ok" w={24} />Объявление проверено модератором</> : <><Art n="f_key" w={24} />Собрано с другого сайта. Посмотрите квартиру до оплаты</>}</p>
-        </div>
-        {desc && <><h2>Описание</h2><Text t={desc} cut={!full} />
-          {desc.length > 320 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
-          {tr ? <button className="linkb trl" onClick={() => setOrig(!orig)}><IconLanguage size={19} />{orig ? 'Показать перевод' : 'Показать оригинал'}</button>
-            : d.can_translate && (busy === 'tr' ? <p className="soft trl"><i className="spin" />Переводим описание...</p> : <Btn className="soft" onClick={() => translate(d)}><IconLanguage size={20} />Перевести на русский</Btn>)}</>}
-        {d.lat != null && d.lng != null && <><h2>На карте</h2><button className="minimap" onClick={() => setMap(true)} aria-label="Открыть карту">
-          <MapView f={{ ...emptyFilters(), city: d.city }} still single={{ lat: d.lat, lng: d.lng, exact: d.geo_exact, district: d.placed ? null : d.district }} /><span className="minimap-t"><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</small></span><i><IconArrowsMaximize size={20} /></i></button></>}
-        <p className="soft">Обновлено {ago(d.posted_at)}{d.owner?.name ? ` · ${d.owner.agency || d.owner.name}` : ''}</p>
-      </div>
-      {d.similar.length > 0 && <section className="sim"><div className="sec"><h2>Похожие квартиры</h2></div><div className="row">{d.similar.map((c, n) => <FlatCard key={c.id} c={c} i={n} />)}</div></section>}
-      <AnimatePresence>{map && d.lat != null && <FullMap d={d} onClose={() => setMap(false)} />}</AnimatePresence>
-      <Sheet open={menu} onClose={() => setMenu(false)} title="Объявление">
-        <button className="li" onClick={share}><IconShare2 size={22} />Поделиться</button>
-        <button className="li" onClick={() => { setMenu(false); setReport(true) }}><IconFlag size={22} />Пожаловаться</button>
-      </Sheet>
+      </>}
+      {sim}
+      {!wide && <div className="dockb">{ways.length > 1 && ways[1]('sec')}{ways[0]('pri')}</div>}
+      <AnimatePresence>{map && single && <FullMap d={d} single={single} onClose={() => setMap(false)} />}</AnimatePresence>
       <Report open={report} onClose={() => setReport(false)} id={d.id} />
     </main>
   )
@@ -158,41 +142,44 @@ function Text({ t, cut }: { t: string; cut: boolean }) {
     const v = li ? x.replace(/^[•\-–]\s+/, '') : x
     if (last && last.li === li && (li || last.l.length)) last.l.push(v); else blocks.push({ li, l: [v] })
   }
-  return <div className={`desc ${cut && t.length > 320 ? 'cut' : ''}`}>{blocks.filter((b) => b.l.length).map((b, i) => (b.li ? <ul key={i}>{b.l.map((x, n) => <li key={n}>{x}</li>)}</ul> : <p key={i}>{b.l.join('\n')}</p>))}</div>
+  return <div className={`desc ${cut && t.length > 420 ? 'cut' : ''}`}>{blocks.filter((b) => b.l.length).map((b, i) => (b.li ? <ul key={i}>{b.l.map((x, n) => <li key={n}>{x}</li>)}</ul> : <p key={i}>{b.l.join('\n')}</p>))}</div>
 }
 
-// apart from the page: a swipe redraws the photos only
-function Photos({ d, onMenu }: { d: Detail; onMenu: () => void }) {
+/** Desktop: one big photo and four small ones; with fewer photos the grid has no empty places. */
+function Mosaic({ d }: { d: Detail }) {
+  const [at, setAt] = useState(-1)
+  const box = useRef<HTMLDivElement>(null)
+  const l = d.photos, n = Math.min(5, l.length)
+  if (!n) return <section className="gal n1 empty-g"><Photo area={d.district} /></section>
+  return (
+    <section className={`gal n${n}`} aria-label="Фото" ref={box}>
+      {l.slice(0, n).map((u, i) => <button key={u} type="button" aria-label={`Открыть фото ${i + 1}`} onClick={() => setAt(i)}><Photo src={u} eager={i === 0} /></button>)}
+      {l.length > 1 && <button type="button" className="btn wh sm all" onClick={() => setAt(0)}><IconPhoto size={19} />Все фото: {l.length}</button>}
+      {at >= 0 && <Gallery photos={l} start={at} thumb={(i) => box.current?.children[i]?.querySelector('img') || null} onClose={() => setAt(-1)} />}
+    </section>
+  )
+}
+
+/** Phone: the photos are swiped across the whole width. Apart from the page: a swipe redraws only them. */
+function Swipe({ d, onShare }: { d: Detail; onShare: () => void }) {
   const { back } = useBack()
   const [i, setI] = useState(0)
   const [gal, setGal] = useState(false)
   const track = useRef<HTMLDivElement>(null)
   useEffect(() => { setI(0); track.current?.scrollTo(0, 0) }, [d.id])
-  const ph = d.photos
-  const show = (n: number, smooth = true) => { setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: smooth ? 'smooth' : 'instant' }) }
-  const dots = Math.min(ph.length, 5), first = Math.max(0, Math.min(i - 2, ph.length - dots))
+  const l = d.photos
   return (
-      <div className="flat-a">
-        <div className="hero">
-          <div className="hero-t" ref={track} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (n !== i) setI(n) }}>
-            {ph.length ? ph.map((p, n) => <button key={p} onClick={() => setGal(true)} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 3 ? <Photo src={p} eager={n === 0} /> : null}</button>) : <Photo />}
-          </div>
-          <button className="round hero-b" aria-label="Назад" onClick={() => back('/search')}><IconChevronLeft size={26} /></button>
-          <button className="round hero-m" aria-label="Ещё" onClick={onMenu}><IconDots size={22} /></button>
-          <Heart id={d.id} className="hero-h" />
-          {ph.length > 1 && <div className="dots">{Array.from({ length: dots }, (_, n) => <i key={n} className={first + n === i ? 'on' : ''} />)}{first + dots < ph.length && <b>…</b>}</div>}
-        </div>
-        {ph.length > 1 && <div className="thumbs">
-          {ph.slice(0, 4).map((p, n) => <button key={p} className={n === i ? 'on' : ''} onClick={() => show(n)} aria-label={`Фото ${n + 1}`}><Photo src={p} /></button>)}
-          {ph.length > 4 && <button className="more" onClick={() => { setGal(true) }}><Art n="f_plus" />+{ph.length - 4} фото</button>}
-        </div>}
-        {ph.length > 1 && <button className="allph" onClick={() => setGal(true)}><IconPhoto size={18} />Смотреть все фото</button>}
-        {gal && <Gallery photos={ph} start={i} onMove={(n) => show(n, false)} thumb={(n) => track.current?.children[n]?.querySelector('img') || null} onClose={() => setGal(false)} />}
-      </div>
+    <section className="hero" aria-label="Фото">
+      <div className="hs" ref={track} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (n !== i) setI(n) }}>
+        {l.length ? l.map((u, n) => <button key={u} onClick={() => setGal(true)} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 3 && <Photo src={u} eager={n === 0} />}</button>) : <Photo area={d.district} />}</div>
+      <div className="hero-t"><button className="rb" aria-label="Назад" onClick={() => back('/search')}><IconChevronLeft size={24} /></button><button className="rb" aria-label="Поделиться" onClick={onShare}><IconShare2 size={21} /></button><Heart id={d.id} className="rb" /></div>
+      {l.length > 1 && <span className="hero-n">{i + 1} из {l.length}</span>}
+      {gal && <Gallery photos={l} start={i} onMove={(n) => { setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: 'instant' }) }} thumb={(n) => track.current?.children[n]?.querySelector('img') || null} onClose={() => setGal(false)} />}
+    </section>
   )
 }
 
-function FullMap({ d, onClose }: { d: Detail; onClose: () => void }) {
+function FullMap({ d, single, onClose }: { d: Detail; single: { lat: number; lng: number; exact: boolean; district: string | null; price: number | null }; onClose: () => void }) {
   useOver(true, onClose)
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -201,10 +188,10 @@ function FullMap({ d, onClose }: { d: Detail; onClose: () => void }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return createPortal(
     <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.22 }}>
-      <MapView f={{ ...emptyFilters(), city: d.city }} single={{ lat: d.lat!, lng: d.lng!, exact: d.geo_exact, district: d.placed ? null : d.district }} />
+      <Suspense fallback={null}><MapView f={{ ...emptyFilters(), city: d.city }} single={single} wheel /></Suspense>
       <button className="mapb fullmap-x" onClick={onClose} aria-label="Закрыть карту"><IconX size={24} /></button>
       <div className="fullmap-b"><span><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</small></span>
-        {d.placed && <a className="btn peach" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`} target="_blank" rel="noreferrer"><IconRoute size={22} />Маршрут</a>}</div>
+        {d.placed && <a className="btn pri" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`} target="_blank" rel="noreferrer"><IconRoute size={22} />Маршрут</a>}</div>
     </motion.div>, document.body)
 }
 

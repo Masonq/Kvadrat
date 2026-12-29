@@ -1,5 +1,5 @@
 // Pages always come from the network first, so a deploy is visible at once; the cache is only for being offline.
-const C = 'kvart-1'
+const C = 'kvart-2'
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.add('/'))) })
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== C).map((x) => caches.delete(x)))).then(() => self.clients.claim())))
 self.addEventListener('fetch', (e) => {

@@ -47,10 +47,10 @@ def send(to: str, subject: str, text: str, button: tuple[str, str] | None = None
     m["From"] = formataddr(("Kvart", key("MAIL_FROM") or key("MAIL_USER")))
     m["Message-ID"] = make_msgid(domain=key("MAIL_USER").rsplit("@", 1)[-1])
     m.set_content(text + (f"\n\n{button[0]}: {button[1]}" if button else ""))
-    b = (f'<p style="margin:24px 0"><a href="{escape(button[1])}" style="background:#E59A6B;color:#fff;text-decoration:none;font-weight:700;'
-         f'padding:15px 26px;border-radius:18px;display:inline-block">{escape(button[0])}</a></p>' if button else "")
+    b = (f'<p style="margin:24px 0"><a href="{escape(button[1])}" style="background:#AF3A22;color:#fff;text-decoration:none;font-weight:700;'
+         f'padding:15px 26px;border-radius:10px;display:inline-block">{escape(button[0])}</a></p>' if button else "")
     body = "".join(f'<p style="margin:0 0 12px">{escape(p)}</p>' for p in text.split("\n\n"))
-    m.add_alternative(f'<div style="background:#FFFBF2;padding:28px 16px;font:16px/1.5 Arial,sans-serif;color:#3E2C23"><div style="max-width:460px;margin:0 auto">'
+    m.add_alternative(f'<div style="background:#FFFFFF;padding:28px 16px;font:16px/1.5 Arial,sans-serif;color:#14191D"><div style="max-width:460px;margin:0 auto">'
                       f'<p style="font-size:24px;font-weight:700;margin:0 0 18px">Kvart</p>{body}{b}</div></div>', subtype="html")
     try:
         _send(m)

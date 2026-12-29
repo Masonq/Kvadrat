@@ -30,7 +30,7 @@ export function Gallery({ photos, start, onClose, onMove, thumb }: { photos: str
       if (!live || box.current) return
       const p = new PhotoSwipe({
         dataSource: photos.map((src, i) => ({ src, msrc: src, alt: `Фото ${i + 1}` })), index: start,
-        paddingFn: (v) => (v.x < 900 ? { top: 0, bottom: 0, left: 0, right: 0 } : { top: 64, bottom: 24, left: 84, right: 84 }),
+        paddingFn: (v) => (v.x < 900 ? { top: 0, bottom: 0, left: 0, right: 0 } : { top: 64, bottom: photos.length > 1 ? 104 : 24, left: 84, right: 84 }),
         bgOpacity: 1, spacing: 0.06, loop: false, preload: [1, 3], wheelToZoom: true, returnFocus: false,
         showHideAnimationType: thumb ? 'zoom' : 'fade', showAnimationDuration: 300, hideAnimationDuration: 280, zoomAnimationDuration: 320, easing: 'cubic-bezier(.22,.8,.24,1)',
         initialZoomLevel: whole, secondaryZoomLevel: (z) => whole(z) * 2.5, maxZoomLevel: (z) => whole(z) * 4.5,
@@ -42,6 +42,12 @@ export function Gallery({ photos, start, onClose, onMove, thumb }: { photos: str
       p.on('contentLoadImage', ({ content }) => { const el = content.element as HTMLImageElement | undefined; if (el) el.referrerPolicy = 'no-referrer' })
       p.on('change', () => cb.current.onMove?.(p.currIndex))
       p.on('destroy', () => { box.current = null; if (live) cb.current.onClose(p.currIndex) })
+      // desktop: small photos in a row under the big one
+      if (innerWidth >= 900 && photos.length > 1) p.on('uiRegister', () => p.ui!.registerElement({ name: 'strip', order: 20, isButton: false, appendTo: 'root', onInit: (el) => {
+        const all = photos.map((src, i) => { const b = document.createElement('button'), im = document.createElement('img'); b.type = 'button'; b.setAttribute('aria-label', `Фото ${i + 1}`); im.referrerPolicy = 'no-referrer'; im.loading = 'lazy'; im.alt = ''; im.src = src; b.append(im); b.onclick = () => p.goTo(i); el.append(b); return b })
+        const mark = () => all.forEach((b, i) => { b.classList.toggle('on', i === p.currIndex); if (i === p.currIndex) b.scrollIntoView({ block: 'nearest', inline: 'center' }) })
+        mark(); p.on('change', mark)
+      } }))
       box.current = p
       p.init()
       // a photo that arrives later gets its true shape

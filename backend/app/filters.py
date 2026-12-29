@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, func, or_
 
-from .geo import DISTRICTS, fold, point_in_polygon
+from .geo import DISTRICTS, RU_NAMES, fold, point_in_polygon
 from .models import Listing
 
 BELOW_MARKET = -7.0  # % below district median
@@ -27,18 +27,46 @@ _PLACES = {w for d in DISTRICTS.values() for n in d for w in fold(n).split()} | 
     "vidikovac cerak zarkovo miljakovac bezanijska kosa lekino crveni krst sumice neimar terazije kosutnjak".split())
 
 
-def parse_q(q: str) -> tuple[list[str], list[float]]:
+# «Новый Белград», «Нови-Београд» → «novi beograd», the way the listings write it
+_NAMES = {fold(ru).replace("-", " "): fold(sr) for sr, ru in RU_NAMES.items()} | {
+    n: n for t in DISTRICTS.values() for n in map(fold, t) if " " in n} | {
+    "novyj beograd": "novi beograd", "novij beograd": "novi beograd", "novom beogradu": "novi beograd", "novom belgrade": "novi beograd",
+    "new belgrade": "novi beograd", "staryj gorod": "stari grad", "belgrad na vode": "beograd na vodi", "beograd na vodi": "beograd na vodi"}
+_CITY = {"beograd": {"beograd", "beogradu", "beograda", "belgrad", "belgrade", "belgrada"}, "novi-sad": {"novi sad", "novyj sad", "novom sadu"}}
+
+
+def _names(words: list[str], city: str) -> list[str]:
+    """Names of districts become one phrase; the name of the chosen city says nothing new and goes away."""
+    out, i = [], 0
+    while i < len(words):
+        for n in (3, 2, 1):
+            p = " ".join(words[i:i + n])
+            if len(words) - i >= n and (p in _NAMES or p in _CITY[city]):
+                if p in _NAMES:
+                    out.append(_NAMES[p])
+                i += n
+                break
+        else:
+            out.append(words[i])
+            i += 1
+    return out
+
+
+def parse_q(q: str, city: str = "beograd") -> tuple[list[str], list[float]]:
     """Search line → words for the text and sizes in m². «врачар 75 м²» → ["vracar"], [75.0]; a lone number is a size too."""
-    t = fold(q).strip()
+    t = re.sub(r"(?<=[^\W\d])[-‐‑–](?=[^\W\d])", " ", fold(q).strip())
     if re.fullmatch(r"\d{2,3}([.,]\d)?", t):
         return [], [float(t.replace(",", "."))]
     sizes = [float(x.replace(",", ".")) for x in _SIZE.findall(t)]
-    words = [w for w in (x.strip(_EDGES) for x in _SIZE.sub(" ", t).split()) if w]
+    words = _names([w for w in (x.strip(_EDGES) for x in _SIZE.sub(" ", t).split()) if w], city)
     nums = [w for w in words if re.fullmatch(r"\d{2,3}([.,]\d)?", w)]
-    if len(nums) == 1 and not sizes and all(w in _PLACES for w in words if w != nums[0]):
+    if len(nums) == 1 and not sizes and all(w in _PLACES or w in _KNOWN for w in words if w != nums[0]):
         words.remove(nums[0])
         sizes = [float(nums[0].replace(",", "."))]
     return words[:6], sizes
+
+
+_KNOWN = set(_NAMES.values())
 
 
 class Filters(BaseModel):
@@ -133,7 +161,7 @@ def sql_conditions(f: Filters) -> list[Any]:
     if bb:
         c.append(and_(L.lng >= bb[0], L.lat >= bb[1], L.lng <= bb[2], L.lat <= bb[3]))
     if f.q.strip():
-        words, sizes = parse_q(f.q)
+        words, sizes = parse_q(f.q, f.city)
         c += [L.search_text.contains(w, autoescape=True) for w in words]
         c += [L.m2.between(n - SIZE_GAP, n + SIZE_GAP) for n in sizes]
     return c
@@ -190,7 +218,7 @@ def matches(x: Listing, f: Filters) -> bool:
         return False
     if f.q.strip():
         hay = x.search_text or fold(" ".join(filter(None, [x.title, x.district, x.area, x.address, x.description])))
-        words, sizes = parse_q(f.q)
+        words, sizes = parse_q(f.q, f.city)
         if any(w not in hay for w in words) or any(x.m2 is None or abs(x.m2 - n) > SIZE_GAP for n in sizes):
             return False
     return True
