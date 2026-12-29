@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kvart: главная</title>
 <script src="./support.js"></script>
-<script src="/_blob/a9aa5cded9aaf079394c3246ae0d0aed"></script><script src="/_blob/46aad95cdbf3b7ec1f1ff6c78d786b15"></script><script src="/_blob/8e6583753aacf585313dc9fe04a23c1a"></script><script src="/_blob/6c40fccd8563586d668cd60836caf116"></script><script src="/_blob/acc3c5a91223689f9285bb7de48e0b12"></script><script src="/_blob/5bfa494577d78a6530e9320a01c05920"></script>
+<script src="/_blob/a9aa5cded9aaf079394c3246ae0d0aed"></script><script src="/_blob/46aad95cdbf3b7ec1f1ff6c78d786b15"></script><script src="/_blob/8e6583753aacf585313dc9fe04a23c1a"></script><script src="/_blob/6c40fccd8563586d668cd60836caf116"></script><script src="/_blob/9ea1d75ffb3f539e85de921a9ba632b4"></script><script src="/_blob/5bfa494577d78a6530e9320a01c05920"></script>
 </head>
 <body>
 <x-dc>
@@ -102,16 +102,22 @@ hero() {
 if (!this.hr || this.hk || !window.KMap || !window.gsap) return;
 const G = window.gsap, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, S = this.tr.firstElementChild, q = (s) => S.querySelector(s), qa = (s) => [...S.querySelectorAll(s)];
 const h0 = q('.h0'), w0 = S.clientWidth, A = { x: 330, y: 300, z: Math.min(0.24, Math.max(0.15, w0 / 2200)) }, B = { x: 1149, y: -951 }, cam = this.cam = { t: 0, z: A.z, dx: 0, dy: 0 };
-const km = this.hk = window.KMap(this.hr, { data: 'map', x: A.x, y: A.y, z: A.z, dark: true, still: true, quiet: true, dpr: 2, max: 12, mask: (x, y) => (this.p || 0) < 0.1 && y < h0.offsetTop + h0.offsetHeight + 14, onMove: () => this.pins(), onReady: () => { const m = km.mark(B.x, B.y); if (m) { B.x = m.x; B.y = m.y; this.bm = m; } this.look(); } });
+const km = this.hk = window.KMap(this.hr, { data: 'map', x: A.x, y: A.y, z: A.z, dark: true, still: true, quiet: true, dpr: 2, max: 12, mask: (x, y) => km.view.z < A.z * 1.05 && y < h0.offsetTop + h0.offsetHeight + 14 + S.clientHeight * 0.08, onMove: () => this.pins(), busy: () => !!raf || this.p > 0.505, onReady: () => { const m = km.mark(B.x, B.y); if (m) { B.x = m.x; B.y = m.y; this.bm = m; } this.look(); ready(); } });
 const from = { x: A.x, y: A.y };
 // точка дома плавно едет к середине экрана, пока растёт масштаб
-this.look = () => { const e = Math.min(1, cam.t * 1.5), s = (1 - e) * (1 - e), dx = (B.x - from.x) * A.z * s, dy = (B.y - from.y) * A.z * s; km.set({ x: B.x - dx / cam.z + cam.dx, y: B.y - dy / cam.z + cam.dy, z: cam.z }); };
+const at = (t, z) => { const e = Math.min(1, t * 1.5), s = (1 - e) * (1 - e); return { x: B.x - (B.x - from.x) * A.z * s / z, y: B.y - (B.y - from.y) * A.z * s / z, z }; };
+this.look = () => km.set(at(cam.t, cam.z));
+// город рисуется заранее, кадрами по пути. При прокрутке кадры только растягиваются и сменяют друг друга
+let intro = null, raf = 0;
+const ready = () => { if (calm) return; const go = () => { if (!this.hk) return; const l = [at(0, A.z * 0.72), { ...at(0, A.z), full: true }], r = 4.4 / A.z; let a = l[1]; for (let i = 1; i <= 400; i++) { const n = i / 400, v = at(n < 0.5 ? 2 * n * n : 1 - 2 * (1 - n) * (1 - n), A.z * Math.pow(r, n)); if (i < 400 && v.z / a.z < (v.z < 1 ? 1.32 : 1.19) && Math.abs(v.x - a.x) * v.z < S.clientWidth * 0.07 && Math.abs(v.y - a.y) * v.z < S.clientHeight * 0.07) continue; l.push(a = v); } km.film(l, 2, 2000, 1.1e6); if (intro && !this.p) intro.restart(); }; const f = document.fonts ? Promise.race([document.fonts.load('500 12px "Golos Text"', 'Аб'), new Promise((r) => setTimeout(r, 900))]) : Promise.resolve(); f.then(go, go); qa('.rm img').forEach((i) => i.decode && i.decode().catch(() => {})); };
+this.io = new IntersectionObserver(([e]) => km.sleep(!e.isIntersecting)); this.io.observe(S);
 if (calm) return;
 G.set(qa('.mw>span'), { yPercent: 115 }); G.set(qa('.h0 .mw>span'), { yPercent: 115 });
-G.timeline({ defaults: { ease: 'power4.out' } }).fromTo(cam, { z: A.z * 0.72 }, { z: A.z, duration: 2.1, ease: 'power3.out', onUpdate: () => { if (!this.p) this.look(); } }, 0).to(qa('.h0 .mw>span'), { yPercent: 0, duration: 1.15, stagger: 0.12 }, 0.15).from(q('.h0 p'), { y: 26, opacity: 0, duration: 0.9 }, 0.55).from(qa('.fcd'), { y: 90, opacity: 0, duration: 1.1, stagger: 0.12 }, 0.5).from(q('.dock'), { y: 40, duration: 0.9, onComplete: () => this.pins() }, 0.8);
+G.timeline({ defaults: { ease: 'power4.out' } }).to(qa('.h0 .mw>span'), { yPercent: 0, duration: 1.15, stagger: 0.12 }, 0.15).from(q('.h0 p'), { y: 26, opacity: 0, duration: 0.9 }, 0.55).from(qa('.fcd'), { y: 90, opacity: 0, duration: 1.1, stagger: 0.12 }, 0.5).from(q('.dock'), { y: 40, duration: 0.9, onComplete: () => this.pins() }, 0.8);
+intro = G.fromTo(cam, { z: A.z * 0.72 }, { z: A.z, duration: 1.8, ease: 'power3.out', paused: true, onUpdate: () => { if (!this.p) this.look(); } });
 const T = this.tl = G.timeline({ paused: true, defaults: { ease: 'none' }, onUpdate: () => this.look() });
 const word = (el, a, b) => { T.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.01 }, a).fromTo(el.querySelectorAll('.mw>span'), { yPercent: 115 }, { yPercent: 0, duration: 0.045, ease: 'power3.out' }, a); if (b) T.to(el, { opacity: 0, y: -60, duration: 0.03, ease: 'power2.in' }, b); };
-T.to(cam, { t: 1, duration: 0.5, ease: 'power1.inOut' }, 0).to(cam, { z: 4.4, duration: 0.5, ease: (n) => (Math.pow(4.4 / A.z, n) - 1) / (4.4 / A.z - 1) }, 0);
+T.to(cam, { t: 1, duration: 0.5, ease: 'power1.inOut' }, 0).fromTo(cam, { z: A.z }, { z: 4.4, immediateRender: false, duration: 0.5, ease: (n) => (Math.pow(4.4 / A.z, n) - 1) / (4.4 / A.z - 1) }, 0);
 T.fromTo(q('.h0'), { y: 0, autoAlpha: 1 }, { y: -160, autoAlpha: 0, duration: 0.1, ease: 'power1.in' }, 0.01).fromTo(q('.dock'), { autoAlpha: 1, yPercent: 0 }, { autoAlpha: 0, yPercent: 40, duration: 0.07 }, 0.01).fromTo(q('.veil'), { opacity: 1 }, { opacity: 0.35, duration: 0.15 }, 0.02);
 qa('.fcd').forEach((el, i) => T.to(el, { x: [240, -240][i], y: [-300, 60][i], scale: 1.5, autoAlpha: 0, duration: 0.13, ease: 'power1.in' }, 0.01));
 word(q('[data-s=a]'), 0.12, 0.22); word(q('[data-s=b]'), 0.255, 0.355); word(q('[data-s=c]'), 0.39, 0.485);
@@ -120,8 +126,8 @@ const r1 = room(1, 0.5, 0.19), door = { k: 0 }; T.fromTo(door, { k: 0 }, { k: 1,
 T.fromTo(room(2, 0.69, 0.155), { clipPath: 'inset(0% 0% 0% 100%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.07, ease: 'power2.inOut' }, 0.69);
 T.fromTo(room(3, 0.845, 0.155), { clipPath: 'inset(100% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.07, ease: 'power2.inOut' }, 0.845);
 T.to({}, { duration: 0.001 }, 0.999);
-this.p = 0; let goal = 0, raf = 0; const bar = q('.prg i'), run = () => { raf = 0; const d = goal - this.p; this.p = Math.abs(d) < 0.0004 ? goal : this.p + d * 0.14; T.progress(this.p); bar.style.transform = 'scaleX(' + this.p + ')'; if (this.p !== goal) raf = requestAnimationFrame(run); };
-this.onS = () => { if (!this.tr) return; const r = this.tr.getBoundingClientRect(), vh = S.clientHeight; goal = Math.min(1, Math.max(0, -r.top / (r.height - vh))); const dk = r.bottom > 60; if (this.hd) this.hd.classList.toggle('dk', dk); if (this.tb) this.tb.classList.toggle('dk', r.bottom > vh - 40); if (!raf && goal !== this.p) raf = requestAnimationFrame(run); };
+this.p = 0; let goal = 0, last = 0; const bar = q('.prg i'), run = (now) => { raf = 0; const dt = Math.min(50, last ? now - last : 16); last = now; const d = goal - this.p; this.p = Math.abs(d) < 0.0004 ? goal : this.p + d * (1 - Math.exp(-dt / 100)); T.progress(this.p); bar.style.transform = 'scaleX(' + this.p + ')'; if (this.p !== goal) raf = requestAnimationFrame(run); else last = 0; };
+this.onS = () => { if (!this.tr) return; const r = this.tr.getBoundingClientRect(), vh = S.clientHeight; goal = Math.min(1, Math.max(0, -r.top / (r.height - vh))); const dk = r.bottom > 60; if (this.hd) this.hd.classList.toggle('dk', dk); if (this.tb) this.tb.classList.toggle('dk', r.bottom > vh - 40); if (goal && intro) { intro.kill(); intro = null; cam.z = A.z; } if (!raf && goal !== this.p) raf = requestAnimationFrame(run); };
 addEventListener('scroll', this.onS, { capture: true, passive: true }); addEventListener('resize', this.onS); this.onS();
 }
 pins() {
@@ -132,7 +138,7 @@ for (const el of this.hp.children) { const p = this.hk.project(+el.dataset.x, +e
 }
 componentDidMount() { this.hero(); }
 componentDidUpdate() { this.pins(); }
-componentWillUnmount() { if (this.hk) this.hk.destroy(); if (this.onS) { removeEventListener('scroll', this.onS, true); removeEventListener('resize', this.onS); } if (this.tl) this.tl.kill(); }
+componentWillUnmount() { if (this.io) this.io.disconnect(); if (this.hk) this.hk.destroy(); this.hk = null; if (this.onS) { removeEventListener('scroll', this.onS, true); removeEventListener('resize', this.onS); } if (this.tl) this.tl.kill(); }
 found(any) { const s = this.state, w = s.where.trim().toLowerCase(); return ALL.filter((x) => x.deal === s.what && (any || s.area === 'all' || x.dist === s.area) && (!w || x.place.toLowerCase().includes(w))); }
 renderVals() {
 const s = this.state, l = this.found(), n = l.length, d = [...new Set(this.found(true).map((x) => x.dist))];

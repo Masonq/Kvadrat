@@ -32,13 +32,18 @@ return { cells: [...cells.values()], water: all(d.water), green: all(d.green), l
 window.KMap = (host, o) => {
 let D = null, dead = false, raf = 0, anim = null, w = 0, h = 0, dpr = 1, v = { x: o.x, y: o.y, z: o.z };
 const C = o.dark ? DARK : LIGHT, inside = (r, x, y) => { let t = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) t = !t; return t; };
-let mk = null;
-const cv = document.createElement('canvas'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let mk = null, hush = false, g = null;
+const cv = document.createElement('canvas'), front = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 cv.setAttribute('aria-hidden', 'true'); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;' + (o.still ? 'pointer-events:none;' : 'cursor:grab;touch-action:' + (o.touch ? 'none' : 'pan-y') + ';') + 'opacity:0;transition:opacity .35s'; host.prepend(cv);
 const clamp = () => { v.z = Math.min(o.max || 2.6, Math.max(Math.max(w / 13600, h / 9900), v.z)); const mx = w / 2 / v.z, my = h / 2 / v.z; v.x = Math.min(6850 - mx, Math.max(-6850 + mx, v.x)); v.y = Math.min(5250 - my, Math.max(-4650 + my, v.y)); };
 const project = (x, y) => [(x - v.x) * v.z + w / 2, (v.y - y) * v.z + h / 2];
+// обычный кадр: всё рисуется заново. На полёте вместо него работает film (ниже)
 const draw = () => {
-raf = 0; if (dead || !D || !w) return; clamp();
+raf = 0; if (dead || !D || !w || hush) return; clamp();
+if (reel.length && compose()) { if (o.onMove) o.onMove(); return; }
+g = front; paint(); if (o.onMove) o.onMove(); cv.style.opacity = 1;
+};
+const paint = () => {
 const z = v.z, x0 = v.x - w / 2 / z, x1 = v.x + w / 2 / z, y0 = -v.y - h / 2 / z, y1 = -v.y + h / 2 / z;
 g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = C.land; g.fillRect(0, 0, w, h);
 g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - v.x * z), dpr * (h / 2 + v.y * z)); g.lineJoin = 'round'; g.lineCap = 'round';
@@ -54,7 +59,7 @@ if (C.dark) { const a = z < 0.6 ? 1 : Math.max(0, 1 - (z - 0.6) / 2); if (a) for
 for (const k of [6, 5, 4, 3, 2, 1, 0]) if (on(k)) line(k, C.dark ? mixc(k < 2 ? [246, 179, 110] : k === 2 ? [201, 141, 85] : k === 3 ? [124, 106, 87] : [69, 83, 90], k < 3 ? [98, 78, 62] : [50, 62, 69], Math.min(1, Math.max(0, (z - 0.5) / 1))) : k < 2 ? C.main : k === 5 ? '#FBF8F2' : C.road, wd(k));
 if (z > 0.8) detail(z, vis);
 if (z > 1.1) rise(z, vis);
-labels(z); if (o.onMove) o.onMove(); cv.style.opacity = 1;
+labels(z);
 };
 // деревья и свет фонарей вблизи
 let spr = null; const glow = () => { if (spr) return spr; spr = document.createElement('canvas'); spr.width = spr.height = 128; const q = spr.getContext('2d'), a = q.createRadialGradient(64, 64, 0, 64, 64, 64); a.addColorStop(0, 'rgba(255,196,124,.75)'); a.addColorStop(0.08, 'rgba(255,176,96,.42)'); a.addColorStop(0.4, 'rgba(255,150,70,.12)'); a.addColorStop(1, 'rgba(255,140,60,0)'); q.fillStyle = a; q.fillRect(0, 0, 128, 128); return spr; };
@@ -94,8 +99,28 @@ const mn = [0.1, 0.1, 0.17, 0.27, 0.45, 0.45];
 for (const [t, k, x, y, a, sp] of D.lab) { if (z < mn[k]) continue; const p = P(x, y); if (p[0] < -60 || p[0] > w + 60 || p[1] < -60 || p[1] > h + 60) continue; const size = (k < 3 ? 12.5 : 11.5) + Math.min(5, Math.max(0, z - 1.2) * 1.6); if (t.length * size * 0.56 > sp * z * 1.25) continue; put(t, p[0], p[1], -a, size, T(k < 3 ? '#5B5348' : '#757069', k < 3 ? '#E2D3C2' : '#93A0A7'), 500, 0, H); }
 if ('letterSpacing' in g) g.letterSpacing = '0px';
 };
+// Полёт без рывков. Перерисовать город за 1/60 секунды нельзя, поэтому кадры пути готовятся заранее,
+// а при прокрутке только растягиваются и плавно сменяют друг друга. Когда движение стихло, рисуется точный кадр.
+const M = 1.16; let reel = [], plan = null, job = 0, calmT = 0, fadeR = 0;
+const snap = (f, W, H, R) => { const c = document.createElement('canvas'), old = [g, w, h, dpr, v]; c.width = Math.round(W * R); c.height = Math.round(H * R); g = c.getContext('2d', { alpha: false }); w = W; h = H; dpr = R; v = { ...f }; paint(); [g, w, h, dpr, v] = old; return { ...f, W, H, R, c }; };
+const shoot = (i) => { const W = Math.ceil(w * M), H = Math.ceil(h * M), f = plan.views[i]; reel[i] = snap(f, W, H, f.full ? dpr : Math.min(dpr, Math.sqrt((plan.px || 2.6e6) / (W * H)))); };
+const next = () => { job = 0; if (dead || !plan) return; const i = plan.views.findIndex((_, n) => !reel[n]); if (i < 0) return; shoot(i); job = setTimeout(next, 30); };
+const film = (views, first, wait, px) => { clearTimeout(job); reel = []; plan = null; if (!D || !w || calm) return; plan = { views, px, w, h }; for (let i = 0; i < first; i++) shoot(i); job = setTimeout(next, wait || 0); };
+// насколько кадр перекрывает экран: 0 и меньше значит, что виден его край
+const slack = (f) => { const s = v.z / f.z, X = (f.x - v.x) * v.z, Y = (v.y - f.y) * v.z; return Math.min((f.W * s / 2 - Math.abs(X)) / w - 0.5, (f.H * s / 2 - Math.abs(Y)) / h - 0.5); };
+const lay = (f, a) => { const s = v.z / f.z; front.globalAlpha = a; front.drawImage(f.c, (f.x - v.x) * v.z + w / 2 - f.W * s / 2, (v.y - f.y) * v.z + h / 2 - f.H * s / 2, f.W * s, f.H * s); front.globalAlpha = 1; };
+const compose = () => {
+let base = -1, top = null, a = 0;
+for (let i = 0; i < reel.length; i++) { const f = reel[i]; if (!f) continue; const e = slack(f); if (e <= 0) continue; const q = Math.min(1, e / 0.055); if (q === 1 || base < 0) { base = i; top = null; } else { top = f; a = q; break; } }
+if (base < 0) return false;
+cancelAnimationFrame(fadeR); clearTimeout(calmT);
+front.setTransform(dpr, 0, 0, dpr, 0, 0); front.imageSmoothingQuality = 'low'; lay(reel[base], 1); if (top) lay(top, a * a * (3 - 2 * a)); cv.style.opacity = 1;
+const b = reel[base]; if (top || Math.abs(v.z / b.z - 1) > 0.004 || b.R < dpr - 0.01) calmT = setTimeout(settle, 240);
+return true;
+};
+const settle = () => { if (dead || !D || !w || hush) return; if (o.busy && o.busy()) { calmT = setTimeout(settle, 240); return; } const f = snap(v, w, h, dpr), t0 = performance.now(), step = () => { const a = Math.min(1, (performance.now() - t0) / 200); front.setTransform(dpr, 0, 0, dpr, 0, 0); front.globalAlpha = a < 1 ? 0.3 : 1; front.drawImage(f.c, 0, 0, w, h); front.globalAlpha = 1; if (a < 1) fadeR = requestAnimationFrame(step); }; step(); };
 const kick = () => { if (!raf && !dead) raf = requestAnimationFrame(draw); };
-const size = () => { const r = host.getBoundingClientRect(); w = host.clientWidth; h = host.clientHeight; dpr = Math.min(o.dpr || 3, Math.max(1, window.devicePixelRatio || 1) * (w && r.width / w > 1.05 ? r.width / w : 1)); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); raf && cancelAnimationFrame(raf); raf = 0; draw(); };
+const size = () => { const r = host.getBoundingClientRect(); w = host.clientWidth; h = host.clientHeight; dpr = Math.min(o.dpr || 3, Math.max(1, window.devicePixelRatio || 1) * (w && r.width / w > 1.05 ? r.width / w : 1)); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); raf && cancelAnimationFrame(raf); raf = 0; if (plan && (Math.abs(w / plan.w - 1) > 0.02 || Math.abs(h / plan.h - 1) > 0.12)) { const p = plan; film(p.views, 2, 400, p.px); } draw(); };
 const fly = (t, ms) => { cancelAnimationFrame(anim); const a = { ...v }, b = { ...v, ...t }, T = performance.now(); if (calm || ms === 0) { v = b; return kick(); } const dist = Math.hypot(b.x - a.x, b.y - a.y) * Math.min(a.z, b.z), len = ms || Math.min(1100, 450 + dist * 0.6);
 const step = (n) => { if (dead) return; const q = Math.min(1, (n - T) / len), e = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2; v = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, z: a.z * Math.pow(b.z / a.z, e) }; draw(); if (q < 1) anim = requestAnimationFrame(step); }; anim = requestAnimationFrame(step); };
 // один палец двигает карту, два пальца приближают
@@ -107,6 +132,6 @@ cv.addEventListener('dblclick', () => fly({ z: v.z * 1.7 }, 350));
 const wh = (e) => { if (!o.touch && !e.ctrlKey && !e.metaKey) return; e.preventDefault(); v.z *= Math.exp(-e.deltaY * (o.touch && !e.ctrlKey ? 0.002 : 0.01)); kick(); }; cv.addEventListener('wheel', wh, { passive: false });
 const ro = new ResizeObserver(size); ro.observe(host); size();
 load(o.data).then((d) => { D = d; draw(); if (o.onReady) o.onReady(); if (document.fonts) document.fonts.load('500 12px "Golos Text"', 'Аб').then(kick, () => {}); }).catch(() => host.classList.add('nomap'));
-return { project: (x, y) => project(x, y), get view() { return { ...v }; }, get size() { return [w, h]; }, set(n) { v = { x: n.x, y: n.y, z: n.z }; raf && cancelAnimationFrame(raf); draw(); }, mark(x, y) { mk = null; if (D) for (const c of D.cells) if (c.p) for (const b of c.p) if (inside(b.r[0], x, -y)) mk = b; if (!mk && D) { let q = 1e9; for (const c of D.cells) if (c.p) for (const b of c.p) { const t = Math.hypot(b.x - x, b.y + y); if (b.h > 12 && b.r[0].length < 16 && t < q) { q = t; mk = b; } } } if (!mk) return null; const r = mk.r[0]; let a = 1e9, e = 1e9, c = -1e9, f = -1e9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); e = Math.min(e, -r[i + 1]); f = Math.max(f, -r[i + 1]); } return { x: (a + c) / 2, y: (e + f) / 2, w: c - a, h: f - e, r }; }, get ready() { return !!D; }, zoom: (k) => fly({ z: v.z * k }, 300), fly, fit: (pts, pad, ms) => { if (!pts.length) return; const X = pts.map((p) => p[0]), Y = pts.map((p) => p[1]), a = Math.min(...X), b = Math.max(...X), c = Math.min(...Y), d = Math.max(...Y); fly({ x: (a + b) / 2, y: (c + d) / 2, z: Math.min(0.55, (w - pad * 2) / Math.max(400, b - a), (h - pad * 2) / Math.max(400, d - c)) }, ms); }, destroy() { dead = true; if (o.over) for (const [n, f] of [['pointerdown', dn], ['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) o.over.removeEventListener(n, f); ro.disconnect(); cv.remove(); } };
+return { project: (x, y) => project(x, y), get view() { return { ...v }; }, get size() { return [w, h]; }, film, set(n) { if (reel.length && n.x === v.x && n.y === v.y && n.z === v.z) return; v = { x: n.x, y: n.y, z: n.z }; raf && cancelAnimationFrame(raf); draw(); }, mark(x, y) { mk = null; if (D) for (const c of D.cells) if (c.p) for (const b of c.p) if (inside(b.r[0], x, -y)) mk = b; if (!mk && D) { let q = 1e9; for (const c of D.cells) if (c.p) for (const b of c.p) { const t = Math.hypot(b.x - x, b.y + y); if (b.h > 12 && b.r[0].length < 16 && t < q) { q = t; mk = b; } } } if (!mk) return null; const r = mk.r[0]; let a = 1e9, e = 1e9, c = -1e9, f = -1e9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); e = Math.min(e, -r[i + 1]); f = Math.max(f, -r[i + 1]); } return { x: (a + c) / 2, y: (e + f) / 2, w: c - a, h: f - e, r }; }, get ready() { return !!D; }, sleep(x) { if (hush === x) return; hush = x; if (!x) kick(); }, zoom: (k) => fly({ z: v.z * k }, 300), fly, fit: (pts, pad, ms) => { if (!pts.length) return; const X = pts.map((p) => p[0]), Y = pts.map((p) => p[1]), a = Math.min(...X), b = Math.max(...X), c = Math.min(...Y), d = Math.max(...Y); fly({ x: (a + b) / 2, y: (c + d) / 2, z: Math.min(0.55, (w - pad * 2) / Math.max(400, b - a), (h - pad * 2) / Math.max(400, d - c)) }, ms); }, destroy() { dead = true; clearTimeout(job); clearTimeout(calmT); cancelAnimationFrame(fadeR); reel = []; plan = null; if (o.over) for (const [n, f] of [['pointerdown', dn], ['pointermove', mv], ['pointerup', up], ['pointercancel', up]]) o.over.removeEventListener(n, f); ro.disconnect(); cv.remove(); } };
 };
 })();
