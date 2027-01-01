@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import secrets
 import time
@@ -337,6 +338,27 @@ def my_listings(user: User = Depends(need_user), db: Session = Depends(get_db)):
     return {"items": out}
 
 
+OWN_PHOTO = re.compile(r"/media/u/[0-9a-f]{24}\.webp")
+
+
+class PhotosIn(BaseModel):
+    photos: list[str] = []
+
+
+@router.post("/api/my/photos")
+def my_photos(body: PhotosIn, user: User = Depends(need_user)):
+    """A draft lives only in the browser: which of its photos are already cleaned away. The rest get a fresh date, so the cleaning waits for the draft."""
+    gone = []
+    for p in body.photos[:20]:
+        try:
+            if not OWN_PHOTO.fullmatch(p):
+                raise OSError
+            os.utime(MEDIA / p.removeprefix("/media/"))
+        except OSError:
+            gone.append(p)
+    return {"gone": gone}
+
+
 @router.post("/api/my/listings")
 def my_save(body: MyListing, user: User = Depends(need_user), db: Session = Depends(get_db)):
     u = db.merge(user)
@@ -351,9 +373,11 @@ def my_save(body: MyListing, user: User = Depends(need_user), db: Session = Depe
         raise HTTPException(400, "m2")
     if len(body.description.strip()) < 50:
         raise HTTPException(400, "description")
-    photos = [p for p in body.photos if re.fullmatch(r"/media/u/[0-9a-f]{24}\.webp", p)][:20]
+    photos = [p for p in body.photos if OWN_PHOTO.fullmatch(p)][:20]
     if len(photos) < 3:
         raise HTTPException(400, "photos")
+    if not all((MEDIA / p.removeprefix("/media/")).is_file() for p in photos):
+        raise HTTPException(409, "photos gone")
     if haversine_m(body.lat, body.lng, *CENTER[body.city]) > 40_000:
         raise HTTPException(400, "location")
     contacts = {k: str(v).strip()[:80] for k, v in (body.contacts or {}).items() if k in ("telegram", "whatsapp", "viber", "phone") and v}

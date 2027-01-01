@@ -342,3 +342,15 @@ def test_home(c):
     assert c.post("/api/home", json={"filters": {"deal": "rent", "price_max": 1}}).json() == {"total": 0, "big": None, "top": [], "items": []}
     a = {x["district"]: x for x in c.get("/api/home/areas?deal=rent").json()["items"]}
     assert a["Stari grad"]["from"] > 20 and a["Stari grad"]["n"] >= 4
+
+
+def test_photos_of_an_old_draft(c):
+    from app.api import MEDIA
+    kvart._hits.clear()
+    h = user(c, "Черновик")
+    ph = photos(c, h, 4)
+    (MEDIA / ph[1].removeprefix("/media/")).unlink()
+    assert c.post("/api/my/photos", json={"photos": ph + ["/media/u/../../x.webp"]}, headers=h).json() == {"gone": [ph[1], "/media/u/../../x.webp"]}
+    r = flat(c, h, photos=ph)
+    assert r.status_code == 409 and r.json()["detail"] == "photos gone"
+    assert flat(c, h, photos=[p for p in ph if p != ph[1]]).status_code == 200

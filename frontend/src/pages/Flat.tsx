@@ -27,11 +27,11 @@ function Fair({ b, p }: { b: Bench; p: number }) {
   useStore()
   const a = Math.min(b.low, p) * 0.88, z = Math.max(b.high, p) * 1.08, at = (v: number) => ((v - a) / (z - a)) * 100, pc = Math.abs(b.delta), close = at(b.high) - at(b.low) < 34
   return (
-    <div className={`fair ${b.verdict}`}>
+    <div className={`fair is-${b.verdict}`}>
       <b>{b.verdict === 'ok' ? 'Обычная цена для района' : b.verdict === 'odd' ? 'Намного дешевле обычного' : b.verdict === 'low' ? `На ${pc}% дешевле обычного` : `На ${pc}% дороже обычного`}</b>
       <div className="fair-l" role="img" aria-label={`Похожие квартиры стоят от ${sum(b.low)} до ${sum(b.high)}, эта ${sum(p)}`}><i style={{ left: `${at(b.low)}%`, right: `${100 - at(b.high)}%` }} /><em style={{ left: `${at(p)}%` }} /></div>
-      <div className={`fair-n ${close ? 'close' : ''}`}><span style={{ left: `${at(b.low)}%` }}>{sum(b.low)}</span><span style={{ left: `${at(b.high)}%` }}>{sum(b.high)}</span></div>
-      {FAIR[b.verdict] && <p>{FAIR[b.verdict]}</p>}<small>Сравнили с похожими по площади: {num(b.n)} {plural(b.n, 'объявление', 'объявления', 'объявлений')}</small>
+      <div className={`fair-n ${close ? 'close' : ''}`}><span className={at(b.low) < 16 ? 'beg' : ''} style={{ left: `${at(b.low)}%` }}>{sum(b.low)}</span><span className={at(b.high) > 84 ? 'end' : ''} style={{ left: `${at(b.high)}%` }}>{sum(b.high)}</span></div>
+      {FAIR[b.verdict] && <p>{FAIR[b.verdict]}</p>}<small>Сравнили с похожими по площади: {num(b.n)}{'\u00a0'}{plural(b.n, 'объявление', 'объявления', 'объявлений')}</small>
     </div>
   )
 }

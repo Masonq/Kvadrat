@@ -16,7 +16,7 @@ from app.models import Listing, User, now  # noqa: E402
 def test_sweep(tmp_path, monkeypatch):
     scrape.init_db()
     monkeypatch.setattr(sweep, "MEDIA", tmp_path)
-    week = time.time() - 30 * 86400
+    week, draft = time.time() - 31 * 86400, time.time() - 20 * 86400
 
     def f(d, ch, n=20, old=True):
         p = tmp_path / d / (ch * n + ".webp")
@@ -27,7 +27,8 @@ def test_sweep(tmp_path, monkeypatch):
         return p
     u = lambda p: f"/media/{p.parent.name}/{p.name}"  # noqa: E731
     a1, a2, b1, b2, c1, c2 = (f("tg", x) for x in "012345")
-    face, lost, new = f("u", "a", 24), f("u", "b", 24), f("u", "c", 24, old=False)
+    face, lost, new, form = f("u", "a", 24), f("u", "b", 24), f("u", "c", 24, old=False), f("u", "d", 24)
+    os.utime(form, (draft, draft))
     ids = []
     with session_scope() as s:
         for k, (ph, act, days) in enumerate((([a1, a2], False, 120), ([b1, b2], False, 40), ([c1, c2], True, 120))):
@@ -45,7 +46,7 @@ def test_sweep(tmp_path, monkeypatch):
         r = sweep.run()
         assert r["thinned"] == 1 and r["removed"] == 2
         assert a1.exists() and not a2.exists() and not lost.exists()
-        assert all(p.exists() for p in (b1, b2, c1, c2, face, new))
+        assert all(p.exists() for p in (b1, b2, c1, c2, face, new, form))
         with session_scope() as s:
             x = s.get(Listing, ids[0])
             assert x.photos == [u(a1)] and [p["u"] for p in x.photo_qa] == [u(a1)]

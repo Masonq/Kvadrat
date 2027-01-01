@@ -52,7 +52,7 @@ export function Cab({ children }: { children: ReactNode }) {
   const L = ({ to, icon: I, name, n, on }: { to: string; icon: typeof IconHeart; name: string; n?: number; on?: boolean }) => <Link to={to} className={on ?? p === to ? 'on' : ''}><I size={21} stroke={1.6} />{name}{!!n && <em className="count">{n}</em>}</Link>
   return (
     <div className="cab w"><aside>
-      {user ? <div className="who-m"><Avatar src={user.avatar} name={user.name} size={58} /><span><b>{user.name}</b><small>Личный кабинет</small></span></div> : <div className="who-m"><span><b>Гость</b><small>Личный кабинет</small></span></div>}
+      {user ? <div className="who-m"><Avatar src={user.avatar} name={user.name} size={46} /><span><b>{user.name}</b><small>Личный кабинет</small></span></div> : <div className="who-m"><span><b>Гость</b><small>Личный кабинет</small></span></div>}
       <nav aria-label="Личный кабинет" className="me">
         {user && <L to="/profile" icon={IconHome} name="Мои объявления" on={p === '/profile' || p === '/my'} />}<L to="/favorites" icon={IconHeart} name="Избранное" />
         {user && <><L to="/notices" icon={IconBell} name="Уведомления" n={badges.notices} /><L to="/searches" icon={IconBellRinging} name="Сохранённые поиски" /><L to="/services/mine" icon={IconTool} name="Мои услуги и заявки" /></>}

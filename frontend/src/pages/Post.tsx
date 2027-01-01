@@ -43,6 +43,7 @@ export default function Post() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [ready, setReady] = useState(!id)
+  const [lost, setLost] = useState(false)
   useEffect(() => { scrollTo(0, 0) }, [step])
   const set = (p: Partial<F>) => setF((x) => ({ ...x, ...p }))
   const touch = (k: string) => setT((x) => ({ ...x, [k]: true }))
@@ -55,6 +56,15 @@ export default function Post() {
       setReady(true)
     }).catch((e) => toast(errText(e)))
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the server cleans away the photos of a form left for long: take them out and ask for new ones
+  const check = async () => {
+    const { gone } = await api<{ gone: string[] }>('/api/my/photos', { body: { photos: f.photos } })
+    if (!gone.length) return
+    setF((x) => ({ ...x, photos: x.photos.filter((u) => !gone.includes(u)) }))
+    setLost(true); setSp({ step: '4' }, { replace: true })
+  }
+  useEffect(() => { if (ready && f.photos.length) check().catch(() => {}) }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const p = n(f.price), m2 = dec(f.m2), [lo, hi] = LIM[f.deal] || LIM.rent
   const E = {
@@ -70,6 +80,7 @@ export default function Post() {
   const e = (k: keyof typeof E) => touched[k] && E[k]
 
   const start = (file: File, key = Math.random().toString(36).slice(2)) => {
+    setLost(false)
     const u: Up = { key, url: URL.createObjectURL(file), p: 0, file, no: ++count }
     setUps((x) => [...x.filter((y) => y.key !== key), u])
     upload(file, (q) => setUps((x) => x.map((y) => (y.key === key ? { ...y, p: q } : y))))
@@ -81,7 +92,7 @@ export default function Post() {
     try {
       await api('/api/my/listings', { body: { ...f, price: p, m2, floor: n(f.floor), total_floors: n(f.total_floors), deposit: f.deal === 'rent' ? n(f.deposit) : null, contacts: { ...(f.phone.trim() ? { phone: f.phone } : {}), ...(f.telegram.trim() ? { telegram: f.telegram.trim().replace(/^.*t\.me\//, '').replace('@', '') } : {}) } } })
       setDone(true); localStorage.removeItem('kvart_draft'); scrollTo(0, 0)
-    } catch (err) { toast(errText(err)) } finally { setBusy(false) }
+    } catch (err) { toast(errText(err)); if ((err as Error).message === 'photos gone') check().catch(() => {}) } finally { setBusy(false) }
   }
   if (done) return <main className="page narrow done"><IconCircleCheck size={56} stroke={1.3} className="green" /><h1>Объявление отправлено на проверку</h1><p>Мы напишем, когда оно будет опубликовано. Обычно это занимает до 24 часов.</p><button className="btn pri" onClick={() => finish('/my')}>В мои объявления</button></main>
   if (!ready) return <main className="page narrow"><Top title="Объявление" back="/my" /><div className="mine sk" /></main>
@@ -105,7 +116,8 @@ export default function Post() {
               {ups.map((u) => <div key={u.key} className={`up ${u.bad ? 'bad' : ''}`}><img src={u.url} alt="" />{u.bad ? <button className="up-r" onClick={() => start(u.file, u.key)}><IconAlertTriangle size={22} />{u.bad}<u>Повторить</u></button> : <span className="up-p"><i style={{ width: `${u.p * 100}%` }} />{Math.round(u.p * 100)}%</span>}<button className="up-x" aria-label="Убрать" onClick={() => setUps((x) => x.filter((y) => y.key !== u.key))}><IconX size={17} /></button></div>)}
               {f.photos.length + ups.length < 20 && <label className="up add"><IconCameraPlus size={30} />Добавить<input type="file" accept="image/*" multiple hidden onChange={(x) => { [...(x.target.files || [])].slice(0, 20 - f.photos.length - ups.length).forEach((y) => start(y)); x.target.value = ''; touch('photos') }} /></label>}
             </div>
-            {!loading && e('photos') && <p className="error" role="alert">{E.photos}</p>}</>}
+            {lost && <p className="error" role="alert">Часть фото больше не хранится. Добавьте их заново</p>}
+            {!loading && !lost && e('photos') && <p className="error" role="alert">{E.photos}</p>}</>}
           {step === 4 && <>
             <div className={f.deal === 'rent' ? 'two' : ''}><Field label={f.deal === 'rent' ? 'Цена в месяц, €' : 'Цена, €'} err={e('price')}><input inputMode="numeric" value={p ? num(p) : ''} onBlur={() => touch('price')} onChange={(x) => set({ price: x.target.value.replace(/\D/g, '').slice(0, 8) })} /></Field>
               {f.deal === 'rent' && <Field label="Залог, €"><input inputMode="numeric" value={n(f.deposit) ? num(n(f.deposit)!) : ''} onChange={(x) => set({ deposit: x.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="нет" /></Field>}</div>

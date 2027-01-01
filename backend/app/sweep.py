@@ -2,7 +2,7 @@
 
   - a Telegram flat that left the site long ago (KEEP_DAYS after the post) keeps only its first photo;
   - files no row of the database mentions are removed: replaced photos, deleted flats, unfinished uploads.
-Fresh files are left alone, and when more than half of the files would go, nothing is removed: that is a fault, not rubbish."""
+Fresh files are left alone (people's own photos for a month: an unfinished form lives only in the browser), and when more than half of the files would go, nothing is removed: that is a fault, not rubbish."""
 from __future__ import annotations
 
 import re
@@ -17,7 +17,7 @@ from .db import session_scope
 from .models import Listing, now
 
 MEDIA = ROOT / "media"
-KEEP_DAYS, GRACE_DAYS, MAX_SHARE = 90, 7, 0.5
+KEEP_DAYS, GRACE_DAYS, MAX_SHARE = 90, {"tg": 7, "u": 30}, 0.5
 NAME = re.compile(r"/media/(?:tg|u)/([0-9a-f]{20,24}\.webp)")
 
 
@@ -50,8 +50,8 @@ def run(dry: bool = False) -> dict:
     with session_scope() as s:
         keep = mentioned(s)
     files = [p for d in ("tg", "u") if (MEDIA / d).is_dir() for p in (MEDIA / d).glob("*.webp")]
-    old = time.time() - GRACE_DAYS * 86400
-    gone = [p for p in files if p.name not in keep and p.stat().st_mtime < old]
+    t = time.time()
+    gone = [p for p in files if p.name not in keep and p.stat().st_mtime < t - GRACE_DAYS[p.parent.name] * 86400]
     out = {"files": len(files), "thinned": thinned, "removed": 0, "mb": 0}
     if not keep or (len(files) > 200 and len(gone) > len(files) * MAX_SHARE):
         return {**out, "stopped": f"{len(gone)} of {len(files)} files would go"} if gone else out
