@@ -391,6 +391,11 @@ def job(name: str, arg: str | None = None):
             fetch_details(http, 1500, stats)
             stats["geocoded"] = geocode.run(200)
             post_process(http, stats)
+            try:
+                from . import sweep
+                stats["sweep"] = sweep.run()
+            except Exception as e:  # cleaning must not spoil the crawl
+                stats["sweep_err"] = str(e)[:200]
         elif name == "photoqa":
             stats["photoqa"] = photoqa.run(int(arg or 4000))
         elif name == "geocode":
