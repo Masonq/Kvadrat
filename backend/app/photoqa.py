@@ -18,8 +18,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 from PIL import Image, ImageFilter, ImageOps, ImageStat
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
+from . import rooms
 from .db import session_scope
 from .models import Listing
 
@@ -165,7 +166,7 @@ def _check_one(item: tuple[int, list[str]]) -> tuple[int, list[dict]]:
             out.append({"u": u, "s": 0, "k": "broken", "h": None})
             continue
         try:
-            out.append({"u": u, **analyze(im, known)})
+            out.append({"u": u, **analyze(im, known), **({"r": r} if (r := rooms.look(im)) else {})})
         except Exception:
             out.append({"u": u, "s": 0, "k": "broken", "h": None})
     return lid, out
@@ -229,6 +230,50 @@ def merge_by_photos(s, meta, hashes, by_hash, stock) -> int:
                 if r.group_id == drop:
                     meta[k2] = r._replace(group_id=keep)
     return merged
+
+
+def _find_room(item: tuple[int, list[dict]]) -> tuple[int, dict[str, str]]:
+    """Looks through the photos in their order and stops at the first good room."""
+    lid, l = item
+    out = {}
+    for p in l:
+        im, _ = _load(p["u"])
+        r = rooms.look(im) if im else None
+        if r:
+            out[p["u"]] = r
+            if r == "room":
+                break
+    return lid, out
+
+
+def mark_rooms(limit: int = 150, workers: int = 10) -> int:
+    """Photos checked before rooms.py appeared: the best flats first, a few photos of each."""
+    if not rooms.ready():
+        return 0
+    n = 0
+    while n < limit:
+        with session_scope() as s:
+            todo = []
+            # every listing looked at gets a mark, also when nothing could be loaded: it must not stand in the queue for ever
+            for x in s.scalars(select(Listing).where(Listing.active.is_(True), Listing.is_canonical.is_(True), Listing.hidden_reason.is_(None), Listing.photo_ok.is_(True),
+                                                     ~func.jsonb_path_exists(Listing.photo_qa, "$[*].r"))
+                               .order_by(Listing.qscore.desc().nulls_last(), Listing.posted_at.desc()).limit(min(200, limit - n))):
+                qa = {p["u"]: p for p in x.photo_qa or []}
+                todo.append((x.id, [qa[u] for u in x.photos or [] if u in qa and qa[u]["k"] == "photo" and qa[u]["s"] >= 50][:6]))
+        if not todo:
+            break
+        with ThreadPoolExecutor(workers) as ex:
+            found = dict(ex.map(_find_room, todo))
+        with session_scope() as s:
+            for lid, r in found.items():
+                x = s.get(Listing, lid)
+                if x and x.photo_qa:
+                    qa = [{**p, "r": r[p["u"]]} if p["u"] in r else dict(p) for p in x.photo_qa]
+                    if not r:
+                        qa[0]["r"] = "?"
+                    x.photo_qa = qa
+        n += len(todo)
+    return n
 
 
 def run(limit: int = 200, workers: int = 10) -> dict:

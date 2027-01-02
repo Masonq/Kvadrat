@@ -19,6 +19,7 @@ from sqlalchemy import and_, case, desc, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from . import cache
 from .api import BEST, MEDIA, TOP, card, current_user, need_admin, need_mod, need_user
 from .config import ROOT, SITE_URL
 from .db import get_db, session_scope
@@ -345,13 +346,14 @@ def _wide(url: str, least: int) -> bool:
 
 class HomeIn(BaseModel):
     filters: Filters = Filters()
+    limit: int = Field(24, ge=1, le=60)
 
 
 @router.post("/api/home")
 def home(body: HomeIn, db: Session = Depends(get_db)):
     """One answer for the whole screen: how many flats, five with photos for the top (the first one is wide), the best for the list and the map."""
     conds = sql_conditions(body.filters)
-    pick = select(Listing).where(*conds).order_by(TOP, BEST, desc(Listing.id)).limit(24)
+    pick = select(Listing).where(*conds).order_by(TOP, BEST, desc(Listing.id)).limit(body.limit)
     total = db.scalar(select(func.count()).select_from(Listing).where(*conds)) or 0
     items = db.scalars(pick).all()
     seen: set[str] = set()
@@ -364,6 +366,66 @@ def home(body: HomeIn, db: Session = Depends(get_db)):
     if big:
         pool = [big[0]] + [x for x in pool if x is not big[0]]
     return {"total": total, "big": big[1] if big else None, "top": [card(x) for x in pool[:5]], "items": [card(x) for x in items]}
+
+
+def _cover(x: Listing) -> tuple[int, list[str], str | None]:
+    """How good the flat is for a row (0: a room was found, 1: nobody has looked yet, 2: only the house, a door or a bathroom), photos with the room first, its print."""
+    qa = {p["u"]: p for p in x.photo_qa or []}
+    photos = list(x.photos or [])
+    room = next((u for u in photos[:8] if (p := qa.get(u)) and p.get("r") == "room" and p["k"] == "photo" and p["s"] >= 50), None)
+    if room:
+        photos.remove(room)
+        photos.insert(0, room)
+    known = any(p.get("r") for p in qa.values())
+    return 0 if room else 2 if known else 1, photos, (qa.get(photos[0]) or {}).get("h") if photos else None
+
+
+CENTER = ["Vračar", "Stari grad"]
+
+
+@router.get("/api/home/rows")
+def home_rows(deal: str = "rent", db: Session = Depends(get_db)):
+    """Rows of the desktop home page. A flat and a picture stand there once; the best photos first."""
+    deal = "sale" if deal == "sale" else "rent"
+    if hit := cache.get(f"home-rows:{deal}"):
+        return hit
+    L = Listing
+    base = [*sql_conditions(Filters(deal=deal)), L.photo_ok.is_(True), L.price.is_not(None), func.jsonb_array_length(L.photos) > 0,
+            or_(L.market_delta.is_(None), L.market_delta > -45)]      # half the usual price is a mistake or a trap
+    used: set[int] = set()
+    urls: set[str] = set()
+    prints: list[int] = []
+
+    def take(*more) -> list[dict]:
+        pool = [(x, *_cover(x)) for x in db.scalars(select(L).where(*base, *more).order_by(L.qscore.desc().nulls_last(), BEST, desc(L.id)).limit(200)) if x.id not in used]
+        out = []
+        good = [c for c in pool if c[1] < 2]
+        new: list[tuple[int, str, int | None]] = []
+        for x, _, photos, h in sorted(good or pool, key=lambda c: c[1]):      # the sort keeps the order inside each kind
+            bits = int(h, 16) if h else None
+            if photos[0] in urls or any(u == photos[0] for _, u, _ in new):
+                continue
+            if bits is not None and any((bits ^ b).bit_count() <= 4 for b in [*prints, *(n for *_, n in new if n is not None)]):
+                continue
+            new.append((x.id, photos[0], bits))
+            out.append({**card(x), "photos": photos[:8]})
+            if len(out) == 10:
+                break
+        if used and len(out) < 4:      # a short row is not shown, its flats stay free for the next one
+            return []
+        for i, u, b in new:
+            used.add(i)
+            urls.add(u)
+            if b is not None:
+                prints.append(b)
+        return out
+
+    rows = [("best", take())]
+    if deal == "rent":
+        rows += [("center", take(L.district.in_(CENTER))), ("cheap", take(L.price <= 700))]
+    res = {"rows": [{"id": k, "items": l} for k, l in rows if l]}
+    cache.put(f"home-rows:{deal}", res, 120)
+    return res
 
 
 @router.get("/api/home/areas")

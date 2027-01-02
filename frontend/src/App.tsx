@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import { motion } from 'motion/react'
 import { IconHeart, IconHome, IconMapPinOff, IconMessage, IconSearch, IconUser } from '@tabler/icons-react'
 import { useTrail } from './back'
+import { useWide } from './device'
 import { useScrollMemory } from './feed'
 import { useStore } from './store'
 import { Empty, Logo } from './ui'
@@ -81,12 +82,13 @@ const NOHEAD = /^\/admin/
 export default function App() {
   const l = useLocation()
   const nav = useNavigate()
+  const wide = useWide()
   useScrollMemory()
   useTrail()
   const p = l.pathname, tabs = !NOTABS.test(p), key = p.startsWith('/chats') ? '/chats' : p
   return (
     <div className={`app ${tabs ? 'has-tabs' : ''}`}>
-      {!NOHEAD.test(p) && <Head />}
+      {!NOHEAD.test(p) && !(wide && p === '/') && <Head />}      {/* the desktop home page brings its own */}
       <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="view">
         <Suspense fallback={<Load />}><Routes>
           <Route path="/" element={<Home />} /><Route path="/search" element={<Search />} /><Route path="/map" element={<MapPage />} /><Route path="/l/:id" element={<Flat />} />

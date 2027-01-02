@@ -599,7 +599,6 @@
 "Не найдено": "Not found",
 "Где": "Where",
 "Район или улица": "District or street",
-"Цена до, €": "Price up to, €",
 "Любые": "Any",
 "Обвести район": "Draw an area",
 "Обведите нужное место": "Draw around the place you need",
@@ -697,5 +696,16 @@
 "Поиск квартиры": "Flat search",
 "Квартиры и мастера в Белграде": "Flats and handymen in Belgrade",
 "Все {0}": "All {0}",
-"Часть фото больше не хранится. Добавьте их заново": "Some photos are no longer stored. Please add them again"
+"Часть фото больше не хранится. Добавьте их заново": "Some photos are no longer stored. Please add them again",
+"Разделы": "Sections",
+"Изменить поиск": "Change the search",
+"Любая цена": "Any price",
+"Цена до": "Price up to",
+"Цена до, {0}": "Price up to, {0}",
+"В центре": "In the centre",
+"До {0} в месяц": "Up to {0} a month",
+"Квартиры на продажу": "Flats for sale",
+"Квартиры": "Flats",
+"{0}: назад": "{0}: back",
+"{0}: вперёд": "{0}: forward"
 }

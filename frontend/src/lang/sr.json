@@ -599,7 +599,6 @@
 "Не найдено": "Nema rezultata",
 "Где": "Gde",
 "Район или улица": "Deo grada ili ulica",
-"Цена до, €": "Cena do, €",
 "Любые": "Bilo koje",
 "Обвести район": "Označi zonu",
 "Обведите нужное место": "Označite željeno mesto",
@@ -697,5 +696,16 @@
 "Поиск квартиры": "Pretraga stanova",
 "Квартиры и мастера в Белграде": "Stanovi i majstori u Beogradu",
 "Все {0}": "Svih {0}",
-"Часть фото больше не хранится. Добавьте их заново": "Neke fotografije više nisu sačuvane. Dodajte ih ponovo"
+"Часть фото больше не хранится. Добавьте их заново": "Neke fotografije više nisu sačuvane. Dodajte ih ponovo",
+"Разделы": "Odeljci",
+"Изменить поиск": "Izmeni pretragu",
+"Любая цена": "Bilo koja cena",
+"Цена до": "Cena do",
+"Цена до, {0}": "Cena do, {0}",
+"В центре": "U centru",
+"До {0} в месяц": "Do {0} mesečno",
+"Квартиры на продажу": "Stanovi na prodaju",
+"Квартиры": "Stanovi",
+"{0}: назад": "{0}: nazad",
+"{0}: вперёд": "{0}: napred"
 }

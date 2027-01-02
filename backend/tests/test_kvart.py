@@ -344,6 +344,49 @@ def test_home(c):
     assert a["Stari grad"]["from"] > 20 and a["Stari grad"]["n"] >= 4
 
 
+def test_home_rows(c):
+    """Rows of the desktop home page: rooms first, no door or house in the first row, nothing twice, no short rows."""
+    from app.db import session_scope
+    from app.models import Listing
+    from app import cache
+    from sqlalchemy import update
+
+    def add(i, **kw):
+        l = [f"/r{i}a.webp", f"/r{i}b.webp"]
+        mark = kw.pop("r", ("other", "room"))
+        h = kw.pop("h", None) or f"{(i * 0x9E3779B97F4A7C15) & (2**64 - 1):016x}"
+        s.add(Listing(**{**dict(source="4zida", source_id=f"row{i}", url="x", deal="rent", city="beograd", district="Zemun", price=900, m2=40, photos=l, photo_ok=True, qscore=50 + i,
+                                photo_qa=[{"u": u, "s": 90, "k": "photo", "h": h if u == l[1] else f"{i:016x}", **({"r": r} if r else {})} for u, r in zip(l, mark)]), **kw}))
+    with session_scope() as s:
+        s.execute(update(Listing).values(active=False))
+        add(1), add(2), add(3, r=("other", "bath"))
+        add(4, photo_ok=None)
+        add(5, market_delta=-70.0)
+    get = lambda deal="rent": (cache.put(f"home-rows:{deal}", None, 1), c.get(f"/api/home/rows?deal={deal}").json()["rows"])[1]  # noqa: E731
+    r = get()
+    assert [x["id"] for x in r] == ["best"] and [x["photos"][0] for x in r[0]["items"]] == ["/r2b.webp", "/r1b.webp"]      # the best first, its room in front
+    with session_scope() as s:
+        for i in range(10, 24):
+            add(i)
+        add(30, h=f"{(23 * 0x9E3779B97F4A7C15) & (2**64 - 1):016x}")      # the same picture as the 23rd
+        for i in range(40, 44):
+            add(i, district="Vračar", qscore=1)
+        for i in range(50, 53):
+            add(i, price=300, qscore=1)
+    r = {x["id"]: [y["id"] for y in x["items"]] for x in get()}
+    assert set(r) == {"best", "center"} and len(r["best"]) == 10 and len(r["center"]) == 4      # three cheap flats are not a row
+    ids = r["best"] + r["center"]
+    assert len(set(ids)) == len(ids)
+    assert get("sale") == []
+
+
+def test_rooms():
+    from app import rooms
+    assert rooms.decide({"studio couch": 0.4, "window shade": 0.1}) == "room"
+    assert rooms.decide({"bathtub": 0.2, "washbasin": 0.1, "studio couch": 0.1}) == "bath"
+    assert rooms.decide({"street sign": 0.1, "prison": 0.1}) == "other" == rooms.decide({"patio": 0.4, "dining table": 0.4})
+
+
 def test_photos_of_an_old_draft(c):
     from app.api import MEDIA
     kvart._hits.clear()

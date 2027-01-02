@@ -373,6 +373,7 @@ def job(name: str, arg: str | None = None):
             stats["geocoded"] = geocode.run(60)
             post_process(http, stats)
             stats["photoqa"] = photoqa.run(500)
+            stats["rooms"] = photoqa.mark_rooms(150)
             try:
                 from . import api  # noqa: F401 — loads accounts/engage in the right order (they import api)
                 from . import accounts
@@ -398,6 +399,7 @@ def job(name: str, arg: str | None = None):
                 stats["sweep_err"] = str(e)[:200]
         elif name == "photoqa":
             stats["photoqa"] = photoqa.run(int(arg or 4000))
+            stats["rooms"] = photoqa.mark_rooms(3000)
         elif name == "geocode":
             stats["geocoded"] = geocode.run(int(arg or 300))
         elif name == "details":

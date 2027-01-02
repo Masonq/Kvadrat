@@ -59,6 +59,8 @@ sudo -u postgres psql -tAc "select 1 from pg_database where datname='kvart'" | g
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -r backend/requirements.txt
+# tells photos of rooms from the rest; the site works without it, so a failure here stops nothing
+.venv/bin/pip install -q 'ai-edge-litert==2.*' || echo "rooms: not installed, photos stay unsorted"
 (cd backend && ../.venv/bin/python -m pytest -q tests) || { echo "TESTS FAILED"; exit 1; }
 # a copy before the database changes; the first deploy has nothing to copy
 if sudo -u postgres psql -d kvart -tAc "select 1 from pg_tables where tablename='listings'" | grep -q 1; then
