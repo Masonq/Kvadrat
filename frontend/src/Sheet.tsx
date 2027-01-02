@@ -27,7 +27,8 @@ function Pane({ onClose, title, children, foot }: Props) {
   const shut = useRef(onClose)      // the latest one, not the one from the moment of opening
   shut.current = onClose
   const here = useRef(true)        // false while the sheet is leaving: nothing may pull it back
-  here.current = useIsPresent()
+  const present = useIsPresent()
+  here.current = present
   const wide = useWide(), y = useMotionValue(wide ? 60 : 80)
 
   useEffect(() => {
@@ -56,27 +57,59 @@ function Pane({ onClose, title, children, foot }: Props) {
     return () => { clearTimeout(t); removeEventListener('resize', later) }
   }, [])
 
-  // A field in the lower half would be covered: the sheet goes up at once, before the keyboard. What is under it is white.
+  // Typing. A field in the lower half would be covered by the keyboard: the sheet goes up at once, before it; a field in the upper half moves nothing.
+  // When the keyboard is open, Safari cuts everything fixed at the edge of what it thinks is seen, and the page shows under the cut sheet.
+  // So while somebody types a white piece lies on the page itself, under the sheet: it is a part of the page and is not cut.
   useEffect(() => {
     if (wide) return
     const b = box.current!, s = body.current!
-    let t = 0
+    let t = 0, white: HTMLElement | null = null
     const go = (to: number) => animate(y, to, { duration: calm() ? 0 : 0.28, ease: EASE })
+    const top = () => b.getBoundingClientRect().top
+    /** The sheet gets taller or shorter, but what is seen stays where it was. */
+    const room = (v: string) => {
+      if (s.style.paddingBottom === v) return
+      const was = top()
+      s.style.paddingBottom = v
+      const to = y.get() + was - top()
+      y.jump(to)
+      b.style.transform = `translateY(${to}px)`      // at once: motion itself writes it a frame later
+    }
+    const bare = () => { white?.remove(); white = null }
     const on = (e: FocusEvent) => {
       const f = e.target as HTMLElement
       if (!typing(f)) return
       clearTimeout(t)
-      const h = veil.current!.clientHeight, r = f.getBoundingClientRect()
-      s.style.paddingBottom = `${Math.round(h * 0.5)}px`
-      const need = Math.max(0, Math.min(r.bottom - h * 0.46, r.top - 90)), up = Math.min(need, Math.max(0, b.getBoundingClientRect().top - 40))
-      if (up) go(y.get() - up)
-      s.scrollTop += need - up
+      const h = veil.current!.clientHeight
+      let end = top()
+      if (f.getBoundingClientRect().bottom > h * 0.46) {
+        room(`${Math.round(h * 0.5)}px`)
+        const r = f.getBoundingClientRect(), need = Math.max(0, Math.min(r.bottom - h * 0.46, r.top - 90)), up = Math.min(need, Math.max(0, top() - 40))
+        if (up) go(y.get() - up)
+        s.scrollTop += need - up
+        end = top() - up
+      }
+      white ??= document.body.appendChild(document.createElement('div'))
+      white.className = 'under-w'
+      const from = scrollY + end + 30
+      white.style.cssText = `position:absolute;z-index:59;left:0;right:0;top:${from}px;height:${Math.max(0, Math.min(document.documentElement.scrollHeight - from, innerHeight * 2))}px;background:#fff`
     }
-    const off = (e: FocusEvent) => { if (!typing(e.target as Element)) return; clearTimeout(t); t = window.setTimeout(() => { if (!here.current || typing(document.activeElement) && b.contains(document.activeElement)) return; s.style.paddingBottom = ''; if (!b.dataset.led) go(0) }, 60) }
+    const off = (e: FocusEvent) => {
+      if (!typing(e.target as Element)) return
+      clearTimeout(t)
+      if (b.dataset.led) bare()      // the sheet is leaving under a finger, the page comes back at once
+      t = window.setTimeout(() => {
+        if (!here.current || (typing(document.activeElement) && b.contains(document.activeElement))) return
+        room('')
+        if (!b.dataset.led) go(0)
+        t = window.setTimeout(bare, 400)      // the keyboard has gone by then
+      }, 60)
+    }
     b.addEventListener('focusin', on)
     b.addEventListener('focusout', off)
-    return () => { clearTimeout(t); b.removeEventListener('focusin', on); b.removeEventListener('focusout', off) }
+    return () => { clearTimeout(t); bare(); b.removeEventListener('focusin', on); b.removeEventListener('focusout', off) }
   }, [wide, y])
+  useEffect(() => { if (!present) document.querySelectorAll('.under-w').forEach((e) => e.remove()) }, [present])
 
   // A finger going down takes the sheet with it, unless it leads a slider or there is something above to scroll to
   useEffect(() => {
@@ -119,6 +152,7 @@ function Pane({ onClose, title, children, foot }: Props) {
 
   return (
     <motion.div ref={veil} className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }} onClick={onClose}>
+      <i className="dim" />
       <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal aria-label={title} className="sheet" style={{ y }} onClick={(e) => e.stopPropagation()}
         initial={{ opacity: 0 }} animate={{ y: 0, opacity: 1, transition: SPRING }} exit={wide ? { y: 60, opacity: 0 } : { y: innerHeight, transition: { duration: 0.34, ease: EASE } }}>
         <div className="sheet-h"><h2>{title}</h2><button className="ib" onClick={onClose} aria-label="Закрыть"><IconX size={22} /></button></div>
