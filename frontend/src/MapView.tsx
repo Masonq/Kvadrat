@@ -95,7 +95,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
   const [loaded, setLoaded] = useState(false)
   const [bad, setBad] = useState(false)
   const [drawing, setDrawing] = useState(false)
-  const now = useRef(false)
+  const now = useRef(false), quiet = useRef(false)      // quiet: two fingers lead the map, the counting waits until they stop
   now.current = drawing
   const canvas = useRef<HTMLCanvasElement>(null)
   const fitted = useRef('')
@@ -106,7 +106,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
   const pts = useRef<{ xy: [number, number]; n: number }[]>([])
   const count = () => {
     const m = map.current
-    if (!m) return
+    if (!m || quiet.current) return
     const b = m.getBounds()
     cb.current.onCount?.(pts.current.reduce((a, p) => a + (b.contains(p.xy) ? p.n : 0), 0), pts.current.reduce((a, p) => a + p.n, 0), vague.current)
   }
@@ -186,6 +186,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
         M.setFilter('area', ['>', ['get', 'n'], 0])
         M.moveLayer('area', 'cl-n')
         label('pt', 'pts', 'pill', INK, false)
+        M.moveLayer('cl-n')      // numbers take their place first: a price never covers a circle, it becomes a dot
         label('on', 'on', 'pill-on', '#fff', true, 15)
         // districts give way to houses with a short fade, and never lie on top of each other
         const near = ['area', 'cl', 'cl-n', 'dot', 'pt', 'on'], paint = (l: string) => (l === 'cl' || l === 'dot' ? ['circle-opacity', 'circle-stroke-opacity'] : ['icon-opacity', 'text-opacity']) as any[]
@@ -308,7 +309,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
     size()
     const ro = new ResizeObserver(size)
     ro.observe(cv)
-    // the map stands still while somebody draws on it
+    // one finger belongs to the line
     m.dragPan.disable(); m.touchZoomRotate.disable(); m.scrollZoom.disable(); m.doubleClickZoom.disable()
     const pos = (e: PointerEvent): P => [e.clientX - r.left, e.clientY - r.top]
     const clear = () => g.clearRect(0, 0, r.width, r.height)
@@ -340,8 +341,48 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
     }
     const ends: (() => void)[] = []
     const drop = () => { clearTimeout(rest); cancelAnimationFrame(frame); pid = -1; pts = []; shape = null; clear() }
-    const down = (e: PointerEvent) => { if (pid >= 0 || busy || e.button || cb.current.zones.length >= MAX) return; drop(); pid = e.pointerId; pts = [pos(e)]; still = pts[0]; cv.setPointerCapture(pid) }
+    // two fingers move the map, as always; a line begun by the first of them is taken back
+    const down2 = new Map<number, P>()
+    let two: { at: maplibregl.LngLat; zoom: number; far: number } | null = null, moved = 0, trail: [number, P][] = []
+    const span = () => { const [a, b] = [...down2.values()]; return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as P, far: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])) } }
+    const hold = () => { const s = span(); two = { at: m.unproject(s.mid), zoom: m.getZoom(), far: s.far }; trail = [[performance.now(), s.mid]] }
+    const follow = () => {
+      moved = 0
+      if (!two || down2.size < 2) return
+      const s = span()
+      m.jumpTo({ zoom: two.zoom + Math.log2(s.far / two.far) })
+      const p = m.project(two.at)
+      m.panBy([p.x - s.mid[0], p.y - s.mid[1]], { duration: 0 })
+      trail = [...trail.slice(-5), [performance.now(), s.mid]]
+    }
+    const pinch = () => {
+      if (busy && shape) { cancelAnimationFrame(frame); done() }      // a finished shape takes its place before the map goes
+      else drop()
+      m.stop(); quiet.current = true; hold()
+    }
+    const release = (e: PointerEvent) => {
+      if (!down2.delete(e.pointerId) || !two) return
+      if (down2.size > 1) { hold(); return }
+      cancelAnimationFrame(moved); moved = 0
+      if (quiet.current) {
+        quiet.current = false
+        const [t0, a] = trail[0], [t1, b] = trail[trail.length - 1], k = t1 > t0 && performance.now() - t1 < 60 ? 170 / (t1 - t0) : 0, by: P = [(a[0] - b[0]) * k, (a[1] - b[1]) * k]
+        if (Math.hypot(...by) > 12) m.panBy(by, { duration: 520, easing: glide }); else count()
+      }
+      if (!down2.size) two = null      // the finger that is left draws nothing
+    }
+    const roll = (e: WheelEvent) => { e.preventDefault(); if (pid < 0 && !busy) m.easeTo({ zoom: m.getZoom() - Math.max(-60, Math.min(60, e.deltaY)) / 120, around: m.unproject([e.clientX - r.left, e.clientY - r.top]), duration: 140 }) }
+    cv.addEventListener('wheel', roll, { passive: false })
+    const down = (e: PointerEvent) => {
+      if (e.button) return
+      down2.set(e.pointerId, pos(e)); cv.setPointerCapture(e.pointerId)
+      if (down2.size === 2) { pinch(); return }
+      if (two || pid >= 0 || busy || cb.current.zones.length >= MAX) return
+      m.stop(); drop(); pid = e.pointerId; pts = [pos(e)]; still = pts[0]
+    }
     const move = (e: PointerEvent) => {
+      if (down2.has(e.pointerId)) down2.set(e.pointerId, pos(e))
+      if (two) { moved ||= requestAnimationFrame(follow); return }
       if (e.pointerId !== pid || shape) return
       for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = pos(x), l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 2.5) pts.push(p) }
       const p = pos(e)
@@ -349,6 +390,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
       cancelAnimationFrame(frame); frame = requestAnimationFrame(() => line(pts, 0))
     }
     const up = (e: PointerEvent) => {
+      release(e)
       if (e.pointerId !== pid) return
       clearTimeout(rest); pid = -1
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
@@ -356,11 +398,12 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
       busy = true
       glideTo(shape || free(pts), done)
     }
-    const lost = (e: PointerEvent) => { if (e.pointerId === pid) drop() }
+    const lost = (e: PointerEvent) => { release(e); if (e.pointerId === pid) drop() }
     cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', lost)
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawing(false) }
     addEventListener('keydown', esc)
     return () => {
+      quiet.current = false; cancelAnimationFrame(moved); cv.removeEventListener('wheel', roll)
       ro.disconnect(); clearTimeout(rest); cancelAnimationFrame(frame); ends.forEach((f) => f()); removeEventListener('keydown', esc)
       cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', lost)
       if (map.current !== m) return      // the map itself is gone
@@ -397,7 +440,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
       </div>}
       {drawing && <canvas ref={canvas} className="draw-canvas" style={{ width: '100%', height: '100%' }} />}
       <AnimatePresence>{drawing && <motion.div className="draw-bar" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.34, ease: EASE }}>
-        <span>{zones.length >= MAX ? 'Больше мест не добавить' : zones.length ? 'Можно обвести ещё' : 'Обведите нужное место'}<small>Задержите палец в конце, и линия станет ровной</small></span>
+        <span>{zones.length >= MAX ? 'Больше мест не добавить' : zones.length ? 'Можно обвести ещё' : 'Обведите нужное место'}{!zones.length && <small>Удержите палец: станет ровно</small>}<small className="tch">Двумя пальцами двигайте карту</small></span>
         {zones.length > 0 && <button onClick={() => onZones?.(zones.slice(0, -1))} aria-label="Убрать последнее"><IconArrowBackUp size={22} /></button>}
         <button className="btn wh sm" onClick={() => setDrawing(false)}>{zones.length ? 'Готово' : 'Отменить'}</button></motion.div>}</AnimatePresence>
     </div>
