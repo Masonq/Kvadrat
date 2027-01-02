@@ -1,0 +1,11 @@
+[Unit]
+Description=Kvart: put new code from the kvart branch on the site
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/kvart
+Environment=HOME=/root LANG=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/bin/bash /opt/kvart/tools/update.sh
+TimeoutStartSec=infinity
