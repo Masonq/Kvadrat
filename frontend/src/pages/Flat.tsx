@@ -1,10 +1,11 @@
 import { useEdge } from '../edge'
 import { useLock } from '../lock'
+import { Memo } from '../Memo'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconAlertTriangle, IconArrowLeft, IconArrowRight, IconArrowsMaximize, IconBrandTelegram, IconChevronLeft, IconCircleCheck, IconExternalLink, IconFlag, IconFlame, IconHomeOff, IconLanguage, IconMapPin, IconMessage, IconPackage, IconPencil, IconPhone, IconPhoto, IconRoute, IconShare2, IconSofa, IconTrendingDown, IconX } from '@tabler/icons-react'
+import { IconArrowLeft, IconArrowRight, IconArrowsMaximize, IconBrandTelegram, IconChevronLeft, IconCircleCheck, IconExternalLink, IconFlag, IconFlame, IconHomeOff, IconLanguage, IconMapPin, IconMessage, IconPackage, IconPencil, IconPhone, IconPhoto, IconRoute, IconShare2, IconSofa, IconTrendingDown, IconX } from '@tabler/icons-react'
 import { api, ApiError, emptyFilters, type Bench, type Detail } from '../api'
 import { useBack, useOver } from '../back'
 import { hit, markViewed, useWide } from '../device'
@@ -20,20 +21,22 @@ const REASONS = [['scam', 'Похоже на обман'], ['gone', 'Уже сд
 const HEAT: Record<string, string> = { centralno: 'Центральное', gas: 'Газовое', struja: 'Электрическое', ta: 'Накопительная печь', klima: 'Кондиционер', podno: 'Тёплый пол' }
 
 
-const FAIR = {
-  ok: '', low: 'Спросите, почему дешевле: иногда дело в состоянии или шуме, а иногда это просто удача.', high: 'Возможно, дело в ремонте или виде. Можно попробовать договориться.',
-  odd: 'Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман. Не переводите деньги до просмотра.',
+const FAIR: Record<string, [string, string] | undefined> = {
+  low: ['Спросите, почему дешевле', 'Иногда дело в состоянии или шуме, а иногда это просто удача.'], high: ['Можно поторговаться', 'Возможно, дело в ремонте или виде.'],
+  odd: ['Не переводите деньги до просмотра', 'Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман.'],
 }
 /** Where the price stands among the similar flats of the district. */
 function Fair({ b, p }: { b: Bench; p: number }) {
   useStore()
+  const memo = FAIR[b.verdict]
   const a = Math.min(b.low, p) * 0.88, z = Math.max(b.high, p) * 1.08, at = (v: number) => ((v - a) / (z - a)) * 100, pc = Math.abs(b.delta), close = at(b.high) - at(b.low) < 34
   return (
     <div className={`fair is-${b.verdict}`}>
       <b>{b.verdict === 'ok' ? 'Обычная цена для района' : b.verdict === 'odd' ? 'Намного дешевле обычного' : b.verdict === 'low' ? `На ${pc}% дешевле обычного` : `На ${pc}% дороже обычного`}</b>
       <div className="fair-l" role="img" aria-label={`Похожие квартиры стоят от ${sum(b.low)} до ${sum(b.high)}, эта ${sum(p)}`}><i style={{ left: `${at(b.low)}%`, right: `${100 - at(b.high)}%` }} /><em style={{ left: `${at(p)}%` }} /></div>
       <div className={`fair-n ${close ? 'close' : ''}`}><span className={at(b.low) < 16 ? 'beg' : ''} style={{ left: `${at(b.low)}%` }}>{sum(b.low)}</span><span className={at(b.high) > 84 ? 'end' : ''} style={{ left: `${at(b.high)}%` }}>{sum(b.high)}</span></div>
-      {FAIR[b.verdict] && <p>{FAIR[b.verdict]}</p>}<small>Сравнили с похожими по площади: {num(b.n)}{'\u00a0'}{plural(b.n, 'объявление', 'объявления', 'объявлений')}</small>
+      <small>Сравнили с похожими по площади: {num(b.n)}{'\u00a0'}{plural(b.n, 'объявление', 'объявления', 'объявлений')}</small>
+      {memo && <Memo t={memo[0]} x={memo[1]} />}
     </div>
   )
 }
@@ -98,7 +101,7 @@ export default function Flat() {
     {!!d.price_drop && <p className="drop"><IconTrendingDown size={19} />Цена снизилась на {sum(d.price_drop)}</p>}{!d.active && <p className="off-l">Снято с публикации</p>}</>
   const seal = d.direct ? <div className="seal ok"><IconCircleCheck size={22} stroke={1.6} /><span><b>Проверено модератором</b>Обновлено {ago(d.posted_at)}</span></div>
     : <div className="seal"><IconExternalLink size={22} stroke={1.6} /><span><b>Собрано с другого сайта</b>Обновлено {ago(d.posted_at)}</span></div>
-  const beware = <Link to="/articles/safe-rent" className="beware"><IconAlertTriangle size={22} stroke={1.6} /><span><b>Не платите до просмотра.</b> Как снять квартиру и не потерять деньги</span></Link>
+  const beware = <Memo to="/articles/safe-rent" t="Не платите до просмотра" x="Как снять квартиру и не потерять деньги" />
   const about = desc && <section className="about"><Text t={desc} cut={!full} />
     {desc.length > 420 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
     {tr ? <button className="linkb" onClick={() => setOrig(!orig)}><IconLanguage size={20} />{orig ? 'Показать перевод' : 'Показать оригинал'}</button>

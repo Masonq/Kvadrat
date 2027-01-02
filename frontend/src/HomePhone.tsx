@@ -3,21 +3,32 @@ import { Link } from 'react-router-dom'
 import { IconBuilding, IconKey, IconMap2, IconSearch, IconTool, IconX } from '@tabler/icons-react'
 import type { Card } from './api'
 import type { Ask } from './Ask'
-import { PRICES, ROOMS, RowCard, place, roomsText } from './HomeTop'
-import { district, flats, num, sign, sum } from './lib'
+import { ROOMS, RowCard, place, roomsText } from './HomeTop'
+import { district, flats, nice, num, sum, toCur } from './lib'
 import { Logo } from './Logo'
+import { usePrices } from './prices'
 import { Failed, Sheet } from './ui'
 
 const WIPE = { q: '', max: '', rooms: '', area: '', chip: false }
 
 /** The phone header of the home page: the name, sections, a line with the search. It is sticky with a negative top, so below the top of the page only the search stays; nobody listens to the scroll. */
-export function PhoneHead({ a, set, n, areas }: { a: Ask; set: (p: Partial<Ask>) => void; n: number | null; areas: { id: string }[] }) {
+export function PhoneHead({ a: kept, set: save, n, areas }: { a: Ask; set: (p: Partial<Ask>) => void; n: number | null; areas: { id: string; n: number }[] }) {
   const [open, setOpen] = useState(false)
+  // while a finger leads the slider only this window is drawn anew; the page gets the price when it rests
+  const [led, setLed] = useState<string | null>(null), rest = useRef(0)
+  const a = led == null ? kept : { ...kept, max: led }
+  const set = (p: Partial<Ask>) => { clearTimeout(rest.current); setLed(null); save(led == null ? p : { max: led, ...p }) }
+  useEffect(() => () => clearTimeout(rest.current), [])
   const was = useRef(''), id = useId()
   const now = [a.q, a.area, a.max, a.rooms].join('|'), any = !!(a.q.trim() || a.area || a.max || a.rooms)
   const top = () => scrollTo({ top: 0, behavior: 'instant' })
-  const close = () => { setOpen(false); if (was.current !== now) top() }      // a new answer starts at the top of the page
+  const close = () => { if (led != null) set({}); setOpen(false); if (was.current !== now) top() }      // a new answer starts at the top of the page
   const ask = (p: Partial<Ask>) => set({ ...p, chip: false })
+  const pick = usePrices(a, areas, open)
+  const { lo, hi, step } = pick, v = Math.min(hi, Math.max(lo, +a.max || hi)), at = ((v - lo) / (hi - lo)) * 100
+  const max = (x: number) => { const m = x >= hi ? '' : String(Math.max(lo, x)); if (m === a.max) return; setLed(m); clearTimeout(rest.current); rest.current = window.setTimeout(() => { setLed(null); save({ max: m, chip: false }) }, 160) }
+  const top_ = a.max ? `до ${sum(+a.max)}` : 'любая', most = Math.max(1, ...pick.bins)
+  const bars = pick.bins.map((k, i) => <i key={i} style={{ height: k ? `${12 + (88 * k) / most}%` : 2 }} />), shown = led == null ? n ?? pick.total : pick.total
   const Tab = ({ deal, icon: I, children }: { deal: 'rent' | 'sale'; icon: typeof IconKey; children: ReactNode }) => (
     <button type="button" aria-pressed={a.deal === deal} onClick={() => a.deal !== deal && ask({ deal, area: '', max: '' })}><I size={24} stroke={1.5} />{children}</button>)
   return <>
@@ -29,24 +40,19 @@ export function PhoneHead({ a, set, n, areas }: { a: Ask; set: (p: Partial<Ask>)
     </header>
     <Sheet open={open} onClose={close} title={a.deal === 'sale' ? 'Купить квартиру' : 'Снять квартиру'} foot={<>
       <button type="button" className="btn sec" onClick={() => set(WIPE)}>Сбросить</button>
-      <button form={id} className="btn pri">{n == null ? 'Показать' : n ? `Показать ${num(n)}` : 'Не найдено'}</button></>}>
-      <form id={id} className="ms-f" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); setOpen(false); top() }}>
-        <label className="ms-w"><IconSearch size={22} stroke={2} /><input value={place(a)} aria-label="Район или улица" placeholder="Район или улица" autoComplete="off" enterKeyHint="search" onChange={(e) => ask({ q: e.target.value, area: '' })} /></label>
-        <Chips name="Районы" v={a.q.trim() ? null : a.area} set={(area) => ask({ area, q: '' })} items={[['', 'Весь Белград'], ...areas.map((x): [string, string] => [x.id, district(x.id)])]} />
-        <h3>{sign() === '€' ? 'Цена до' : `Цена до, ${sign()}`}</h3>
-        <Chips name="Цена до" v={a.max} set={(max) => ask({ max })} items={[['', 'Любая'], ...PRICES[a.deal].map((x): [string, string] => [String(x), sum(x)])]} />
-        <h3>Комнаты</h3>
-        <Chips name="Комнаты" v={a.rooms} set={(rooms) => ask({ rooms })} items={ROOMS} />
+      <button form={id} className="btn pri">{shown == null ? 'Показать' : shown ? `Показать ${num(shown)}` : 'Не найдено'}</button></>}>
+      <form id={id} className="ms-f" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); if (led != null) set({}); setOpen(false); top() }}>
+        <div className="dz"><label className="fw"><IconSearch size={21} stroke={1.8} /><input value={place(a)} aria-label="Район или улица" placeholder="Район или улица" autoComplete="off" enterKeyHint="search" onChange={(e) => ask({ q: e.target.value, area: '' })} /></label>
+          <div className="dg" role="group" aria-label="Районы">{pick.areas.map((x) => <button type="button" key={x.id} className={x.n === 0 ? 'nil' : ''} aria-pressed={x.id ? a.area === x.id : !a.area && !a.q.trim()} onClick={() => ask({ area: x.id, q: '' })}><span><b>{x.id ? district(x.id) : 'Весь Белград'}</b><small>{x.from == null ? '\u00a0' : `от ${sum(x.from)}`}</small></span><em>{x.n == null ? '' : num(x.n)}</em></button>)}</div></div>
+        <div className="lh"><h3>Цена</h3><output>{top_}</output></div>
+        <div className="pg"><div className="pgb" aria-hidden>{bars}</div><div className="pgb lit" aria-hidden style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}>{bars}</div>
+          <input type="range" aria-label="Цена до" aria-valuetext={top_} min={lo} max={hi} step={step} value={v} disabled={!pick.ready} onChange={(e) => max(+e.target.value)} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); max(Math.round((lo + ((e.clientX - b.left - 14) / (b.width - 28)) * (hi - lo)) / step) * step) }} /></div>
+        <p className="us">{pick.usual ? `Чаще всего ${num(nice(toCur(pick.usual[0])))}–${sum(pick.usual[1])}` : '\u00a0'}</p>
+        <div className="lh"><h3>Комнаты</h3></div>
+        <div className="sgm" role="group" aria-label="Комнаты">{ROOMS.map(([k, t]) => <button type="button" key={k} aria-pressed={a.rooms === k} onClick={() => ask({ rooms: k })}>{t}</button>)}</div>
       </form>
     </Sheet>
   </>
-}
-
-function Chips({ name, v, set, items }: { name: string; v: string | null; set: (v: string) => void; items: string[][] }) {
-  const box = useRef<HTMLDivElement>(null)
-  // the chosen one is in sight when the window opens
-  useEffect(() => { const b = box.current!, on = b.querySelector<HTMLElement>('[aria-pressed=true]'); if (on) b.scrollLeft = on.offsetLeft - b.offsetLeft - 20 }, [])
-  return <div className="ms-c hs" role="group" aria-label={name} ref={box}>{items.map(([k, t]) => <button type="button" key={k} aria-pressed={v === k} onClick={() => set(k)}>{t}</button>)}</div>
 }
 
 /** What was found, in two columns; stands in the place of the rows while something is asked. */

@@ -1,7 +1,8 @@
+import { Memo } from '../Memo'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconAlertTriangle, IconArrowBackUp, IconBan, IconCheck, IconChecks, IconChevronRight, IconClock, IconDotsVertical, IconMessage, IconPhoto, IconSend, IconTool, IconX } from '@tabler/icons-react'
+import { IconArrowBackUp, IconBan, IconCheck, IconChecks, IconChevronRight, IconClock, IconDotsVertical, IconMessage, IconPhoto, IconSend, IconTool, IconX } from '@tabler/icons-react'
 import { api, ApiError, upload, type Card } from '../api'
 import { leave } from '../back'
 import { useWide } from '../device'
@@ -36,11 +37,11 @@ export function Chats() {
     <main className="cht">
       <section aria-label="Переписки"><h1>Сообщения</h1>{rows}</section>
       {id ? <Chat key={id} id={id} wide onInfo={setInfo} /> : <section className="cht-0"><IconMessage size={40} stroke={1.3} /><p className="mut">{d?.items.length ? 'Выберите переписку слева' : 'Здесь появится переписка'}</p></section>}
-      <aside aria-label="О квартире">{l && <><Link to={`/l/${l.id}`}><Photo src={l.photos[0]} area={l.district} /><span className="pr">{price(l.price)}<small> {per(l.deal)}</small></span><span>{line(l)}</span><span className="mut">{spot(l)}</span>{!l.active && <span className="off-l">Снято с публикации</span>}</Link><Link className="btn sec sm" to={`/l/${l.id}`}>Открыть объявление</Link></>}{id && <Beware full />}</aside>
+      <aside aria-label="О квартире">{l && <><Link to={`/l/${l.id}`}><Photo src={l.photos[0]} area={l.district} /><span className="pr">{price(l.price)}<small> {per(l.deal)}</small></span><span>{line(l)}</span><span className="mut">{spot(l)}</span>{!l.active && <span className="off-l">Снято с публикации</span>}</Link><Link className="btn sec sm" to={`/l/${l.id}`}>Открыть объявление</Link></>}{id && <Beware />}</aside>
     </main>
   )
 }
-const Beware = ({ full }: { full?: boolean }) => <div className="beware"><IconAlertTriangle size={22} stroke={1.6} /><span>{full && <b>Не платите до просмотра. </b>}Никому не отправляйте деньги и коды, пока не увидите квартиру.</span></div>
+const Beware = () => <Memo t="Не платите до просмотра" x="Никому не отправляйте деньги и коды, пока не увидите квартиру." />
 
 interface Msg { id: number; client_id: string; mine: boolean; text: string | null; photo: string | null; reply_to?: number | null; at: string; wait?: boolean; bad?: string }
 interface Info { title: string; topic: string; topic_id: number; me: number; with: { name: string; avatar: string | null }; listing: (Card & { active: boolean }) | null }
@@ -138,7 +139,7 @@ function Chat({ id, wide, onInfo }: { id: string; wide?: boolean; onInfo?: (i: I
           const q = m.reply_to ? msgs.find((x) => x.id === m.reply_to) : null
           return <Bubble key={m.client_id + m.mine} m={m} sep={sep ? dn : ''} q={q} seen={m.id > 0 && m.id <= seen} onReply={() => !blocked && m.id && setReply(m)} onPic={() => setPic(m.photo)} onDrop={() => keep(outR.current.filter((x) => x.client_id !== m.client_id))} />
         })}</AnimatePresence>
-        {!wide && info?.listing && all.length > 0 && <p className="hint-m"><b>Не платите до просмотра.</b> Никому не отправляйте деньги и коды.</p>}
+        {!wide && info?.listing && all.length > 0 && <Memo t="Не платите до просмотра" x="Никому не отправляйте деньги и коды." />}
       </div>
       {blocked ? <p className="closed">{blocked === info?.me ? <>Вы закрыли эту переписку. <button className="linkb" onClick={block}>Открыть снова</button></> : 'Собеседник закрыл переписку'}</p> : (
         <form className="write" onSubmit={(e) => { e.preventDefault(); send() }}>

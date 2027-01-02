@@ -466,3 +466,21 @@ def test_colour_above_a_photo(c, monkeypatch):
     assert c.get(f"/api/listings/{i}/edge").json() == {"color": "#c86432"}
     assert c.get(f"/api/listings/{i}/edge?n=1").json() == {"color": None}
     assert c.get(f"/api/listings/{i}/edge?n=2").status_code == 404
+
+
+def test_numbers_for_the_search_window(c):
+    from app import cache
+    from app.db import session_scope
+    from app.models import Listing
+    from sqlalchemy import update
+    with session_scope() as s:
+        s.execute(update(Listing).values(active=False))
+        for i, (d, p, r, t) in enumerate([("Zemun", 500, 1.0, "glavna"), ("Zemun", 700, 2.5, ""), ("Zemun", 10, 2.0, ""), ("Vračar", 900, 4.5, "glavna"), (None, 600, None, ""), ("Vračar", None, 2.0, "")]):
+            s.add(Listing(source="4zida", source_id=f"win{i}", url="x", deal="rent", city="beograd", district=d, price=p, rooms=r, photos=[], search_text=t))
+    cache.kept.clear()
+    r = c.get("/api/home/prices").json()
+    assert r["areas"] == ["Zemun", "Vračar"] and r["from"] == [500, 900] and len(r["flats"]) == 6 and [-1, 600, None] in r["flats"]
+    total = c.post("/api/home", json={"filters": {"deal": "rent", "price_max": 800, "rooms": [2, 2.5]}}).json()["total"]
+    assert total == sum(1 for _, p, n in r["flats"] if p and p <= 800 and n in (2, 2.5)) == 2
+    assert len(c.get("/api/home/prices?q=glavna").json()["flats"]) == 2
+    assert c.get("/api/home/prices?deal=sale").json()["flats"] == []

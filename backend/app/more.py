@@ -453,6 +453,30 @@ def photo_edge(lid: int, n: int = 0, db: Session = Depends(get_db)):
     return res
 
 
+@router.get("/api/home/prices")
+def home_prices(deal: str = "rent", q: str = "", db: Session = Depends(get_db)):
+    """All flats in short (district, price, rooms): the search window on a phone counts by itself while a finger leads the slider.
+    The same conditions as in the search. `from`: a price under a third of the usual one is a typing mistake or a trap."""
+    deal, q = "sale" if deal == "sale" else "rent", q.strip()[:80]
+    key = f"home-prices:{deal}:{hashlib.md5(q.encode()).hexdigest()}"
+    if hit := cache.get(key):
+        return hit
+    rows = db.execute(select(Listing.district, Listing.price, Listing.rooms).where(*sql_conditions(Filters(deal=deal, q=q)))).all()
+    by: dict[str, list] = {}
+    for d, p, _ in rows:
+        if d:
+            by.setdefault(d, []).append(p)
+    names = sorted(by, key=lambda d: (-len(by[d]), d))
+    at = {d: i for i, d in enumerate(names)}
+    low = []
+    for d in names:
+        paid = sorted(p for p in by[d] if p)
+        low.append(next(p for p in paid if p >= statistics.median(paid) * 0.3) if paid else None)
+    res = {"areas": names, "from": low, "flats": [[at.get(d, -1), p, r] for d, p, r in rows]}
+    cache.put(key, res, 60)
+    return res
+
+
 @router.get("/api/home/areas")
 def home_areas(deal: str = "rent", db: Session = Depends(get_db)):
     """Districts of Belgrade with flats: how many and from what price. A price under a third of the usual one is a typing mistake or a trap."""

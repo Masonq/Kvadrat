@@ -12,7 +12,7 @@ export const money = { cur: 'eur' as Cur, rate: 117.2 }
 export const sign = () => (money.cur === 'rsd' ? 'дин' : '€')
 export const toCur = (eur: number) => (money.cur === 'rsd' ? eur * money.rate : eur)
 export const toEur = (v: number) => (money.cur === 'rsd' ? v / money.rate : v)
-const nice = (v: number) => (money.cur === 'eur' ? v : v >= 100000 ? Math.round(v / 1000) * 1000 : v >= 10000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10)
+export const nice = (v: number) => (money.cur === 'eur' ? v : v >= 100000 ? Math.round(v / 1000) * 1000 : v >= 10000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10)
 export const sum = (eur: number) => `${num(nice(toCur(eur)))} ${sign()}`
 /** A square metre: cents matter while the price is small. */
 export const perM2 = (p: number) => (money.cur === 'eur' && p < 100 ? `${comma(Math.round(p * 10) / 10)} €` : sum(p))
