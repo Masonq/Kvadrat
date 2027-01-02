@@ -57,8 +57,9 @@ export const near = (c: Pick<Card, 'district' | 'area'>) => {
   return DISTRICTS[a] || (a.startsWith('Dorćol') ? DISTRICTS['Dorćol'] : '') || district(c.district)
 }
 /** «2-комн., 57 м² · 3 этаж» */
+export const roomsSize = (c: Pick<Card, 'rooms' | 'm2'>) => [tinyTitle(c.rooms), c.m2 && `${size(c.m2)} м²`].filter(Boolean).join(', ')
 export const line = (c: Pick<Card, 'rooms' | 'm2' | 'floor'>) =>
-  [[tinyTitle(c.rooms), c.m2 && `${size(c.m2)} м²`].filter(Boolean).join(', '), c.floor != null && (c.floor <= 0 ? 'нижний этаж' : `${c.floor} этаж`)].filter(Boolean).join(' · ')
+  [roomsSize(c), c.floor != null && (c.floor <= 0 ? 'нижний этаж' : `${c.floor} этаж`)].filter(Boolean).join(' · ')
 /** «Врачар, Његошева»: the district and the street, when it is known. */
 export const spot = (c: Pick<Card, 'district' | 'area' | 'city' | 'address'>) => {
   const a = near(c), st = c.address?.split(',')[0].trim()

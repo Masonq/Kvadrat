@@ -8,9 +8,6 @@ import { NET, PICS, ago, line, per, price, spot } from './lib'
 import { useBack, useOver } from './back'
 import { useStore } from './store'
 
-export const Logo = ({ s = 30 }: { s?: number }) => (
-  <svg width={s} height={s} viewBox="0 0 30 30" aria-hidden><rect width="30" height="30" rx="7" fill="#AF3A22" /><path d="M10.2 7.5v15M20.6 7.5l-9.4 8.6M13.9 13.8l7.1 8.7" fill="none" stroke="#fff" strokeWidth="3.3" /></svg>
-)
 export const Ok = () => <span className="ok"><IconCircleCheck size={18} stroke={1.7} />Проверено</span>
 export const Credit = () => <span className="crdt">© OpenStreetMap, Overture Maps</span>
 

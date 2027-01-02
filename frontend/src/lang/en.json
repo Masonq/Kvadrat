@@ -40,7 +40,6 @@
 "Предыдущее фото": "Previous photo",
 "Следующее фото": "Next photo",
 "Фото не загрузилось": "The photo did not load",
-"Что ищете": "What are you looking for",
 "Купить": "Buy",
 "Район, улица или метраж": "District, street or size",
 "Kvart на экран телефона": "Kvart on your home screen",
@@ -247,7 +246,6 @@
 "Показать оригинал": "Show original",
 "Переводим описание...": "Translating...",
 "Перевести на русский": "Translate to English",
-"На карте": "On the map",
 "Открыть карту": "Open the map",
 "Дом не указан, показана улица": "No house number, the street is shown",
 "Адрес не указан, показан район": "No address, the district is shown",
@@ -693,7 +691,6 @@
 "Мастера": "Handymen",
 "Мастера для дома в Белграде": "Handymen for your home in Belgrade",
 "Мастера для дома": "Handymen for your home",
-"Поиск квартиры": "Flat search",
 "Квартиры и мастера в Белграде": "Flats and handymen in Belgrade",
 "Все {0}": "All {0}",
 "Часть фото больше не хранится. Добавьте их заново": "Some photos are no longer stored. Please add them again",
@@ -707,5 +704,9 @@
 "Квартиры на продажу": "Flats for sale",
 "Квартиры": "Flats",
 "{0}: назад": "{0}: back",
-"{0}: вперёд": "{0}: forward"
+"{0}: вперёд": "{0}: forward",
+"любые комнаты": "any rooms",
+"Купить квартиру": "Buy a flat",
+"Снять квартиру": "Rent a flat",
+"Все квартиры": "All flats"
 }

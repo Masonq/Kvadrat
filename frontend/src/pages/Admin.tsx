@@ -6,7 +6,8 @@ import { before, leave } from '../back'
 import { Gallery } from '../Gallery'
 import { CATS, ago, catName, dealName, district, errText, num, per, plural, price, roomsName, sum, size } from '../lib'
 import { useStore } from '../store'
-import { Avatar, Btn, Failed, Field, Logo, Photo, Sheet, Top, useLoad, useTitle } from '../ui'
+import { Logo } from '../Logo'
+import { Avatar, Btn, Failed, Field, Photo, Sheet, Top, useLoad, useTitle } from '../ui'
 
 type Icon = typeof IconHome
 const TABS: [string, string, Icon, boolean][] = [
@@ -53,7 +54,7 @@ export default function Admin() {
   const rest = tabs.slice(3)
   return (
     <div className="a">
-      <aside className="a-side"><Link to="/" className="logo"><Logo />Kvart</Link><nav>{tabs.map((t) => <Item key={t[0]} t={t} />)}</nav><Link to="/" className="a-nav a-exit"><IconArrowLeft size={22} /><span>На сайт</span></Link></aside>
+      <aside className="a-side"><Link to="/" className="logo"><Logo h={44} /></Link><nav>{tabs.map((t) => <Item key={t[0]} t={t} />)}</nav><Link to="/" className="a-nav a-exit"><IconArrowLeft size={22} /><span>На сайт</span></Link></aside>
       <main className="a-main">
         <header className="a-top">{tab !== 'sum' && <button className="round" aria-label="Назад к обзору" onClick={() => go('sum')}><IconArrowLeft size={22} /></button>}<h1>{tabs.find((t) => t[0] === tab)![1]}</h1>{tab === 'sum' && <Link to="/" className="a-site"><IconHome size={18} />На сайт</Link>}</header>
         {tab === 'sum' ? <Overview p={p} go={go} full={user.admin} /> : tab === 'queue' ? <Queue show={sp.get('show') || 'wait'} setShow={(show) => setSp({ t: 'queue', show }, { replace: true })} p={p} /> : tab === 'masters' ? <Masters /> : tab === 'reqs' ? <Reqs /> : tab === 'users' ? <Users /> : tab === 'stat' ? <Stat /> : tab === 'src' ? <Src /> : tab === 'promo' ? <Promo /> : tab === 'con' ? <Con /> : <Cfg />}

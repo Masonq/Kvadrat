@@ -40,7 +40,6 @@
 "Предыдущее фото": "Prethodna fotografija",
 "Следующее фото": "Sledeća fotografija",
 "Фото не загрузилось": "Fotografija nije učitana",
-"Что ищете": "Šta tražite",
 "Купить": "Kupi",
 "Район, улица или метраж": "Deo grada, ulica, m²",
 "Kvart на экран телефона": "Kvart na ekranu telefona",
@@ -247,7 +246,6 @@
 "Показать оригинал": "Prikaži original",
 "Переводим описание...": "Prevodimo opis...",
 "Перевести на русский": "Prevedi na srpski",
-"На карте": "Na mapi",
 "Открыть карту": "Otvori mapu",
 "Дом не указан, показана улица": "Broj nije naveden, prikazana je ulica",
 "Адрес не указан, показан район": "Adresa nije navedena, prikazan je deo grada",
@@ -693,7 +691,6 @@
 "Мастера": "Majstori",
 "Мастера для дома в Белграде": "Majstori za dom u Beogradu",
 "Мастера для дома": "Majstori za dom",
-"Поиск квартиры": "Pretraga stanova",
 "Квартиры и мастера в Белграде": "Stanovi i majstori u Beogradu",
 "Все {0}": "Svih {0}",
 "Часть фото больше не хранится. Добавьте их заново": "Neke fotografije više nisu sačuvane. Dodajte ih ponovo",
@@ -707,5 +704,9 @@
 "Квартиры на продажу": "Stanovi na prodaju",
 "Квартиры": "Stanovi",
 "{0}: назад": "{0}: nazad",
-"{0}: вперёд": "{0}: napred"
+"{0}: вперёд": "{0}: napred",
+"любые комнаты": "bilo koliko soba",
+"Купить квартиру": "Kupi stan",
+"Снять квартиру": "Iznajmi stan",
+"Все квартиры": "Svi stanovi"
 }

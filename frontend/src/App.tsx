@@ -3,10 +3,10 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import { motion } from 'motion/react'
 import { IconHeart, IconHome, IconMapPinOff, IconMessage, IconSearch, IconUser } from '@tabler/icons-react'
 import { useTrail } from './back'
-import { useWide } from './device'
 import { useScrollMemory } from './feed'
 import { useStore } from './store'
-import { Empty, Logo } from './ui'
+import { Logo } from './Logo'
+import { Empty } from './ui'
 import { moved } from './fresh'
 import Home from './pages/Home'
 import Search from './pages/Search'
@@ -44,11 +44,10 @@ function Head() {
   const Ic = ({ to, name, dot, children }: { to: string; name: string; dot?: boolean; children: ReactNode }) => (
     <Link to={to} className={`ib tt ${l.pathname.startsWith(to) || (to === '/profile' && MINE.test(l.pathname)) ? 'on' : ''}`} aria-label={dot ? `${name}, есть новые` : name} data-tip={name}>{children}{dot && <em />}</Link>)
   return (
-    <header className={`hd ${l.pathname === '/' ? 'at-home' : ''}`}><div>
-      <Link to="/" className="logo"><Logo />Kvart</Link>
+    <header className="hd"><div>
+      <Link to="/" className="logo"><Logo /></Link>
       <nav className="menu" aria-label="Меню">{MENU.map(([to, t]) => <Link key={to} to={to} className={on(to) ? 'on' : ''} aria-current={on(to) ? 'page' : undefined}>{t}</Link>)}</nav>
       <div className="hd-i"><Ic to="/favorites" name="Избранное"><IconHeart size={23} stroke={1.6} /></Ic><Ic to="/chats" name="Сообщения" dot={badges.chats > 0}><IconMessage size={23} stroke={1.6} /></Ic><Ic to="/profile" name={user ? 'Профиль' : 'Войти'} dot={badges.notices > 0}><IconUser size={23} stroke={1.6} /></Ic></div>
-      <Link to="/services" className="btn sm hd-s">Услуги</Link>
       <Link to="/post" className="btn drk sm">Разместить</Link>
     </div></header>
   )
@@ -70,7 +69,7 @@ function Tabs() {
 }
 const Foot = ({ home }: { home: boolean }) => (
   <footer className="ft"><div className="w">
-    <div><span className="logo"><Logo />Kvart</span>{!home && <p className="mut">Жильё и мастера в Белграде на русском, сербском и английском.</p>}</div>
+    <div><span className="logo"><Logo /></span>{!home && <p className="mut">Жильё и мастера в Белграде на русском, сербском и английском.</p>}</div>
     <nav aria-label="Жильё"><b>Жильё</b><Link to="/search?deal=rent">Снять||жильё</Link><Link to="/search?deal=sale">Купить</Link><Link to="/post">Разместить объявление</Link></nav>
     <nav aria-label="Услуги"><b>Услуги</b><Link to="/services">Все мастера</Link><Link to="/services/request">Оставить заявку</Link><Link to="/services/provider">Стать мастером</Link></nav>
     <nav aria-label="Помощь"><b>Помощь</b><Link to="/articles">Полезно знать</Link><Link to="/legal/terms">Соглашение</Link><Link to="/legal/privacy">Конфиденциальность</Link></nav>
@@ -83,14 +82,13 @@ const NOHEAD = /^\/admin/
 export default function App() {
   const l = useLocation()
   const nav = useNavigate()
-  const wide = useWide()
   useScrollMemory()
   useTrail()
   useEffect(() => moved(l.pathname), [l.pathname])
   const p = l.pathname, tabs = !NOTABS.test(p), key = p.startsWith('/chats') ? '/chats' : p
   return (
     <div className={`app ${tabs ? 'has-tabs' : ''}`}>
-      {!NOHEAD.test(p) && !(wide && p === '/') && <Head />}      {/* the desktop home page brings its own */}
+      {!NOHEAD.test(p) && p !== '/' && <Head />}      {/* the home page brings its own */}
       <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="view">
         <Suspense fallback={<Load />}><Routes>
           <Route path="/" element={<Home />} /><Route path="/search" element={<Search />} /><Route path="/map" element={<MapPage />} /><Route path="/l/:id" element={<Flat />} />

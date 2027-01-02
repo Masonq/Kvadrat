@@ -6,13 +6,11 @@ import json
 import logging
 import os
 import statistics
-from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 
 import httpx
-from PIL import Image
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, desc, func, or_, select, text
@@ -20,7 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from . import cache
-from .api import BEST, MEDIA, TOP, card, current_user, need_admin, need_mod, need_user
+from .api import BEST, TOP, card, current_user, need_admin, need_mod, need_user
 from .config import ROOT, SITE_URL
 from .db import get_db, session_scope
 from .filters import Filters, sql_conditions
@@ -332,17 +330,7 @@ def refresh_rate() -> float | None:
     return None
 
 
-# ----------------------------------------------------------------- the first screen: search, five flats, the list
-
-@lru_cache(maxsize=8000)
-def _wide(url: str, least: int) -> bool:
-    """The picture fills a big screen: wide enough and lying, not standing."""
-    try:
-        with Image.open(MEDIA / url.removeprefix("/media/")) as im:
-            return im.width >= least and im.width >= im.height
-    except Exception:
-        return False
-
+# ----------------------------------------------------------------- the home page
 
 class HomeIn(BaseModel):
     filters: Filters = Filters()
@@ -351,21 +339,13 @@ class HomeIn(BaseModel):
 
 @router.post("/api/home")
 def home(body: HomeIn, db: Session = Depends(get_db)):
-    """One answer for the whole screen: how many flats, five with photos for the top (the first one is wide), the best for the list and the map."""
+    """One answer for the whole screen: how many flats and the best of them for the list and the map."""
     conds = sql_conditions(body.filters)
     pick = select(Listing).where(*conds).order_by(TOP, BEST, desc(Listing.id)).limit(body.limit)
     total = db.scalar(select(func.count()).select_from(Listing).where(*conds)) or 0
     items = db.scalars(pick).all()
-    seen: set[str] = set()
-    pool = []
-    for x in db.scalars(pick.where(func.jsonb_array_length(Listing.photos) > 0).limit(60)):      # one flat given twice must not stand twice
-        if x.photos[0] not in seen:
-            seen.add(x.photos[0])
-            pool.append(x)
-    big = next(((x, u) for n in (1, 4) for x in pool for u in x.photos[:n] if u.startswith("/media/") and _wide(u, 1200)), None)
-    if big:
-        pool = [big[0]] + [x for x in pool if x is not big[0]]
-    return {"total": total, "big": big[1] if big else None, "top": [card(x) for x in pool[:5]], "items": [card(x) for x in items]}
+    # big, top: pages opened before 2.01.2027 still look for them
+    return {"total": total, "big": None, "top": [], "items": [card(x) for x in items]}
 
 
 def _cover(x: Listing) -> tuple[int, list[str], str | None]:
@@ -385,7 +365,7 @@ CENTER = ["Vračar", "Stari grad"]
 
 @router.get("/api/home/rows")
 def home_rows(deal: str = "rent", db: Session = Depends(get_db)):
-    """Rows of the desktop home page. A flat and a picture stand there once; the best photos first."""
+    """Rows of the home page. A flat and a picture stand there once; the best photos first."""
     deal = "sale" if deal == "sale" else "rent"
     if hit := cache.get(f"home-rows:{deal}"):
         return hit

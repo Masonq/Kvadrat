@@ -639,7 +639,7 @@ def agent_page(slug: str, db: Session = Depends(get_db)):
         n = db.scalar(select(func.count()).where(Listing.owner_id == u.id, Listing.status == "active")) or 0
         title = html.escape(f"{u.agency or u.name} — {n} квартир на Kvart")
         tags = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="Белград и Нови-Сад">'
-                f'<meta property="og:image" content="{SITE_URL}/og.jpg?v=2"><title>{title}</title>')
+                f'<meta property="og:image" content="{SITE_URL}/og.jpg?v=3"><title>{title}</title>')
         page = re.sub(r'<meta property="og:(title|description|image)"[^>]*>', "", page)
         page = page.replace("<title>Kvart</title>", "").replace("</head>", tags + "</head>", 1)
     return HTMLResponse(page, headers={"Cache-Control": "no-cache"})

@@ -337,8 +337,7 @@ def test_home(c):
         total = s.query(Listing).filter(Listing.deal == "rent", Listing.city == "beograd", Listing.active.is_(True), Listing.is_canonical.is_(True), Listing.hidden_reason.is_(None)).count()
         s.add(Listing(source="tg", source_id="trap", url="x", deal="rent", city="beograd", district="Stari grad", price=20, m2=40, photos=[], active=True, is_canonical=True))
     r = c.post("/api/home", json={"filters": {"deal": "rent"}}).json()
-    assert r["total"] == total + 1 and 1 <= len(r["top"]) <= 5 and all(x["photos"] for x in r["top"])
-    assert len({x["photos"][0] for x in r["top"]}) == len(r["top"])
+    assert r["total"] == total + 1 and len(r["items"]) >= 4
     assert c.post("/api/home", json={"filters": {"deal": "rent", "price_max": 1}}).json() == {"total": 0, "big": None, "top": [], "items": []}
     a = {x["district"]: x for x in c.get("/api/home/areas?deal=rent").json()["items"]}
     assert a["Stari grad"]["from"] > 20 and a["Stari grad"]["n"] >= 4

@@ -762,6 +762,12 @@ def notify_owner(u: User, x: Listing, ok: bool):
 FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 
 
+@lru_cache(maxsize=4)
+def _logo(width: int):
+    im = Image.open(FONT_DIR.parent / "logo.png").convert("RGBA")
+    return im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+
+
 @lru_cache(maxsize=32)
 def _font(name: str, size: int, weight: int) -> ImageFont.FreeTypeFont:
     f = ImageFont.truetype(str(FONT_DIR / f"onest-{name}.ttf"), size)
@@ -882,12 +888,10 @@ def share_card(lid: int, f: str = "story", lang: str = "sr", db: Session = Depen
     facts = " · ".join(filter(None, [ROOMS_LBL[lang].get(x.rooms or 0), f"{int(x.m2)} m²" if x.m2 else None,
                                      f"{x.floor}/{x.total_floors}" if x.floor is not None and x.total_floors else None]))
     draw_text(d, (pad, y), facts, 42, 500, (110, 96, 85))
-    # brand footer: logo square + short link
+    # brand footer: the logo + short link
     fy = H - (170 if f == "story" else 120)
-    d.rounded_rectangle((pad, fy, pad + 56, fy + 56), 10, fill=(252, 195, 165))
-    d.rectangle((pad, fy + 30, pad + 24, fy + 56), fill=(63, 156, 132))
+    base.paste(_logo(158), (pad, fy - 14), _logo(158))
     host = SITE_HOST.split(":")[0]
-    draw_text(d, (pad + 80, fy + 4), "Kvart", 40, 800)
     link = f"{host}/l/{x.id}"
     draw_text(d, (W - pad - text_w(link, 34, 600), fy + 10), link, 34, 600, (63, 156, 132))
     buf = io.BytesIO()
@@ -937,9 +941,7 @@ def _og_card(x: Listing, lang: str) -> Response:
     facts = " · ".join(filter(None, [ROOMS_LBL[lang].get(x.rooms or 0), f"{int(x.m2)} m²" if x.m2 else None]))
     draw_text(d, (pad, 392), facts, 34, 500, (110, 96, 85))
     fy = H - 100
-    d.rounded_rectangle((pad, fy, pad + 48, fy + 48), 9, fill=(252, 195, 165))
-    d.rectangle((pad, fy + 26, pad + 21, fy + 48), fill=(63, 156, 132))
-    draw_text(d, (pad + 66, fy + 2), "Kvart", 36, 800)
+    base.paste(_logo(136), (pad, fy - 12), _logo(136))
     buf = io.BytesIO()
     base.save(buf, "JPEG", quality=86, optimize=True, progressive=True)
     data = buf.getvalue()
