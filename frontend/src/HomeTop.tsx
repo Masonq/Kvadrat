@@ -45,6 +45,7 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
   const next = (q: string) => form.current?.querySelector<HTMLElement>(q)?.focus({ preventScroll: true })      // the pressed button goes away with its window
   const typed = a.q.trim().toLowerCase()
   const spots = [...(typed ? [] : [{ id: '', n: areas.reduce((s, x) => s + x.n, 0) }]), ...areas.filter((x) => !typed || (district(x.id) + ' ' + x.id).toLowerCase().includes(typed))]
+  const dim = !!pop && (pop !== 'where' || spots.length > 0)      // a street has no hints: no window, nothing to darken
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -81,7 +82,7 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
           <button className="go1" onFocus={() => setPop('')}><IconSearch size={19} stroke={2.2} /><span>{n == null ? 'Показать' : n ? `Показать ${num(n)}` : 'Не найдено'}</span></button></div>
       </form>
     </header>
-    <div className={`hh-v ${pop ? 'on' : ''}`} />
+    <div className={`hh-v ${dim ? 'on' : ''}`} />
   </>
 }
 
