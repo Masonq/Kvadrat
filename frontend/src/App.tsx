@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { IconHeart, IconHome, IconMapPinOff, IconMessage, IconSearch, IconUser } from '@tabler/icons-react'
@@ -7,6 +7,7 @@ import { useWide } from './device'
 import { useScrollMemory } from './feed'
 import { useStore } from './store'
 import { Empty, Logo } from './ui'
+import { moved } from './fresh'
 import Home from './pages/Home'
 import Search from './pages/Search'
 import Auth from './pages/Auth'
@@ -85,6 +86,7 @@ export default function App() {
   const wide = useWide()
   useScrollMemory()
   useTrail()
+  useEffect(() => moved(l.pathname), [l.pathname])
   const p = l.pathname, tabs = !NOTABS.test(p), key = p.startsWith('/chats') ? '/chats' : p
   return (
     <div className={`app ${tabs ? 'has-tabs' : ''}`}>
