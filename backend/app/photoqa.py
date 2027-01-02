@@ -175,7 +175,7 @@ def _check_one(item: tuple[int, list[str]]) -> tuple[int, list[dict]]:
             out.append({"u": u, "s": 0, "k": "broken", "h": None})
             continue
         try:
-            out.append({"u": u, **analyze(im, known), **({"r": r} if (r := rooms.look(im)) else {})})
+            out.append({"u": u, **analyze(im, known), "c": top_color(im), **({"r": r} if (r := rooms.look(im)) else {})})
         except Exception:
             out.append({"u": u, "s": 0, "k": "broken", "h": None})
     return lid, out
@@ -263,6 +263,36 @@ def merge_by_photos(s, meta, hashes, by_hash, stock) -> int:
                 if r.group_id == drop:
                     meta[k2] = r._replace(group_id=keep)
     return merged
+
+
+def mark_colors(limit: int = 500, workers: int = 10) -> int | str:
+    """The colour of the first photo of the flats checked before it was kept with the rest. It must never stop the crawl."""
+    def look(item: tuple[int, str]) -> tuple[int, str, str]:
+        im, _ = _load(item[1])
+        try:
+            return *item, top_color(im) if im else ""
+        except Exception:
+            return *item, ""
+    try:
+        with session_scope() as s:
+            todo = [(i, p[0]) for i, p in s.execute(select(Listing.id, Listing.photos).where(
+                Listing.active.is_(True), Listing.is_canonical.is_(True), Listing.photo_ok.is_(True), func.jsonb_array_length(Listing.photos) > 0,
+                func.jsonb_path_exists(Listing.photo_qa, cast("$[0]", JSONPATH)), ~func.jsonb_path_exists(Listing.photo_qa, cast("$[*].c", JSONPATH)))
+                .order_by(Listing.qscore.desc().nulls_last(), Listing.posted_at.desc()).limit(limit))]
+        with ThreadPoolExecutor(workers) as ex:
+            found = list(ex.map(look, todo))
+        with session_scope() as s:
+            for lid, u, c in found:
+                x = s.get(Listing, lid)
+                if x and x.photo_qa:      # "" says: looked at, nothing came; the page then asks for the colour itself
+                    qa = [{**p, "c": c} if p["u"] == u else dict(p) for p in x.photo_qa]
+                    if not any("c" in p for p in qa):
+                        qa[0]["c"] = ""
+                    x.photo_qa = qa
+        return len(found)
+    except Exception as e:
+        log.exception("colors")
+        return str(e)[:200]
 
 
 def _find_room(item: tuple[int, list[dict]]) -> tuple[int, dict[str, str]]:

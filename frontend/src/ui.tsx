@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { IconChevronLeft, IconCircleCheck, IconHeart, IconHome, IconPhoto, IconWifiOff } from '@tabler/icons-react'
 import type { Card } from './api'
+import { peek } from './peek'
 import { NET, PICS, ago, line, per, price, spot } from './lib'
 import { useBack } from './back'
 import { useStore } from './store'
@@ -19,11 +20,13 @@ export function Heart({ id, className = '', children }: { id: number; className?
   )
 }
 
+const had = new Set<string>()      // pictures already seen: they stand in their place at once, the new ones appear softly
 /** No picture: the piece of the map with its district, or a thin icon. */
 export function Photo({ src, className = '', eager, area }: { src?: string; className?: string; eager?: boolean; area?: string | null }) {
   const [bad, setBad] = useState('')
   if (!src || bad === src) return area && PICS[area] ? <img src={`/art/${PICS[area]}.webp`} alt="" className={className} loading="lazy" draggable={false} /> : <div className={`nophoto ${className}`}><IconPhoto size={34} stroke={1.3} /></div>
-  return <img src={src} alt="" className={className} referrerPolicy="no-referrer" draggable={false} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} onError={() => setBad(src)} />
+  return <img ref={(e) => { if (e && !e.complete && !had.has(src)) e.classList.add('wait') }} src={src} alt="" className={className} referrerPolicy="no-referrer" draggable={false} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'}
+    onLoad={(e) => { had.add(src); e.currentTarget.classList.remove('wait') }} onError={() => setBad(src)} />
 }
 
 const HOVER = matchMedia('(hover:hover)').matches
@@ -47,7 +50,7 @@ function Shots({ c }: { c: Card }) {
 export function FlatCard({ c, when, on, onOver }: { c: Card; i?: number; when?: boolean; on?: boolean; onOver?: (c: Card | null) => void }) {
   return (
     <article className={`crd ${on ? 'on' : ''} ${c.color ? 'hot' : ''}`} onMouseEnter={onOver && (() => onOver(c))} onMouseLeave={onOver && (() => onOver(null))}>
-      <Link to={`/l/${c.id}`} aria-label={`${price(c.price)}, ${line(c)}, ${spot(c)}`}>
+      <Link to={`/l/${c.id}`} onClick={peek(c)} aria-label={`${price(c.price)}, ${line(c)}, ${spot(c)}`}>
         <div className="ph"><Shots c={c} />{c.top && <span className="promo">Реклама</span>}{c.active === false && <span className="gone">Снято с публикации</span>}</div>
         <div className="t">
           <span className="sbw"><span className="pr">{price(c.price)}{c.price != null && <small> {per(c.deal)}</small>}</span>{c.direct && <Ok />}</span>

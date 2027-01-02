@@ -375,6 +375,7 @@ def job(name: str, arg: str | None = None):
             post_process(http, stats)
             stats["photoqa"] = photoqa.run(500)
             stats["rooms"] = photoqa.mark_rooms(150)
+            stats["colors"] = photoqa.mark_colors(500)
             try:
                 from . import api  # noqa: F401 — loads accounts/engage in the right order (they import api)
                 from . import accounts
@@ -401,6 +402,7 @@ def job(name: str, arg: str | None = None):
         elif name == "photoqa":
             stats["photoqa"] = photoqa.run(int(arg or 4000))
             stats["rooms"] = photoqa.mark_rooms(3000)
+            stats["colors"] = photoqa.mark_colors(4000)
         elif name == "geocode":
             stats["geocoded"] = geocode.run(int(arg or 300))
         elif name == "details":

@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { motion } from 'motion/react'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { IconHeart, IconHome, IconMapPinOff, IconMessage, IconSearch, IconUser } from '@tabler/icons-react'
-import { useTrail } from './back'
+import { enter, useTrail } from './back'
 import { useScrollMemory } from './feed'
 import { useStore } from './store'
 import { Logo } from './Logo'
@@ -10,13 +9,13 @@ import { Empty } from './ui'
 import { moved } from './fresh'
 import Home from './pages/Home'
 import Search from './pages/Search'
+import Flat from './pages/Flat'
 import Auth from './pages/Auth'
 import { Category, ProviderForm, Request, Services, ServicesMine } from './pages/Services'
 import { Article, Articles, Legal, Onboarding } from './pages/Info'
 import Compare from './pages/Compare'
 import { Claim, Reset } from './pages/Links'
 import { Favorites, My, Notices, Profile, Searches, Settings } from './pages/Me'
-const Flat = lazy(() => import('./pages/Flat'))
 const MapPage = lazy(() => import('./pages/MapPage'))
 const Post = lazy(() => import('./pages/Post'))
 const Admin = lazy(() => import('./pages/Admin'))
@@ -80,7 +79,7 @@ const NOFOOT = /^\/(chats|post|login|reset|claim|admin|map|search)/
 const NOHEAD = /^\/admin/
 
 export default function App() {
-  const l = useLocation()
+  const l = useLocation(), type = useNavigationType()
   const nav = useNavigate()
   useScrollMemory()
   useTrail()
@@ -89,7 +88,7 @@ export default function App() {
   return (
     <div className={`app ${tabs ? 'has-tabs' : ''}`}>
       {!NOHEAD.test(p) && p !== '/' && <Head />}      {/* the home page brings its own */}
-      <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="view">
+      <div key={key} className={`view ${enter(key, type)}`}>
         <Suspense fallback={<Load />}><Routes>
           <Route path="/" element={<Home />} /><Route path="/search" element={<Search />} /><Route path="/map" element={<MapPage />} /><Route path="/l/:id" element={<Flat />} />
           <Route path="/services" element={<Services />} /><Route path="/services/mine" element={<Mine><ServicesMine /></Mine>} /><Route path="/services/request" element={<Mine><Request /></Mine>} /><Route path="/services/provider" element={<Mine><ProviderForm /></Mine>} /><Route path="/services/:cat" element={<Category />} />
@@ -99,7 +98,7 @@ export default function App() {
           <Route path="/articles" element={<Articles />} /><Route path="/articles/:slug" element={<Article />} /><Route path="/legal/:slug" element={<Legal />} /><Route path="/admin" element={<Admin />} />
           <Route path="*" element={<main className="page"><Empty icon={IconMapPinOff} title="Страница не найдена"><button className="btn drk" onClick={() => nav('/')}>На главную</button></Empty></main>} />
         </Routes></Suspense>
-      </motion.div>
+      </div>
       {!NOFOOT.test(p) && <Foot home={p === '/'} />}
       {tabs && <Tabs />}
       <Onboarding />

@@ -1,7 +1,9 @@
-import { useEdge } from '../edge'
+import { edgeOf, learn, useEdge } from '../edge'
+import { draft, keep, known, lead } from '../peek'
+import { EASE } from '../Sheet'
 import { useLock } from '../lock'
 import { Memo } from '../Memo'
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -48,7 +50,13 @@ export default function Flat() {
   const wide = useWide()
   const { back } = useBack()
   const { need, toast } = useStore()
-  const { d, setD, err, reload } = useLoad(() => api<Detail>(`/api/listings/${id}?lang=${lang}`), [id])
+  const { d: got, setD, err, reload } = useLoad(() => api<Detail>(`/api/listings/${id}?lang=${lang}`), [id])
+  const n = Number(id), full0 = useMemo(() => { if (got) keep(got); return got && lead(got) }, [got])
+  // the card that was tapped, or the page as it was a moment ago, until the answer comes. An answer may be about another number: a double leads to its main flat
+  const old = useMemo(() => known(n) || draft(n), [n]), asked = useRef<[number, Detail | null]>([n, null])
+  if (asked.current[0] !== n) asked.current = [n, got]      // `got` is still the previous flat
+  const d = full0 && got !== asked.current[1] ? full0 : old, half = !!d?.half
+  learn(d?.edges)
   const [map, setMap] = useState(false)
   const [report, setReport] = useState(false)
   const [busy, setBusy] = useState('')
@@ -57,7 +65,7 @@ export default function Flat() {
   const [tel, setTel] = useState(false)
   useTitle(d ? roomsName(d.rooms) : '')
   // a foreign description is translated by itself; the original is one tap away
-  useEffect(() => { if (d && String(d.id) === id && d.can_translate && !d.translation && d.description) translate(d, true) }, [d?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (got && d && String(d.id) === id && d.can_translate && !d.translation && d.description) translate(d, true) }, [got?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setFull(false); setOrig(false); setTel(false)
     api(`/api/listings/${id}/track`, { body: { kind: 'view', src: 'direct' } }).catch(() => {})
@@ -67,8 +75,8 @@ export default function Flat() {
     setBusy('tr')
     try { const t = await api(`/api/listings/${x.id}/translate?lang=${lang}`, { method: 'POST' }); setD((y) => (y && y.id === x.id ? { ...y, translation: t } : y)) } catch { if (!quiet) toast('Перевод сейчас недоступен. Попробуйте позже') } finally { setBusy('') }
   }
-  if (err) return <main className="page">{(err as ApiError).status === 404 ? <Empty icon={IconHomeOff} title="Объявление не найдено" text="Возможно, его уже сняли с публикации."><button className="btn drk" onClick={() => nav('/search')}>К поиску</button></Empty> : <Failed retry={reload} />}</main>
-  if (!d) return <main className="flat"><div className="w only-w"><div className="gal sk" /></div><div className="hero sk only-p" /><div className="w"><i className="sk ln w40" /><i className="sk ln w60" /><i className="sk ln w40" /></div></main>
+  if (err && (!d || half || (err as ApiError).status === 404)) return <main className="page">{(err as ApiError).status === 404 ? <Empty icon={IconHomeOff} title="Объявление не найдено" text="Возможно, его уже сняли с публикации."><button className="btn drk" onClick={() => nav('/search')}>К поиску</button></Empty> : <Failed retry={reload} />}</main>
+  if (!d) return <main className="flat"><div className="w only-w"><div className="gal sk" /></div><div className="hero sk only-p" /><div className="sheet-p only-p"><Lines /></div><div className="w only-w"><Lines /></div></main>
 
   const tr = d.translation?.description, desc = (!orig && tr) || d.description
   const called = () => hit('contact', d.id)
@@ -121,23 +129,25 @@ export default function Flat() {
         <Mosaic d={d} />
         <div className="cols"><div className="main">
           <section><h1>{ttl}</h1><p className="mut adr"><IconMapPin size={20} stroke={1.6} />{where}</p>{facts.length > 0 && <div className="fc">{facts.map(([b, t]) => <div key={t}><b>{b}</b><span>{t}</span></div>)}</div>}{about}</section>
-          {perks}{places}
-        </div><div className="side"><aside className="box">{money}{d.bench && d.price != null && <Fair b={d.bench} p={d.price} />}<div className="ways">{ways.map((w, i) => w(i ? 'sec' : 'pri'))}</div>{seal}</aside>{beware}</div></div>
+          {half && <Lines />}{perks}{places}
+        </div><div className="side"><aside className="box">{money}{d.bench && d.price != null && <Fair b={d.bench} p={d.price} />}{half ? <i className="btn sk" /> : <div className="ways">{ways.map((w, i) => w(i ? 'sec' : 'pri'))}</div>}{!half && seal}</aside>{!half && beware}</div></div>
       </div> : <>
         <Swipe d={d} onShare={share} />
         <div className="sheet-p">
           <section className="p">{money}<h1>{ttl}</h1><p className="mut adr"><IconMapPin size={18} stroke={1.6} />{where}</p>{facts.length > 0 && <div className="fc">{[...facts, ...(d.furnished === 'yes' && facts.length % 3 ? [['Есть', 'мебель'] as [string, string]] : [])].map(([b, t]) => <div key={t}><b>{b}</b><span>{t}</span></div>)}</div>}{d.bench && d.price != null && <Fair b={d.bench} p={d.price} />}</section>
-          <div className="p">{about}{seal}</div>{perks && <div className="p">{perks}</div>}{places && <div className="p">{places}</div>}
-          <div className="p">{ways.length > 2 && <div className="ways">{ways.slice(2).map((w) => w('sec'))}</div>}{beware}<button className="lnk mut" onClick={() => setReport(true)}><IconFlag size={19} />Пожаловаться на объявление</button></div>
+          {half ? <Lines /> : <div className="p come">{about}{seal}</div>}{perks && <div className="p">{perks}</div>}{places && <div className="p">{places}</div>}
+          {!half && <div className="p">{ways.length > 2 && <div className="ways">{ways.slice(2).map((w) => w('sec'))}</div>}{beware}<button className="lnk mut" onClick={() => setReport(true)}><IconFlag size={19} />Пожаловаться на объявление</button></div>}
         </div>
       </>}
       {sim}
-      {!wide && <div className="dockb">{ways.length > 1 && ways[1]('sec')}{ways[0]('pri')}</div>}
+      {!wide && <div className="dockb">{half ? <i className="btn sk" /> : <>{ways.length > 1 && ways[1]('sec')}{ways[0]('pri')}</>}</div>}
       <AnimatePresence>{map && single && <FullMap d={d} single={single} onClose={() => setMap(false)} />}</AnimatePresence>
       <Report open={report} onClose={() => setReport(false)} id={d.id} />
     </main>
   )
 }
+
+const Lines = () => <div className="p lines" aria-hidden><i className="sk ln w40" /><i className="sk ln" /><i className="sk ln" /><i className="sk ln w60" /></div>
 
 /** «• » is a list item, an empty line is a new paragraph (the server prepares the text). */
 function Text({ t, cut }: { t: string; cut: boolean }) {
@@ -161,7 +171,7 @@ function Mosaic({ d }: { d: Detail }) {
     <section className={`gal n${n}`} aria-label="Фото" ref={box}>
       {l.slice(0, n).map((u, i) => <button key={u} type="button" aria-label={`Открыть фото ${i + 1}`} onClick={() => setAt(i)}><Photo src={u} eager={i === 0} /></button>)}
       {l.length > 1 && <button type="button" className="btn wh sm all" onClick={() => setAt(0)}><IconPhoto size={19} />Все фото: {l.length}</button>}
-      {at >= 0 && <Gallery photos={l} start={at} thumb={(i) => box.current?.children[i]?.querySelector('img') || null} onClose={() => setAt(-1)} />}
+      {at >= 0 && <Gallery photos={l} start={at} over={() => [...box.current!.querySelectorAll<HTMLElement>(':scope>.all')]} thumb={(i) => box.current?.children[i]?.querySelector('img') || null} onClose={() => setAt(-1)} />}
     </section>
   )
 }
@@ -170,18 +180,20 @@ function Mosaic({ d }: { d: Detail }) {
 function Swipe({ d, onShare }: { d: Detail; onShare: () => void }) {
   const { back } = useBack()
   const [i, setI] = useState(0)
-  const [gal, setGal] = useState(false)
+  const [gal, setGal] = useState(false)      // the colour round the page is black
+  const [show, setShow] = useState(false)
+  const hero = useRef<HTMLElement>(null)
   const track = useRef<HTMLDivElement>(null)
   useEffect(() => { setI(0); track.current?.scrollTo(0, 0) }, [d.id])
-  const l = d.photos
+  const l = d.photos, all = Math.max(l.length, d.photo_count || 0)
   useEdge(d.id, l, i, gal)
   return (
-    <section className="hero" aria-label="Фото">
+    <section className="hero" aria-label="Фото" ref={hero}>
       <div className="hs" ref={track} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (n !== i) setI(n) }}>
-        {l.length ? l.map((u, n) => <button key={u} onClick={() => setGal(true)} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 3 && <Photo src={u} eager={n === 0} />}</button>) : <Photo area={d.district} />}</div>
+        {l.length ? l.map((u, n) => <button key={u} style={{ background: edgeOf(u) }} onClick={() => { setShow(true); setGal(true) }} aria-label={`Открыть фото ${n + 1}`}>{Math.abs(n - i) < 3 && <Photo src={u} eager={n === 0} />}</button>) : <Photo area={d.district} />}</div>
       <div className="hero-t"><button className="rb" aria-label="Назад" onClick={() => back('/search')}><IconChevronLeft size={24} /></button><button className="rb" aria-label="Поделиться" onClick={onShare}><IconShare2 size={21} /></button><Heart id={d.id} className="rb" /></div>
-      {l.length > 1 && <span className="hero-n">{i + 1} из {l.length}</span>}
-      {gal && <Gallery photos={l} start={i} onMove={(n) => { setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: 'instant' }) }} thumb={(n) => track.current?.children[n]?.querySelector('img') || null} onClose={() => setGal(false)} />}
+      {l.length > 1 && <span className="hero-n">{i + 1} из {all}</span>}
+      {show && <Gallery photos={l} start={i} over={() => hero.current ? [...hero.current.querySelectorAll<HTMLElement>(':scope>.hero-t,:scope>.hero-n')] : []} lap={() => hero.current?.nextElementSibling as HTMLElement} onLeave={() => setGal(false)} onMove={(n) => { setI(n); track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: 'instant' }) }} thumb={(n) => track.current?.children[n]?.querySelector('img') || null} onClose={() => { setShow(false); setGal(false) }} />}
     </section>
   )
 }
@@ -195,7 +207,7 @@ function FullMap({ d, single, onClose }: { d: Detail; single: { lat: number; lng
     return () => removeEventListener('keydown', k)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return createPortal(
-    <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.22 }}>
+    <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.34, ease: EASE }}>
       <Suspense fallback={null}><MapView f={{ ...emptyFilters(), city: d.city }} single={single} wheel /></Suspense>
       <button className="mapb fullmap-x" onClick={onClose} aria-label="Закрыть карту"><IconX size={24} /></button>
       <div className="fullmap-b"><span><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</small></span>

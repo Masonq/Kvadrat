@@ -1,3 +1,4 @@
+import { EASE } from '../Sheet'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -108,7 +109,7 @@ export function Onboarding() {
     <AnimatePresence>{s && (
       <motion.div className="onb" role="dialog" aria-modal aria-label="Знакомство" exit={{ opacity: 0 }}>
         <div className="onb-h"><Logo h={36} /><div className="seg langs" role="group" aria-label="Язык">{LANGS.map(([l, n, s]) => <button key={l} aria-pressed={l === lang} aria-label={n} onClick={() => l !== lang && setLang(l)}>{s}</button>)}</div><button className="linkb" onClick={end}>Пропустить</button></div>
-        <AnimatePresence mode="wait"><motion.div key={i} className="onb-s" initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }} transition={{ duration: 0.22 }} drag="x" dragConstraints={{ left: 0, right: 0 }} onDragEnd={(_, d) => { if (d.offset.x < -60) i < 2 ? setI(i + 1) : end(); if (d.offset.x > 60 && i > 0) setI(i - 1) }}>
+        <AnimatePresence mode="wait"><motion.div key={i} className="onb-s" initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }} transition={{ duration: 0.3, ease: EASE }} drag="x" dragConstraints={{ left: 0, right: 0 }} onDragEnd={(_, d) => { if (d.offset.x < -60) i < 2 ? setI(i + 1) : end(); if (d.offset.x > 60 && i > 0) setI(i - 1) }}>
           <s.a size={64} stroke={1.2} /><h1>{s.t}</h1><p>{s.x}</p></motion.div></AnimatePresence>
         <div className="onb-d">{SL.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</div>
         <button className="btn pri" onClick={() => (i < 2 ? setI(i + 1) : end())}>{i < 2 ? 'Далее' : 'Начать'}</button>

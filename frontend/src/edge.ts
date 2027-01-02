@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { api } from './api'
 
 /* ---- a page that begins with a photo goes on above it in the colour of the photo ----
@@ -9,6 +9,10 @@ const paint = (c: string) => {
   document.documentElement.style.backgroundColor = c
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', c || '#FFFFFF')
 }
+/** What the server already told. */
+export const learn = (e?: Record<string, string>) => { for (const u in e) if (!known.get(u)) known.set(u, e[u]) }
+/** The colour over a photo, for the place where it is still loading. */
+export const edgeOf = (u?: string) => (u && known.get(u)) || undefined
 export function useEdge(id: number, photos: string[], i: number, dark: boolean) {
   const [, redraw] = useState(0)
   useEffect(() => {
@@ -22,7 +26,7 @@ export function useEdge(id: number, photos: string[], i: number, dark: boolean) 
     return () => { live = false }
   }, [id, i]) // eslint-disable-line react-hooks/exhaustive-deps
   const c = dark ? '#000000' : known.get(photos[i]) || ''
-  useEffect(() => {
+  useLayoutEffect(() => {
     let was: string | null = null
     const f = () => { const now = dark || scrollY < 240 ? c : ''; if (now !== was) paint(was = now) }
     f()

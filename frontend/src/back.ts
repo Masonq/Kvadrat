@@ -18,6 +18,14 @@ export function useTrail() {
     try { sessionStorage.kvart_trail = JSON.stringify(trail) } catch { /* private mode */ }
   }, [l.key, l.pathname, l.search]) // eslint-disable-line react-hooks/exhaustive-deps
 }
+/* ---- how a new page appears ----
+   Forward: softly and a little from below. Back by our own button: only softly. Back by the browser (a finger from the edge of the screen):
+   the phone has already drawn the movement itself, a second one on top of it is a blink. */
+let ours = 0, shown: [string, string] = ['', '']
+export function enter(key: string, type: string) {
+  if (shown[0] !== key) { shown = [key, !shown[0] ? '' : type !== 'POP' ? 'fwd' : Date.now() - ours < 1000 ? 'bwd' : '']; ours = 0 }
+  return shown[1]
+}
 /** How far back the last different page is; 0 when this page was opened by a link and there is nothing behind it. */
 function behind() {
   const i = at(), here = location.pathname
@@ -29,7 +37,8 @@ export const before = () => trail[at() - 1] || ''
 const after = (fn: () => void) => addEventListener('popstate', () => setTimeout(fn), { once: true })
 
 export function useBack() {
-  const nav = useNavigate()
+  const go0 = useNavigate()
+  const nav = useCallback(((to: never, o: never) => { ours = Date.now(); return go0(to, o) }) as typeof go0, [go0])
   // nothing but this page (or its own steps) in the history: its first entry becomes the new page
   const first = useCallback((to: string) => { const i = at(), go = () => nav(to, { replace: true }); if (i) { after(go); nav(-i) } else go() }, [nav])
   /** To the previous page, or to the parent section when there is none. */

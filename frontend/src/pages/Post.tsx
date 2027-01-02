@@ -1,3 +1,4 @@
+import { EASE } from '../Sheet'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -101,7 +102,7 @@ export default function Post() {
       <Top title={STEPS[step]} back={step ? prev : () => back(id ? '/my' : '/')} right={<span className="stepn">{step + 1}/6</span>} />
       <div className="prog" role="progressbar" aria-valuemin={1} aria-valuemax={6} aria-valuenow={step + 1}><motion.i animate={{ width: `${((step + 1) / 6) * 100}%` }} /></div>
       <AnimatePresence mode="wait">
-        <motion.div key={step} className="form" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.18 }}>
+        <motion.div key={step} className="form" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28, ease: EASE }}>
           {step === 0 && <><Seg value={f.deal} set={(deal) => set({ deal })} items={[['rent', 'Сдаю'], ['sale', 'Продаю']]} /><Seg value={f.city} set={(city) => set({ city, address: '', lat: null, lng: null })} items={[['beograd', 'Белград'], ['novi-sad', 'Нови-Сад']]} /><Address f={f} set={set} err={e('address')} touch={() => touch('address')} /></>}
           {step === 1 && <>
             <div className={`field ${e('rooms') ? 'bad' : ''}`}><span>Комнаты</span><div className="chips">{[[0.5, 'Студия'], [1, '1'], [2, '2'], [3, '3'], [4, '4+']].map(([v, l]) => <button key={l} className={`chip ${f.rooms === v ? 'on' : ''}`} aria-pressed={f.rooms === v} onClick={() => set({ rooms: v as number })}>{l}</button>)}</div>{e('rooms') && <em>{e('rooms')}</em>}</div>

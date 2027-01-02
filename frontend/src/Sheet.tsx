@@ -6,6 +6,11 @@ import { useOver } from './back'
 import { useWide } from './device'
 import { useLock } from './lock'
 
+/** The one character of movement on the site: starts at once, comes to rest softly. In styles.css it is --ease. */
+export const EASE: [number, number, number, number] = [0.32, 0.72, 0, 1]
+const SPRING = { type: 'spring', stiffness: 300, damping: 34 } as const
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches
+
 interface Props { onClose: () => void; title: string; children: ReactNode; foot?: ReactNode }
 
 /** Bottom sheet on phones, dialog on wide screens. A sheet is closed by the cross, a tap beside it, Esc, «back» or a swipe down. */
@@ -56,6 +61,7 @@ function Pane({ onClose, title, children, foot }: Props) {
     if (wide) return
     const b = box.current!, s = body.current!
     let t = 0
+    const go = (to: number) => animate(y, to, { duration: calm() ? 0 : 0.28, ease: EASE })
     const on = (e: FocusEvent) => {
       const f = e.target as HTMLElement
       if (!typing(f)) return
@@ -63,10 +69,10 @@ function Pane({ onClose, title, children, foot }: Props) {
       const h = veil.current!.clientHeight, r = f.getBoundingClientRect()
       s.style.paddingBottom = `${Math.round(h * 0.5)}px`
       const need = Math.max(0, Math.min(r.bottom - h * 0.46, r.top - 90)), up = Math.min(need, Math.max(0, b.getBoundingClientRect().top - 40))
-      if (up) animate(y, y.get() - up, { duration: 0.2, ease: 'easeOut' })
+      if (up) go(y.get() - up)
       s.scrollTop += need - up
     }
-    const off = (e: FocusEvent) => { if (!typing(e.target as Element)) return; clearTimeout(t); t = window.setTimeout(() => { if (!here.current || typing(document.activeElement) && b.contains(document.activeElement)) return; s.style.paddingBottom = ''; if (!b.dataset.led) animate(y, 0, { duration: 0.25, ease: 'easeOut' }) }, 60) }
+    const off = (e: FocusEvent) => { if (!typing(e.target as Element)) return; clearTimeout(t); t = window.setTimeout(() => { if (!here.current || typing(document.activeElement) && b.contains(document.activeElement)) return; s.style.paddingBottom = ''; if (!b.dataset.led) go(0) }, 60) }
     b.addEventListener('focusin', on)
     b.addEventListener('focusout', off)
     return () => { clearTimeout(t); b.removeEventListener('focusin', on); b.removeEventListener('focusout', off) }
@@ -102,7 +108,7 @@ function Pane({ onClose, title, children, foot }: Props) {
       delete b.dataset.led
       const a = last[0], z = last[last.length - 1], speed = a && z[0] > a[0] && e.timeStamp - z[0] < 80 ? (z[1] - a[1]) / (z[0] - a[0]) : 0, way = y.get() - from
       if (e.type === 'touchend' && speed > -0.1 && (way > Math.min(140, b.offsetHeight * 0.3) || (speed > 0.35 && way > 24))) shut.current()
-      else animate(y, 0, { type: 'spring', stiffness: 380, damping: 36 })
+      else animate(y, 0, calm() ? { duration: 0 } : SPRING)
     }
     b.addEventListener('touchstart', start, { passive: true })
     b.addEventListener('touchmove', move, { passive: false })
@@ -112,9 +118,9 @@ function Pane({ onClose, title, children, foot }: Props) {
   }, [wide, y])
 
   return (
-    <motion.div ref={veil} className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.24 }} onClick={onClose}>
+    <motion.div ref={veil} className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }} onClick={onClose}>
       <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal aria-label={title} className="sheet" style={{ y }} onClick={(e) => e.stopPropagation()}
-        initial={{ opacity: 0 }} animate={{ y: 0, opacity: 1, transition: { type: 'spring', stiffness: 380, damping: 34 } }} exit={wide ? { y: 60, opacity: 0 } : { y: innerHeight, transition: { duration: 0.24, ease: 'easeIn' } }}>
+        initial={{ opacity: 0 }} animate={{ y: 0, opacity: 1, transition: SPRING }} exit={wide ? { y: 60, opacity: 0 } : { y: innerHeight, transition: { duration: 0.34, ease: EASE } }}>
         <div className="sheet-h"><h2>{title}</h2><button className="ib" onClick={onClose} aria-label="Закрыть"><IconX size={22} /></button></div>
         <div className="sheet-b" ref={body}>{children}</div>
         {foot && <div className="sheet-f">{foot}</div>}

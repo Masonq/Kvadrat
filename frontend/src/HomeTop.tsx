@@ -1,3 +1,4 @@
+import { peek } from './peek'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { IconArrowRight, IconBuilding, IconChevronLeft, IconChevronRight, IconHeart, IconKey, IconMapPin, IconMessage, IconSearch, IconTool, IconUser } from '@tabler/icons-react'
@@ -119,8 +120,8 @@ export function RowCard({ c, eager }: { c: Card; eager: boolean }) {
   const { favs, toggleFav } = useStore()
   const on = favs.has(c.id), wide = useWide()      // a narrow card has no room for the floor and the street
   return (
-    <article className="rc"><div className="rp"><Link to={`/l/${c.id}`} tabIndex={-1} aria-hidden><Photo src={c.photos[0]} area={c.district} eager={eager} /></Link>{c.top && <span className="promo">Реклама</span>}
+    <article className="rc"><div className="rp"><Link to={`/l/${c.id}`} onClick={peek(c)} tabIndex={-1} aria-hidden><Photo src={c.photos[0]} area={c.district} eager={eager} /></Link>{c.top && <span className="promo">Реклама</span>}
       <button type="button" className={`rh ${on ? 'on' : ''}`} aria-pressed={on} aria-label={on ? 'Убрать из избранного' : 'В избранное'} onClick={() => toggleFav(c.id)}><svg width="25" height="25" viewBox="0 0 24 24" aria-hidden><path d="M12 20.3 4.6 13a5 5 0 1 1 7.4-6.6A5 5 0 1 1 19.4 13z" stroke="#fff" strokeWidth="1.7" strokeLinejoin="round" /></svg></button></div>
-      <Link to={`/l/${c.id}`} className="rt"><b>{price(c.price)}{c.price != null && <small> {per(c.deal)}</small>}</b><span>{wide ? line(c) : roomsSize(c)}</span><span className="mut">{wide || !c.district ? spot(c) : district(c.district)}</span></Link></article>
+      <Link to={`/l/${c.id}`} onClick={peek(c)} className="rt"><b>{price(c.price)}{c.price != null && <small> {per(c.deal)}</small>}</b><span>{wide ? line(c) : roomsSize(c)}</span><span className="mut">{wide || !c.district ? spot(c) : district(c.district)}</span></Link></article>
   )
 }

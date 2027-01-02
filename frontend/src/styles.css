@@ -280,3 +280,22 @@ body>.veil{align-items:center;box-shadow:none}.sheet{border-radius:16px;max-heig
 .sgm{display:flex;margin-top:10px;height:48px;border:1px solid #D3D9DD;border-radius:12px;overflow:hidden}.sgm button{flex:1 1 0;min-width:0;font-size:15px;font-weight:500;border-left:1px solid #E1E5E8;transition:background .15s,color .15s}.sgm button:first-child{flex-grow:1.7;border-left:0}.sgm button:nth-child(2){flex-grow:1.8}.sgm [aria-pressed=true]{background:var(--ink);color:#fff}@media(max-width:400px){.sgm button{letter-spacing:-.02em}.sgm button:nth-child(2){flex-grow:2.1}}@media(max-width:350px){.dg button{padding:5px 7px 5px 9px;gap:3px}.dg b{font-size:13.5px;letter-spacing:-.03em}.dg em{font-size:13px}.sgm button{font-size:14px;letter-spacing:-.03em}.sgm button:nth-child(2){flex-grow:2.2}}
 @media(max-width:350px){.mh-t>*{gap:6px;font-size:15px}.rt{font-size:13.5px}}
 @media(prefers-reduced-motion:no-preference){.mh-t [aria-pressed=true] path{animation:hdraw .9s cubic-bezier(.45,0,.2,1) both}.mh-t path:nth-child(n+2){animation-delay:.18s!important}}
+
+/* ---- movement: one character for the whole site ---- */
+:root{--ease:cubic-bezier(.32,.72,0,1)}
+@keyframes in{from{opacity:0}}@keyframes up{from{transform:translateY(16px)}}@keyframes rise2{from{transform:translateY(34px)}}@keyframes near{from{transform:scale(1.035)}}
+.view.fwd:not(:has(>.flat)){animation:in .3s var(--ease)}.view.bwd{animation:in .26s var(--ease)}
+.view.fwd>.page:not(:has(.pickbar,.mapp)){animation:up .46s var(--ease)}
+.app img{transition:opacity .35s var(--ease)}img.wait{opacity:0}
+/* a flat: the photo or its colour is there at once, the card comes up from below */
+.fwd .flat .sheet-p{animation:rise2 .5s var(--ease)}.fwd .flat .sheet-p>*{animation:in .4s var(--ease) backwards}.fwd .hero .hs img{animation:near .6s var(--ease)}.fwd .flat>.w:not(.sim *){animation:in .3s var(--ease)}
+.hero .hs>*{overflow:hidden;transition:background-color .35s}.come,.flat .where,.flat .fair,.flat .sim{animation:in .4s var(--ease)}.lines{display:grid;gap:10px}.lines .ln{height:16px;margin:0}.dockb>.sk,.box>.sk{flex:1 1 0;width:100%;min-height:52px}
+/* under a finger everything gives in a little and comes back softly. `scale` does not disturb the transforms of the places themselves */
+.btn{transition:background .25s var(--ease),box-shadow .25s var(--ease),opacity .25s var(--ease),scale .35s var(--ease)}
+.ib,.rb,.hrt,.linkb,.more,.lnk,.mh-p,.zm button,.mapb{transition:background-color .25s var(--ease),scale .35s var(--ease)}
+.tabs div a{transition:color .3s var(--ease),scale .35s var(--ease)}.tabs .go{transition:background .3s var(--ease),scale .35s var(--ease)}
+.crd .ph,.rc .rp{transition:scale .45s var(--ease)}.svc a,.dg button,.li,.ls a{transition:background-color .25s var(--ease),color .2s}
+.btn:active,.mh-p:active{scale:.97}.linkb:active,.more:active,.lnk:active{scale:.97}.ib:active,.rb:active,.hrt:active,.tabs a:active,.zm button:active,.mapb:active{scale:.9}
+@media(hover:none){.crd>a:active .ph,.rc .rp:has(a:active){scale:.98;transition-delay:.06s}}
+:is(.btn,.ib,.rb,.hrt,.linkb,.more,.lnk,.mh-p,.tabs a):active{transition-duration:.12s}
+.home .btn:active,.home .hrt:active{transform:none}

@@ -41,6 +41,8 @@ def _startup():
 
 def card(x: Listing) -> dict:
     return {
+        # the page of a flat opens with what its card knows: the colour over the photo, the address, the deposit
+        "edges": {p["u"]: p["c"] for p in (x.photo_qa or [])[:8] if p.get("c")}, "placed": x.lat is not None and _placed(x.city, x), "deposit": x.deposit,
         "id": x.id, "deal": x.deal, "city": x.city, "district": x.district, "area": x.area, "address": x.address,
         "price": x.price, "price_m2": x.price_m2, "m2": x.m2, "rooms": x.rooms, "floor": x.floor,
         "total_floors": x.total_floors, "furnished": x.furnished, "pets": x.pets, "advertiser": x.advertiser,
@@ -325,13 +327,12 @@ def listing(lid: int, lang: str = "ru", db: Session = Depends(get_db), user: Use
     d.update({
         "photos": x.photos or [], "description": readable(x, x.description), "lang": x.lang, "url": x.url,
         "elevator": x.elevator, "parking": x.parking, "terrace": x.terrace, "ac": x.ac, "heating": x.heating,
-        "deposit": x.deposit, "price_history": x.price_history or [], "active": x.active,
+        "price_history": x.price_history or [], "active": x.active,
         "first_seen": x.first_seen.isoformat(), "updated_at": x.updated_at.isoformat(),
     })
     tr = (x.translations or {}).get(lang)
     if tr:
         d["translation"] = {**tr, "description": readable(x, tr.get("description"))}
-    d["placed"] = x.lat is not None and _placed(x.city, x)
     d["can_translate"] = bool(x.description) and lang != (x.lang or "sr")
     # other sources of the same apartment
     others = db.scalars(select(Listing).where(Listing.group_id == x.group_id, Listing.id != x.id)).all() \

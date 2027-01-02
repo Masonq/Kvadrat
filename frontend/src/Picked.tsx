@@ -1,3 +1,4 @@
+import { peek } from './peek'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { IconX } from '@tabler/icons-react'
@@ -23,7 +24,7 @@ export function Strip({ items, on, onShow }: { items: Card[]; on: number | null;
   }
   return (
     <div className="strip hs" ref={row} onScroll={scroll}>{items.map((c) => (
-      <article key={c.id} className={c.id === on ? 'on' : ''}><Link to={`/l/${c.id}`}><Photo src={c.photos[0]} area={c.district} /><span><span className="pr">{price(c.price)}{c.price != null && <small> {per(c.deal)}</small>}</span><span className="el">{line(c)}</span><span className="mut el">{spot(c)}</span></span></Link><Heart id={c.id} className="ib" /></article>
+      <article key={c.id} className={c.id === on ? 'on' : ''}><Link to={`/l/${c.id}`} onClick={peek(c)}><Photo src={c.photos[0]} area={c.district} /><span><span className="pr">{price(c.price)}{c.price != null && <small> {per(c.deal)}</small>}</span><span className="el">{line(c)}</span><span className="mut el">{spot(c)}</span></span></Link><Heart id={c.id} className="ib" /></article>
     ))}</div>
   )
 }

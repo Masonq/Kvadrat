@@ -1,3 +1,4 @@
+import { peek } from './peek'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { IconMinus, IconPlus, IconX } from '@tabler/icons-react'
@@ -88,7 +89,7 @@ export default function CityMap({ items, on, setOn }: { items: Card[]; on: numbe
       <div className="kov" ref={over}>{l.map((c) => <button type="button" key={c.id} className={`pin ${on === c.id ? 'sel' : ''}`} data-x={X(c.lng!)} data-y={Y(c.lat!)} aria-label={`${price(c.price)}, ${line(c)}, ${spot(c)}`} onClick={() => { moved = 0; setOn(c.id); setOpen(true) }}><i /><span>{price(c.price)}</span></button>)}</div>
       <div className="zm"><button type="button" aria-label="Приблизить" onClick={() => zoom(1.6)}><IconPlus size={20} /></button><button type="button" aria-label="Отдалить" onClick={() => zoom(1 / 1.6)}><IconMinus size={20} /></button></div>
       {open && sel && <div className="prv"><button type="button" className="ib" aria-label="Закрыть" onClick={() => { setOpen(false); setOn(null) }}><IconX size={18} /></button>
-        <Link to={`/l/${sel.id}`}><Photo src={sel.photos[0]} area={sel.district} /><span><span className="pr">{price(sel.price)}<small> {per(sel.deal)}</small></span><span>{line(sel)}</span><span className="mut el">{spot(sel)}</span></span></Link></div>}
+        <Link to={`/l/${sel.id}`} onClick={peek(sel)}><Photo src={sel.photos[0]} area={sel.district} /><span><span className="pr">{price(sel.price)}<small> {per(sel.deal)}</small></span><span>{line(sel)}</span><span className="mut el">{spot(sel)}</span></span></Link></div>}
       <Credit />
     </div>
   )
