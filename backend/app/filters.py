@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import and_, func, or_
 
 from .geo import DISTRICTS, RU_NAMES, fold, point_in_polygon
@@ -89,6 +89,7 @@ class Filters(BaseModel):
     amenities: list[str] = Field(default_factory=list)   # keys of AMENITIES, all of them must be there
     with_photo: bool = False
     polygon: list[list[float]] = Field(default_factory=list)  # [[lng, lat], ...]
+    zones: list[list[list[float]]] = Field(default_factory=list)   # more outlined places besides `polygon`; a flat in any of them fits
     q: str = ""
 
     @field_validator("deal")
@@ -107,11 +108,22 @@ class Filters(BaseModel):
         v = [p[:2] for p in v if isinstance(p, (list, tuple)) and len(p) >= 2][:400]
         return v if len(v) >= 3 else []
 
+    @field_validator("zones")
+    @classmethod
+    def _zones(cls, v):
+        return [p for p in (cls._poly(z) for z in v[:9]) if p]
+
+    @model_validator(mode="after")
+    def _first(self):
+        if not self.polygon and self.zones:
+            self.polygon, self.zones = self.zones[0], self.zones[1:]
+        return self
+
     def bbox(self):
         if not self.polygon:
             return None
-        xs = [p[0] for p in self.polygon]
-        ys = [p[1] for p in self.polygon]
+        xs = [p[0] for z in (self.polygon, *self.zones) for p in z]
+        ys = [p[1] for z in (self.polygon, *self.zones) for p in z]
         return min(xs), min(ys), max(xs), max(ys)
 
 
@@ -172,7 +184,7 @@ def polygon_ok(f: Filters, lat, lng) -> bool:
         return True
     if lat is None or lng is None:
         return False
-    return point_in_polygon(lng, lat, f.polygon)
+    return any(point_in_polygon(lng, lat, z) for z in (f.polygon, *f.zones))
 
 
 def matches(x: Listing, f: Filters) -> bool:

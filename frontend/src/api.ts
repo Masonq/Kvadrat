@@ -4,7 +4,7 @@ export type City = 'beograd' | 'novi-sad'
 export interface Filters {
   deal: Deal; city: City; districts: string[]; rooms: number[]; amenities: string[]
   price_min?: number | null; price_max?: number | null; m2_min?: number | null; m2_max?: number | null
-  direct?: boolean; with_photo?: boolean; polygon: [number, number][]; q?: string
+  direct?: boolean; with_photo?: boolean; polygon: [number, number][]; zones?: [number, number][][]; q?: string
 }
 export interface Owner { id: number; name: string | null; agency: string | null; avatar: string | null }
 export interface Card {
@@ -27,6 +27,8 @@ export interface User {
   prefs: Record<string, boolean>
 }
 
+/** The outlined places of the map: a flat in any of them fits. */
+export const zonesOf = (f: Filters) => [f.polygon, ...(f.zones || [])].filter((z) => z.length > 2)
 export const emptyFilters = (deal: Deal = 'rent'): Filters => ({ deal, city: 'beograd', districts: [], rooms: [], amenities: [], polygon: [] })
 
 let token: string | null = null
@@ -91,7 +93,7 @@ export function toQuery(f: Filters, sort = 'best') {
   if (f.amenities.length) p.set('a', f.amenities.join(','))
   for (const [k, v] of [['pmin', f.price_min], ['pmax', f.price_max], ['mmin', f.m2_min], ['mmax', f.m2_max]] as const) if (v) p.set(k, String(+v.toFixed(2)))
   for (const k of FLAGS) if (f[k]) p.set(k, '1')
-  if (f.polygon.length) p.set('poly', f.polygon.map((x) => x.map((n) => n.toFixed(5)).join(',')).join(';'))
+  if (f.polygon.length) p.set('poly', zonesOf(f).map((z) => z.map((x) => x.map((n) => n.toFixed(5)).join(',')).join(';')).join('|'))
   if (f.q) p.set('q', f.q)
   if (sort !== 'best') p.set('sort', sort)
   return p.toString()
@@ -99,11 +101,12 @@ export function toQuery(f: Filters, sort = 'best') {
 export function fromQuery(p: URLSearchParams): { f: Filters; sort: string } {
   const n = (k: string) => Number(p.get(k)) || null
   const list = (k: string, s: string) => (p.get(k) || '').split(s).filter(Boolean)
+  const zones = list('poly', '|').slice(0, 10).map((z) => z.split(';').map((s) => s.split(',').map(Number) as [number, number])).filter((z) => z.length > 2 && z.flat().every(Number.isFinite))
   const f: Filters = {
     ...emptyFilters(p.get('deal') === 'sale' ? 'sale' : p.get('deal') === 'daily' ? 'daily' : 'rent'),
     city: p.get('city') === 'novi-sad' ? 'novi-sad' : 'beograd', districts: list('d', '|'), rooms: list('r', ',').map(Number), amenities: list('a', ','),
     price_min: n('pmin'), price_max: n('pmax'), m2_min: n('mmin'), m2_max: n('mmax'), q: p.get('q') || '',
-    polygon: list('poly', ';').map((s) => s.split(',').map(Number) as [number, number]),
+    polygon: zones[0] || [], zones: zones.slice(1),
   }
   for (const k of FLAGS) if (p.get(k)) f[k] = true
   return { f, sort: p.get('sort') || 'best' }

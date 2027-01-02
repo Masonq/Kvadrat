@@ -76,7 +76,7 @@ export default function Search() {
     <main className="srch">
       <div className="side"><Find key="d" f={f} go={go} focus={!!sp.get('focus')} /><FilterSide value={f} apply={(x) => go(x)} /></div>
       <section aria-label="Объявления">{body}</section>
-      <div className="smap"><Suspense fallback={null}><MapView f={f} picked={on} hover={over} onPick={choose} onPolygon={(polygon) => go({ ...f, polygon })} /></Suspense>{pick && <Picked p={pick} on={on} onClose={() => choose(null)} onShow={(c) => setOn(c.id)} />}</div>
+      <div className="smap"><Suspense fallback={null}><MapView f={f} picked={on} hover={over} onPick={choose} onZones={([polygon = [], ...zones]) => go({ ...f, polygon, zones })} /></Suspense>{pick && <Picked p={pick} on={on} onClose={() => choose(null)} onShow={(c) => setOn(c.id)} />}</div>
     </main>
   )
   return (

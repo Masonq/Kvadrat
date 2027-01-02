@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { IconSearch, IconX } from '@tabler/icons-react'
 import { leave } from './back'
-import { api, emptyFilters, filterCount, toQuery, type Deal, type Filters } from './api'
+import { zonesOf, api, emptyFilters, filterCount, toQuery, type Deal, type Filters } from './api'
 import { AMEN, cityName, comma, district, flats, num, sign, sum, toCur, toEur } from './lib'
 import { useStore } from './store'
 import { Sheet } from './Sheet'
@@ -39,7 +39,7 @@ function Fields({ f, set, side }: { f: Filters; set: (p: Partial<Filters>) => vo
   const box = side ? 'ticks' : 'chips'
   return <>
     <Seg value={f.deal} set={(d) => set({ deal: d as Deal, price_min: null, price_max: null })} items={[['rent', 'Аренда'], ['sale', 'Продажа']]} />
-    <Seg value={f.city} set={(c) => set({ city: c as any, districts: [], polygon: [] })} items={[['beograd', 'Белград'], ['novi-sad', 'Нови-Сад']]} />
+    <Seg value={f.city} set={(c) => set({ city: c as any, districts: [], polygon: [], zones: [] })} items={[['beograd', 'Белград'], ['novi-sad', 'Нови-Сад']]} />
     <fieldset><legend>{`Цена${f.deal === 'rent' ? ' в месяц' : ''}`}</legend><div className="cur"><Seg value={cur} set={(c) => setCur(c as any)} items={[['eur', '€'], ['rsd', 'дин']]} /></div>
       <div className="pair"><Num label={`От, ${sign()}`} v={f.price_min && toCur(f.price_min)} set={(v) => set({ price_min: v && toEur(v) })} /><Num label={`До, ${sign()}`} v={f.price_max && toCur(f.price_max)} set={(v) => set({ price_max: v && toEur(v) })} /></div></fieldset>
     <fieldset><legend>Комнаты</legend><div className={side ? 'opts' : 'chips'}>{ROOMS.map(([v, l]) => <button key={v} type="button" className={side ? 'opt' : 'chip'} aria-pressed={f.rooms.includes(v)} onClick={() => set({ rooms: flipRoom(f, v) })}>{l}</button>)}</div></fieldset>
@@ -71,13 +71,13 @@ export function FilterSide({ value, apply }: { value: Filters; apply: (f: Filter
 export function Chosen({ f, apply }: { f: Filters; apply: (f: Filters) => void }) {
   const l: [string, Partial<Filters>][] = []
   if (f.q) l.push([f.q, { q: '' }])
-  if (f.city !== 'beograd') l.push([cityName(f.city), { city: 'beograd', districts: [], polygon: [] }])
+  if (f.city !== 'beograd') l.push([cityName(f.city), { city: 'beograd', districts: [], polygon: [], zones: [] }])
   const range = (a: string | null, b: string | null) => (a && b ? `${a} – ${b}` : a ? `от ${a}` : `до ${b}`)
   if (f.price_min || f.price_max) l.push([range(f.price_min ? sum(f.price_min) : null, f.price_max ? sum(f.price_max) : null), { price_min: null, price_max: null }])
   for (const [v, t] of ROOMS) if (f.rooms.includes(v)) l.push([v === 0.5 ? t : v === 4 ? '4+ комнаты' : `${comma(v)}-комн.`, { rooms: flipRoom(f, v) }])
   if (f.m2_min || f.m2_max) l.push([`${range(f.m2_min ? num(f.m2_min) : null, f.m2_max ? num(f.m2_max) : null)} м²`, { m2_min: null, m2_max: null }])
   for (const d of f.districts) l.push([district(d), { districts: flip(f.districts, d) }])
-  if (f.polygon.length) l.push(['Обведённый район', { polygon: [] }])
+  if (f.polygon.length) l.push([zonesOf(f).length > 1 ? 'Обведённые места' : 'Обведённый район', { polygon: [], zones: [] }])
   for (const a of AMEN) if (f.amenities.includes(a.id)) l.push([a.name, { amenities: flip(f.amenities, a.id as string) }])
   if (f.direct) l.push(['Только проверенные', { direct: false }])
   if (f.with_photo) l.push(['Только с фото', { with_photo: false }])

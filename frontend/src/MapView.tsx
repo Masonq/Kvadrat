@@ -3,8 +3,10 @@ import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { AnimatePresence, motion } from 'motion/react'
-import { IconCurrentLocation, IconMinus, IconPencil, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
-import { api, type Card, type Filters } from './api'
+import { IconCurrentLocation, IconMinus, IconArrowBackUp, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
+import { api, zonesOf, type Card, type Filters } from './api'
+import { between, free, recognise, type P, type Shape } from './shape'
+import { EASE } from './Sheet'
 import { district as ruName, money, num, toCur, comma } from './lib'
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -13,6 +15,8 @@ const FONT = ['Montserrat SemiBold', 'Open Sans Bold', 'Noto Sans Regular']
 const CENTER: Record<string, [number, number]> = { beograd: [20.463, 44.804], 'novi-sad': [19.8335, 45.2551] }
 const ACC = '#AF3A22', INK = '#14191D', MINT = '#1D6A4A'
 
+const MAX = 6      // outlined places at once
+const zoneData = (l: P[][]): any => ({ type: 'FeatureCollection', features: l.map((z) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...z, z[0]]] } })) })
 const none: any = { type: 'FeatureCollection', features: [] }
 
 // the same calm colours as the drawn map of the home page (LIGHT in kmap.js)
@@ -74,9 +78,9 @@ function pill(m: MLMap, name: string, fill: string) {
 export interface Pick { ids: number[]; title?: string; note?: string }
 
 /** A map with prices. Flats without a known house are not scattered around at random: they sit in one label of their district. */
-export function MapView({ f, onPolygon, onPick, onCount, picked, hover, zoomTo, single, still, wheel }: {
+export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, single, still, wheel }: {
   f: Filters
-  onPolygon?: (p: [number, number][]) => void
+  onZones?: (l: P[][]) => void
   onPick?: (p: Pick | null) => void
   onCount?: (visible: number, all: number, vague: number[]) => void
   picked?: number | null
@@ -91,10 +95,13 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, hover, zoomTo, 
   const [loaded, setLoaded] = useState(false)
   const [bad, setBad] = useState(false)
   const [drawing, setDrawing] = useState(false)
+  const now = useRef(false)
+  now.current = drawing
   const canvas = useRef<HTMLCanvasElement>(null)
   const fitted = useRef('')
-  const cb = useRef({ onPick, onCount })
-  cb.current = { onPick, onCount }
+  const zones = zonesOf(f), zkey = JSON.stringify(zones), fk = `${f.city}|${f.deal}|${f.districts.join()}|${zkey}`
+  const cb = useRef({ onPick, onCount, onZones, zones })
+  cb.current = { onPick, onCount, onZones, zones }
   const vague = useRef<number[]>([])
   const pts = useRef<{ xy: [number, number]; n: number }[]>([])
   const count = () => {
@@ -227,14 +234,14 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, hover, zoomTo, 
   useEffect(() => {
     const m = map.current
     if (!m || !loaded || single) return
-    ;(m.getSource('poly') as GeoJSONSource)?.setData(f.polygon.length >= 3 ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...f.polygon, f.polygon[0]]] } } : none)
-    if (f.polygon.length >= 3) {
+    ;(m.getSource('poly') as GeoJSONSource)?.setData(zoneData(zones))
+    if (zones.length && !drawing) {      // while somebody draws, the map stays under the finger
       const b = new maplibregl.LngLatBounds()
-      f.polygon.forEach((p) => b.extend(p))
-      m.fitBounds(b, { padding: { top: 130, bottom: 110, left: 36, right: 36 }, maxZoom: 15, duration: 900, easing: glide })
-      fitted.current = `${f.city}|${f.deal}|${f.districts.join()}|${f.polygon.length}`
+      zones.flat().forEach((p) => b.extend(p))
+      m.fitBounds(b, { padding: { top: 130, bottom: innerWidth < 900 ? 270 : 110, left: 36, right: 36 }, maxZoom: 15, duration: 900, easing: glide })
+      fitted.current = fk
     }
-  }, [f.polygon, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [zkey, loaded, drawing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // flats
   const key = JSON.stringify(f) + money.cur
@@ -260,8 +267,7 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, hover, zoomTo, 
       ;(m.getSource('pts') as GeoJSONSource).setData({ type: 'FeatureCollection', features: exact.map((p, i) => at([p[1], p[2]], { id: p[0], label: short(p[3]), rank: i })) })
       ;(m.getSource('areas') as GeoJSONSource).setData({ type: 'FeatureCollection', features: groups.map((g) => at(g.xy, { label: g.name, name: g.name, all: g.all, n: g.ids.length, ids: JSON.stringify(g.ids.slice(0, 200)), rank: -g.all })) })
       count()
-      const fk = `${f.city}|${f.deal}|${f.districts.join()}|${f.polygon.length}`
-      if (fitted.current !== fk && points.length && !f.polygon.length) {
+      if (fitted.current !== fk && points.length && !zones.length && !now.current) {
         const first = !fitted.current
         fitted.current = fk
         if (f.districts.length) {
@@ -292,93 +298,75 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, hover, zoomTo, 
     return () => ac.abort()
   }, [picked, hover?.id, zoomTo?.id, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // lasso drawing
+  // drawing with a finger, as in the iPhone's markup: rest at the end and the outline becomes a true circle, oval or rectangle
   useEffect(() => {
-    if (!drawing || !canvas.current || !map.current) return
-    const cv = canvas.current
-    const r = cv.getBoundingClientRect()
-    const dpr = window.devicePixelRatio || 1
-    cv.width = r.width * dpr; cv.height = r.height * dpr
-    const g = cv.getContext('2d')!
-    g.scale(dpr, dpr)
-    let pts: [number, number][] = []
-    let down = false
-    let pid = -1 // only the first finger draws; a second finger (pinch) is ignored
-    const m = map.current
-    // freeze the map while drawing so gestures don't fight the lasso; hide the previous zone
+    const cv = canvas.current, m = map.current
+    if (!drawing || !cv || !m) return
+    const g = cv.getContext('2d')!, dpr = Math.min(devicePixelRatio || 1, 3)
+    let r = cv.getBoundingClientRect(), pts: P[] = [], pid = -1, rest = 0, frame = 0, still: P = [0, 0], shape: Shape | null = null, busy = false
+    const size = () => { r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0) }
+    size()
+    const ro = new ResizeObserver(size)
+    ro.observe(cv)
+    // the map stands still while somebody draws on it
     m.dragPan.disable(); m.touchZoomRotate.disable(); m.scrollZoom.disable(); m.doubleClickZoom.disable()
-    for (const l of ['poly-fill', 'poly-line']) if (m.getLayer(l)) m.setLayoutProperty(l, 'visibility', 'none')
-    const pos = (e: PointerEvent): [number, number] => [e.clientX - r.left, e.clientY - r.top]
-    // smooth stroke: quadratic curves through midpoints, soft fill, glowing line, start dot that pulses when you're close to it
-    const path = (closed: boolean) => {
-      g.beginPath()
-      g.moveTo(pts[0][0], pts[0][1])
-      for (let i = 1; i < pts.length - 1; i++) {
-        const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2
-        g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my)
-      }
-      const l = pts[pts.length - 1]
-      g.lineTo(l[0], l[1])
-      if (closed) g.closePath()
+    const pos = (e: PointerEvent): P => [e.clientX - r.left, e.clientY - r.top]
+    const clear = () => g.clearRect(0, 0, r.width, r.height)
+    const line = (l: P[], closed: number) => {
+      clear()
+      if (l.length < 2) return
+      g.beginPath(); g.moveTo(...l[0])
+      for (let i = 1; i < l.length - 1; i++) g.quadraticCurveTo(...l[i], (l[i][0] + l[i + 1][0]) / 2, (l[i][1] + l[i + 1][1]) / 2)
+      g.lineTo(...l[l.length - 1])
+      if (closed) { g.closePath(); g.globalAlpha = closed * 0.1; g.fillStyle = ACC; g.fill(); g.globalAlpha = 1 }
+      g.lineCap = g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = ACC; g.stroke()
     }
-    const redraw = () => {
-      g.clearRect(0, 0, r.width, r.height)
-      if (pts.length < 2) return
-      const l = pts[pts.length - 1], s0 = pts[0]
-      const near = pts.length > 12 && Math.hypot(l[0] - s0[0], l[1] - s0[1]) < 40
-      path(true)
-      g.fillStyle = near ? 'rgba(175,58,34,.22)' : 'rgba(175,58,34,.1)'; g.fill()
-      path(false)
-      g.lineCap = 'round'; g.lineJoin = 'round'
-      g.shadowColor = 'rgba(175,58,34,.9)'; g.shadowBlur = 14
-      g.lineWidth = 4; g.strokeStyle = '#AF3A22'; g.stroke()
-      g.shadowBlur = 0; g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.85)'; g.stroke()
-      // closing hint
-      g.setLineDash([4, 6]); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.35)'
-      g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(s0[0], s0[1]); g.stroke(); g.setLineDash([])
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(s0[0], s0[1], near ? 8 : 5, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#AF3A22'; g.beginPath(); g.arc(s0[0], s0[1], near ? 4 : 2.5, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(l[0], l[1], 6, 0, Math.PI * 2); g.fill()
+    const glideTo = (s: Shape, then?: () => void) => {
+      shape = s
+      const at = between(pts, s.pts), t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 300
+      const step = (now: number) => { const t = Math.min(1, Math.max(0, now - t0) / ms); line(at(glide(t)), t); if (t < 1) frame = requestAnimationFrame(step); else then?.() }
+      cancelAnimationFrame(frame); frame = requestAnimationFrame(step)
     }
-    /** Chaikin corner-cutting: turns a jittery finger trace into a smooth, round zone. */
-    const smooth = (ps: [number, number][], n = 2) => {
-      let a = ps
-      for (let k = 0; k < n; k++) {
-        const b: [number, number][] = []
-        for (let i = 0; i < a.length; i++) {
-          const p = a[i], q = a[(i + 1) % a.length]
-          b.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25], [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75])
-        }
-        a = b
-      }
-      return a
+    const settle = () => { const s = recognise(pts); if (s.kind !== 'free') { navigator.vibrate?.(8); glideTo(s) } }
+    const wait = (p: P) => { still = p; clearTimeout(rest); rest = window.setTimeout(settle, 380) }
+    const done = () => {
+      // the zone is on the map already when its line leaves the canvas
+      const z = shape!.pts.map(([x, y]) => { const q = m.unproject([x, y]); return [Number(q.lng.toFixed(5)), Number(q.lat.toFixed(5))] as P })
+      const all = [...cb.current.zones, z]
+      ;(m.getSource('poly') as GeoJSONSource)?.setData(zoneData(all))
+      cb.current.onZones?.(all)
+      const t = window.setTimeout(() => { clear(); busy = false }, 90)
+      ends.push(() => clearTimeout(t))
     }
-    const pd = (e: PointerEvent) => { if (down) return; down = true; pid = e.pointerId; pts = [pos(e)]; cv.setPointerCapture(e.pointerId) }
-    const pm = (e: PointerEvent) => { if (!down || e.pointerId !== pid) return; const p = pos(e); const l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 3) { pts.push(p); requestAnimationFrame(redraw) } }
-    const pu = (e: PointerEvent) => {
-      if (!down || e.pointerId !== pid) return
-      down = false
-      if (pts.length > 6) {
-        const step = Math.max(1, Math.floor(pts.length / 40))
-        const sm = smooth(pts.filter((_, i) => i % step === 0), 2)
-        const poly = sm.map(([x, y]) => {
-          const ll = map.current!.unproject([x, y])
-          return [Number(ll.lng.toFixed(5)), Number(ll.lat.toFixed(5))] as [number, number]
-        })
-        onPolygon?.(poly)
-        setDrawing(false)
-      } else {
-        // too short to be a zone: clear and let the user draw again
-        pts = []; redraw(); g.clearRect(0, 0, r.width, r.height)
-      }
+    const ends: (() => void)[] = []
+    const drop = () => { clearTimeout(rest); cancelAnimationFrame(frame); pid = -1; pts = []; shape = null; clear() }
+    const down = (e: PointerEvent) => { if (pid >= 0 || busy || e.button || cb.current.zones.length >= MAX) return; drop(); pid = e.pointerId; pts = [pos(e)]; still = pts[0]; cv.setPointerCapture(pid) }
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pid || shape) return
+      for (const x of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = pos(x), l = pts[pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 2.5) pts.push(p) }
+      const p = pos(e)
+      if (Math.hypot(p[0] - still[0], p[1] - still[1]) > 7) wait(p)
+      cancelAnimationFrame(frame); frame = requestAnimationFrame(() => line(pts, 0))
     }
-    cv.addEventListener('pointerdown', pd); cv.addEventListener('pointermove', pm); cv.addEventListener('pointerup', pu); cv.addEventListener('pointercancel', pu)
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pid) return
+      clearTimeout(rest); pid = -1
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+      if (!shape && (pts.length < 8 || Math.max(...xs) - Math.min(...xs) < 24 || Math.max(...ys) - Math.min(...ys) < 24)) { drop(); return }      // a tap or a dash is no place
+      busy = true
+      glideTo(shape || free(pts), done)
+    }
+    const lost = (e: PointerEvent) => { if (e.pointerId === pid) drop() }
+    cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', lost)
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawing(false) }
+    addEventListener('keydown', esc)
     return () => {
-      cv.removeEventListener('pointerdown', pd); cv.removeEventListener('pointermove', pm); cv.removeEventListener('pointerup', pu); cv.removeEventListener('pointercancel', pu)
+      ro.disconnect(); clearTimeout(rest); cancelAnimationFrame(frame); ends.forEach((f) => f()); removeEventListener('keydown', esc)
+      cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', lost)
+      if (map.current !== m) return      // the map itself is gone
       m.dragPan.enable(FLING); m.touchZoomRotate.enable(); m.touchZoomRotate.disableRotation(); if (wheel) m.scrollZoom.enable(); m.doubleClickZoom.enable()
-      for (const l of ['poly-fill', 'poly-line']) if (m.getLayer(l)) m.setLayoutProperty(l, 'visibility', 'visible')
     }
-  }, [drawing, onPolygon])
+  }, [drawing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoom = (d: number) => map.current?.easeTo({ zoom: map.current.getZoom() + d, duration: 450, easing: glide })
   const [where, setWhere] = useState(false)
@@ -402,14 +390,16 @@ export function MapView({ f, onPolygon, onPick, onCount, picked, hover, zoomTo, 
       {bad && <div className="map-load"><p>Карта не загрузилась. Проверьте интернет</p></div>}
       <span className="crdt">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a></span>
       {!still && !drawing && <div className="map-side">
-        {onPolygon && (f.polygon.length > 0 ? <button className="mapb on" onClick={() => onPolygon([])} aria-label="Убрать обведённый район"><IconTrash size={22} /></button>
-          : <button className="mapb" onClick={() => { onPick?.(null); setDrawing(true) }} aria-label="Обвести район"><IconPencil size={22} /></button>)}
+        {onZones && zones.length < MAX && <button className="mapb" onClick={() => { onPick?.(null); setDrawing(true) }} aria-label="Обвести район"><IconPencil size={22} /></button>}
+        {onZones && zones.length > 0 && <button className="mapb on" onClick={() => onZones([])} aria-label="Убрать обведённый район"><IconTrash size={22} /></button>}
         <button className="mapb" onClick={locate} aria-label="Где я"><IconCurrentLocation size={22} className={where ? 'beat' : ''} /></button>
         <div className="zm"><button onClick={() => zoom(1)} aria-label="Ближе"><IconPlus size={20} /></button><button onClick={() => zoom(-1)} aria-label="Дальше"><IconMinus size={20} /></button></div>
       </div>}
       {drawing && <canvas ref={canvas} className="draw-canvas" style={{ width: '100%', height: '100%' }} />}
-      <AnimatePresence>{drawing && <motion.div className="draw-bar" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}>
-        <IconPencil size={20} /><span>Обведите нужное место</span><button onClick={() => setDrawing(false)} aria-label="Отменить"><IconX size={20} /></button></motion.div>}</AnimatePresence>
+      <AnimatePresence>{drawing && <motion.div className="draw-bar" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.34, ease: EASE }}>
+        <span>{zones.length >= MAX ? 'Больше мест не добавить' : zones.length ? 'Можно обвести ещё' : 'Обведите нужное место'}<small>Задержите палец в конце, и линия станет ровной</small></span>
+        {zones.length > 0 && <button onClick={() => onZones?.(zones.slice(0, -1))} aria-label="Убрать последнее"><IconArrowBackUp size={22} /></button>}
+        <button className="btn wh sm" onClick={() => setDrawing(false)}>{zones.length ? 'Готово' : 'Отменить'}</button></motion.div>}</AnimatePresence>
     </div>
   )
 }
