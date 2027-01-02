@@ -53,7 +53,7 @@
 "{0} тыс": "{0}K",
 "{0} млн €": "{0}M €",
 "{0} тыс €": "{0}K €",
-": ещё": ": more",
+"{0}: ещё {1}": "{0}: {1} more",
 "В этом доме и рядом": "In this building and nearby",
 "Адрес в этих объявлениях не указан, только район": "These listings give no address, only the district",
 "Карта не загрузилась. Проверьте интернет": "The map did not load. Check your connection",

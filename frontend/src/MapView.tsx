@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
-import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent, MapMouseEvent } from 'maplibre-gl'
+import type { GeoJSONSource, Map as MLMap, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { AnimatePresence, motion } from 'motion/react'
 import { IconCurrentLocation, IconMinus, IconArrowBackUp, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { api, zonesOf, type Card, type Filters } from './api'
 import { between, free, recognise, type P, type Shape } from './shape'
+import { Marks } from './marks'
 import { EASE } from './Sheet'
 import { district as ruName, money, num, toCur, comma } from './lib'
 
@@ -13,7 +14,7 @@ maplibregl.setWorkerUrl(workerUrl)
 
 const FONT = ['Montserrat SemiBold', 'Open Sans Bold', 'Noto Sans Regular']
 const CENTER: Record<string, [number, number]> = { beograd: [20.463, 44.804], 'novi-sad': [19.8335, 45.2551] }
-const ACC = '#AF3A22', INK = '#14191D', MINT = '#1D6A4A'
+const ACC = '#AF3A22', INK = '#14191D'
 
 const MAX = 6      // outlined places at once
 const zoneData = (l: P[][]): any => ({ type: 'FeatureCollection', features: l.map((z) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...z, z[0]]] } })) })
@@ -98,6 +99,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
   const now = useRef(false), quiet = useRef(false)      // quiet: two fingers lead the map, the counting waits until they stop
   now.current = drawing
   const canvas = useRef<HTMLCanvasElement>(null)
+  const marks = useRef<Marks | null>(null)
   const fitted = useRef('')
   const zones = zonesOf(f), zkey = JSON.stringify(zones), fk = `${f.city}|${f.deal}|${f.districts.join()}|${zkey}`
   const cb = useRef({ onPick, onCount, onZones, zones })
@@ -157,78 +159,51 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
           pin([single.lng, single.lat], !single.exact)
           return
         }
-        pill(M, 'pill', '#FFFFFF'); pill(M, 'pill-on', ACC); pill(M, 'pill-area', MINT)
-        M.addSource('pts', { type: 'geojson', data: none, cluster: true, clusterRadius: 48, clusterMaxZoom: 17 })
+        pill(M, 'pill', '#FFFFFF')
         M.addSource('edges', { type: 'geojson', data: none })
         M.addLayer({ id: 'edge', type: 'line', source: 'edges', layout: { 'line-join': 'round' }, paint: { 'line-color': '#A9B2B8', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 14, 2.2], 'line-opacity': 0.75, 'line-dasharray': [3, 2] } })
         M.addSource('areas', { type: 'geojson', data: none })
-        M.addSource('on', { type: 'geojson', data: none })
-        M.addLayer({ id: 'cl', type: 'circle', source: 'pts', filter: ['has', 'point_count'],
-          paint: { 'circle-color': ACC, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3, 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 20, 40, 24, 120, 29] } })
-        M.addLayer({ id: 'cl-n', type: 'symbol', source: 'pts', filter: ['has', 'point_count'],
-          layout: { 'text-field': ['to-string', ['get', 'point_count']], 'text-font': FONT, 'text-size': 14, 'text-allow-overlap': true, 'text-padding': 14 }, paint: { 'text-color': '#fff' } })
-        // a price that has no room becomes a dot instead of lying on top of its neighbour
-        M.addLayer({ id: 'dot', type: 'circle', source: 'pts', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': 6, 'circle-color': ACC, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } })
-        const label = (id: string, source: string, img: string, color: string, over: boolean, size = 13.5) => M.addLayer({ id, type: 'symbol', source, ...(source === 'pts' ? { filter: ['!', ['has', 'point_count']] as any } : {}),
-          layout: { 'icon-image': img, 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 3, 1, 3], 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': size, 'text-max-width': 30, 'icon-allow-overlap': over, 'text-allow-overlap': over, 'icon-padding': 0, 'symbol-sort-key': ['get', 'rank'] },
-          paint: { 'text-color': color } })
-        // from afar every district shows all its flats; closer, the ones without an address keep standing in their district
-        const step = (id: string, img: string, color: string, field: any, size: number) => {
-          label(id, 'areas', img, color, true, size)
-          M.setLayoutProperty(id, 'text-field', field); M.setLayoutProperty(id, 'text-justify', 'center')
-          M.setLayoutProperty(id, 'text-variable-anchor', ['center', 'bottom', 'top', 'left', 'right']); M.setLayoutProperty(id, 'text-radial-offset', 1.8)
-        }
-        step('all', 'pill', INK, ['format', ['get', 'name'], { 'font-scale': 0.86 }, '\n', {}, ['to-string', ['get', 'all']], { 'text-color': ACC, 'font-scale': 1.15 }], 14)
-        step('area', 'pill-area', '#fff', ['concat', ['get', 'name'], ': ещё ', ['to-string', ['get', 'n']]], 13)
-        // the green label looks for a free place around the middle of its district, first close, then a little farther
-        const ring = (r: number) => (['bottom', 'top', 'left', 'right', 'bottom-left', 'bottom-right', 'top-left', 'top-right'] as const).flatMap((k) => [k, [k.includes('left') ? r : k.includes('right') ? -r : 0, k.includes('top') ? r : k.includes('bottom') ? -r : 0]])
-        M.setLayoutProperty('area', 'text-variable-anchor-offset', ['center', [0, 0], ...ring(1.6), ...ring(3.4), ...ring(5.2)] as any)
-        M.setFilter('area', ['>', ['get', 'n'], 0])
-        M.moveLayer('area', 'cl-n')
-        label('pt', 'pts', 'pill', INK, false)
-        M.moveLayer('cl-n')      // numbers take their place first: a price never covers a circle, it becomes a dot
-        label('on', 'on', 'pill-on', '#fff', true, 15)
-        // districts give way to houses with a short fade, and never lie on top of each other
-        const near = ['area', 'cl', 'cl-n', 'dot', 'pt', 'on'], paint = (l: string) => (l === 'cl' || l === 'dot' ? ['circle-opacity', 'circle-stroke-opacity'] : ['icon-opacity', 'text-opacity']) as any[]
-        for (const l of ['all', ...near]) for (const k of paint(l)) M.setPaintProperty(l, `${k}-transition` as any, { duration: 260, delay: 0 })
+        // from afar every district shows all its flats; closer come the houses, and the flats without an address keep standing in their district
+        M.addLayer({ id: 'all', type: 'symbol', source: 'areas',
+          layout: { 'icon-image': 'pill', 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 3, 1, 3], 'text-field': ['format', ['get', 'name'], { 'font-scale': 0.86 }, '\n', {}, ['to-string', ['get', 'all']], { 'text-color': ACC, 'font-scale': 1.15 }], 'text-font': FONT, 'text-size': 14, 'text-max-width': 30, 'text-justify': 'center',
+            'text-variable-anchor': ['center', 'bottom', 'top', 'left', 'right'], 'text-radial-offset': 1.8, 'icon-allow-overlap': true, 'text-allow-overlap': true, 'icon-padding': 0, 'symbol-sort-key': ['get', 'rank'] },
+          paint: { 'text-color': INK, 'icon-opacity-transition': { duration: 260, delay: 0 }, 'text-opacity-transition': { duration: 260, delay: 0 } } as any })
+        const K = marks.current = new Marks(M)
         let far: boolean | null = null, hide = 0
         const swap = () => {
-          const now = M.getZoom() < FAR
+          const z = M.getZoom(), now = far === null ? z < FAR : far ? z < FAR + 0.12 : z < FAR - 0.12      // a margin here too
           if (now === far) return
-          const first = far === null, on = now ? ['all'] : near, off = now ? near : ['all']
+          const first = far === null
           far = now
           clearTimeout(hide)
-          for (const l of on) { M.setLayoutProperty(l, 'visibility', 'visible'); for (const k of paint(l)) M.setPaintProperty(l, k, 1) }
-          for (const l of off) for (const k of paint(l)) M.setPaintProperty(l, k, 0)
-          const gone = () => { if (live) for (const l of off) M.setLayoutProperty(l, 'visibility', 'none') }
-          if (first) gone(); else hide = window.setTimeout(gone, 280)
+          K.show(!now)
+          if (now) M.setLayoutProperty('all', 'visibility', 'visible')
+          for (const k of ['icon-opacity', 'text-opacity'] as const) M.setPaintProperty('all', k, now ? 1 : 0)
+          const gone = () => { if (live && !far) M.setLayoutProperty('all', 'visibility', 'none') }
+          if (first) gone(); else if (!now) hide = window.setTimeout(gone, 280)
         }
         swap()
         M.on('zoom', swap)
-        M.on('click', 'all', (e: MapLayerMouseEvent) => { cb.current.onPick?.(null); M.easeTo({ center: (e.features![0].geometry as any).coordinates, zoom: 13.4, duration: 900, easing: glide }) })
-        M.on('click', 'cl', async (e: MapLayerMouseEvent) => {
-          const ft = e.features![0], src = M.getSource('pts') as GeoJSONSource, cid = ft.properties!.cluster_id
-          const z = await src.getClusterExpansionZoom(cid), xy = (ft.geometry as any).coordinates
-          if (z > 17 || M.getZoom() > 16.2) {
-            const l = await src.getClusterLeaves(cid, 60, 0)
-            cb.current.onPick?.({ ids: l.map((x) => x.properties!.id), title: 'В этом доме и рядом' })
-            M.easeTo({ center: xy, duration: 500, easing: glide })
-          } else M.easeTo({ center: xy, zoom: Math.max(z + 0.4, M.getZoom() + 1), duration: 700, easing: glide })
+        const district = (e: MapMouseEvent) => (far ? M.queryRenderedFeatures(e.point, { layers: ['all'] })[0] : undefined)
+        M.on('click', (e: MapMouseEvent) => {
+          const d = district(e), h = d ? null : K.hit(e.point.x, e.point.y)
+          if (d) { cb.current.onPick?.(null); M.easeTo({ center: (d.geometry as any).coordinates, zoom: 13.4, duration: 900, easing: glide }) }
+          else if (!h) cb.current.onPick?.(null)
+          else if (h.kind === 'flat') cb.current.onPick?.({ ids: [h.id] })
+          else if (h.kind === 'area') cb.current.onPick?.({ ids: h.area.ids, title: h.area.name, note: 'Адрес в этих объявлениях не указан, только район' })
+          else if (h.opens === null || M.getZoom() > 16.2) {
+            cb.current.onPick?.({ ids: h.ids.slice(0, 60), title: 'В этом доме и рядом' })
+            M.easeTo({ center: [h.lng, h.lat], duration: 500, easing: glide })
+          } else M.easeTo({ center: [h.lng, h.lat], zoom: Math.max(h.opens + 0.4, M.getZoom() + 1), duration: 700, easing: glide })
         })
-        for (const l of ['pt', 'dot']) M.on('click', l, (e: MapLayerMouseEvent) => cb.current.onPick?.({ ids: [e.features![0].properties!.id] }))
-        M.on('click', 'area', (e: MapLayerMouseEvent) => {
-          const p = e.features![0].properties!
-          cb.current.onPick?.({ ids: JSON.parse(p.ids), title: p.name, note: 'Адрес в этих объявлениях не указан, только район' })
-        })
-        M.on('click', (e: MapMouseEvent) => { if (!M.queryRenderedFeatures(e.point, { layers: ['pt', 'cl', 'dot', 'area', 'on', 'all'] }).length) cb.current.onPick?.(null) })
-        for (const l of ['pt', 'cl', 'dot', 'area', 'all']) { M.on('mouseenter', l, () => { M.getCanvas().style.cursor = 'pointer' }); M.on('mouseleave', l, () => { M.getCanvas().style.cursor = '' }) }
+        if (matchMedia('(hover:hover)').matches) M.on('mousemove', (e: MapMouseEvent) => { M.getCanvas().style.cursor = district(e) || K.hit(e.point.x, e.point.y) ? 'pointer' : '' })
         M.on('moveend', count)
         setLoaded(true)
       })
       ro = new ResizeObserver(() => M.resize())
       ro.observe(box.current)
     }).catch(() => live && setBad(true))
-    return () => { live = false; ro?.disconnect(); m?.remove(); map.current = null; setLoaded(false) }
+    return () => { live = false; ro?.disconnect(); marks.current?.destroy(); marks.current = null; m?.remove(); map.current = null; setLoaded(false) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the outlined zone
@@ -265,8 +240,8 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
       }
       const groups = [...areas].map(([k, a]) => ({ xy: mid.get(k) || ([a.x / a.all, a.y / a.all] as [number, number]), ids: a.ids, all: a.all, name: ruName(k) }))
       pts.current = [...exact.map((p) => ({ xy: [p[1], p[2]] as [number, number], n: 1 })), ...groups.map((g) => ({ xy: g.xy, n: g.ids.length }))]
-      ;(m.getSource('pts') as GeoJSONSource).setData({ type: 'FeatureCollection', features: exact.map((p, i) => at([p[1], p[2]], { id: p[0], label: short(p[3]), rank: i })) })
-      ;(m.getSource('areas') as GeoJSONSource).setData({ type: 'FeatureCollection', features: groups.map((g) => at(g.xy, { label: g.name, name: g.name, all: g.all, n: g.ids.length, ids: JSON.stringify(g.ids.slice(0, 200)), rank: -g.all })) })
+      marks.current?.set(exact.map((p) => ({ id: p[0], lng: p[1], lat: p[2], label: short(p[3]) })), groups.filter((g) => g.ids.length).map((g) => ({ name: g.name, lng: g.xy[0], lat: g.xy[1], label: `${g.name}: ещё ${g.ids.length}`, ids: g.ids.slice(0, 200) })))
+      ;(m.getSource('areas') as GeoJSONSource).setData({ type: 'FeatureCollection', features: groups.map((g) => at(g.xy, { name: g.name, all: g.all, rank: -g.all })) })
       count()
       if (fitted.current !== fk && points.length && !zones.length && !now.current) {
         const first = !fitted.current
@@ -285,14 +260,13 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
   useEffect(() => {
     const m = map.current
     if (!m || !loaded || single) return
-    const src = m.getSource('on') as GeoJSONSource
     const light = (c?: Card) => {
-      if (!c?.geo_exact || c.lat == null || c.lng == null) { src.setData(none); return false }
-      src.setData({ type: 'Feature', properties: { label: short(c.price), rank: 0 }, geometry: { type: 'Point', coordinates: [c.lng, c.lat] } })
+      if (!c?.geo_exact || c.lat == null || c.lng == null) { marks.current?.pick(null); return false }
+      marks.current?.pick({ lng: c.lng, lat: c.lat, label: short(c.price) })
       return true
     }
     if (hover) { light(hover); return }
-    if (!picked) { src.setData(none); return }
+    if (!picked) { marks.current?.pick(null); return }
     if (zoomTo?.id === picked) { if (light(zoomTo)) m.easeTo({ center: [zoomTo.lng!, zoomTo.lat!], zoom: Math.max(m.getZoom(), 13.6), offset: [0, -60], duration: 600, easing: glide }); return }
     const ac = new AbortController()
     api<{ items: Card[] }>('/api/listings/batch', { body: { ids: [picked] }, signal: ac.signal }).then(({ items: [c] }) => { if (light(c)) m.easeTo({ center: [c.lng!, c.lat!], offset: [0, -60], duration: 600, easing: glide }) }).catch(() => {})

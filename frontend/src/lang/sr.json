@@ -53,7 +53,7 @@
 "{0} тыс": "{0} hilj.",
 "{0} млн €": "{0} mil. €",
 "{0} тыс €": "{0} hilj. €",
-": ещё": ": još",
+"{0}: ещё {1}": "{0}: još {1}",
 "В этом доме и рядом": "U ovoj zgradi i u blizini",
 "Адрес в этих объявлениях не указан, только район": "U ovim oglasima nema adrese, samo deo grada",
 "Карта не загрузилась. Проверьте интернет": "Mapa nije učitana. Proverite internet",
