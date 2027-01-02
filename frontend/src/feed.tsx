@@ -10,7 +10,7 @@ const kept = new Map<string, Saved>()
 const FRESH = 10 * 60000
 
 /** Endless list: loads the next page before the end is reached; a failed page waits for a tap instead of hammering the server. */
-export function useEndless(key: string, get: (page: number, signal: AbortSignal) => Promise<Page>, reuse = true, tap = false) {
+export function useEndless(key: string, get: (page: number, signal: AbortSignal) => Promise<Page>, reuse = true) {
   const pick = () => { const k = reuse ? kept.get(key) : null; return k && Date.now() - k.at < FRESH ? k : null }
   const [s, setS] = useState<Saved | null>(pick)
   const [err, setErr] = useState(false)
@@ -44,7 +44,7 @@ export function useEndless(key: string, get: (page: number, signal: AbortSignal)
   const end = useRef<HTMLDivElement>(null)
   const more = !!s && s.page < s.pages
   useEffect(() => {
-    if (tap || !end.current || !more || err) return
+    if (!end.current || !more || err) return
     const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !busy.current) load(s) }, { rootMargin: '1200px' })
     io.observe(end.current)
     return () => io.disconnect()
@@ -58,7 +58,6 @@ export function EndlessGrid({ f, on, onOver, cls = 'gs' }: { f: ReturnType<typeo
     <div className={cls}>{f.items ? f.items.map((c) => <FlatCard key={c.id} c={c} on={on === c.id} onOver={onOver} />) : Array.from({ length: 8 }, (_, i) => <FlatSkeleton key={i} />)}{f.items && f.more && !f.err && [0, 1, 2, 3].map((i) => <FlatSkeleton key={'m' + i} />)}</div>
     <div ref={f.end} />
     {f.items && f.err && <div className="feed-end"><p>Не удалось загрузить дальше</p><button className="btn sec" onClick={f.retry}>Попробовать снова</button></div>}
-    {f.items && f.items.length > 8 && !f.more && <p className="feed-end">Вы посмотрели всё. Новые квартиры появляются каждый день</p>}
   </>
 }
 

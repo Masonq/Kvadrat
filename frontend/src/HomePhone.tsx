@@ -10,7 +10,7 @@ import { usePrices } from './prices'
 import { Sheet } from './Sheet'
 import { Failed } from './ui'
 
-const WIPE = { q: '', max: '', rooms: '', area: '', chip: false }
+const WIPE = { q: '', max: '', rooms: '', area: '' }
 
 /** The phone header of the home page: the name, sections, a line with the search. It is sticky with a negative top, so below the top of the page only the search stays; nobody listens to the scroll. */
 export function PhoneHead({ a: kept, set: save, n, areas }: { a: Ask; set: (p: Partial<Ask>) => void; n: number | null; areas: { id: string; n: number }[] }) {
@@ -24,10 +24,10 @@ export function PhoneHead({ a: kept, set: save, n, areas }: { a: Ask; set: (p: P
   const now = [a.q, a.area, a.max, a.rooms].join('|'), any = !!(a.q.trim() || a.area || a.max || a.rooms)
   const top = () => scrollTo({ top: 0, behavior: 'instant' })
   const close = () => { if (led != null) set({}); setOpen(false); if (was.current !== now) top() }      // a new answer starts at the top of the page
-  const ask = (p: Partial<Ask>) => set({ ...p, chip: false })
+  const ask = (p: Partial<Ask>) => set(p)
   const pick = usePrices(a, areas, open)
   const { lo, hi, step } = pick, v = Math.min(hi, Math.max(lo, +a.max || hi)), at = ((v - lo) / (hi - lo)) * 100
-  const max = (x: number) => { const m = x >= hi ? '' : String(Math.max(lo, x)); if (m === a.max) return; setLed(m); clearTimeout(rest.current); rest.current = window.setTimeout(() => { setLed(null); save({ max: m, chip: false }) }, 160) }
+  const max = (x: number) => { const m = x >= hi ? '' : String(Math.max(lo, x)); if (m === a.max) return; setLed(m); clearTimeout(rest.current); rest.current = window.setTimeout(() => { setLed(null); save({ max: m }) }, 160) }
   const top_ = a.max ? `до ${sum(+a.max)}` : 'любая', most = Math.max(1, ...pick.bins)
   const bars = pick.bins.map((k, i) => <i key={i} style={{ height: k ? `${12 + (88 * k) / most}%` : 2 }} />), shown = led == null ? n ?? pick.total : pick.total
   const Tab = ({ deal, icon: I, children }: { deal: 'rent' | 'sale'; icon: typeof IconKey; children: ReactNode }) => (

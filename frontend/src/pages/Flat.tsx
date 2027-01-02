@@ -90,12 +90,13 @@ export default function Flat() {
   }
   const phone = d.contacts?.phone, tg = d.contacts?.telegram
   const reveal = () => { setTel(true); called(); api(`/api/listings/${d.id}/contact`, { method: 'POST' }).catch(() => {}) }
+  const site = d.source_name?.includes('.') ? d.source_name : { '4zida': '4zida.rs', cityexpert: 'cityexpert.rs' }[d.source]
   // the ways to reach the owner, the best one first
   const ways = (d.mine ? [(c: string) => <button key="e" className={`btn ${c}`} onClick={() => nav(`/post/${d.id}`)}><IconPencil size={20} />Редактировать объявление</button>] : [
     phone && ((c: string) => (tel ? <a key="p" className={`btn ${c}`} href={`tel:${phone.replace(/[^\d+]/g, '')}`}><IconPhone size={20} />{phone}</a> : <button key="p" className={`btn ${c}`} onClick={reveal}><IconPhone size={20} />Показать телефон</button>)),
     d.direct && ((c: string) => <Btn key="c" className={c} busy={busy === 'chat'} disabled={!d.active} onClick={chat}><IconMessage size={20} />Написать</Btn>),
     tg && ((c: string) => <a key="t" className={`btn ${c}`} href={`https://t.me/${tg}`} target="_blank" rel="noreferrer" onClick={called}><IconBrandTelegram size={20} />Telegram</a>),
-    !d.direct && ((c: string) => <a key="s" className={`btn ${c}`} href={d.url} target="_blank" rel="noreferrer nofollow" onClick={called}><IconExternalLink size={20} />{d.source === 'tg' ? 'Пост в Telegram' : `Открыть на ${d.source_name && d.source_name.includes('.') ? d.source_name : { '4zida': '4zida.rs', cityexpert: 'cityexpert.rs' }[d.source] || 'сайте'}`}</a>),
+    !d.direct && ((c: string) => <a key="s" className={`btn ${c}`} href={d.url} target="_blank" rel="noreferrer nofollow" onClick={called}><IconExternalLink size={20} />{d.source === 'tg' ? 'Пост в Telegram' : `Открыть на ${site || 'сайте'}`}</a>),
   ].filter(Boolean)) as ((c: string) => ReactNode)[]
   const facts = [
     d.rooms != null && [d.rooms <= 0.5 ? 'Студия' : comma(d.rooms), d.rooms <= 0.5 ? 'планировка' : 'комнаты'], d.m2 && [`${size(d.m2)} м²`, 'площадь'],
@@ -109,7 +110,7 @@ export default function Flat() {
   const money = <><div className="sum-p"><b>{price(d.price)}</b>{d.deal !== 'sale' && d.price != null && <span>{per(d.deal)}</span>}</div>
     {!!d.price_drop && <p className="drop"><IconTrendingDown size={19} />Цена снизилась на {sum(d.price_drop)}</p>}{!d.active && <p className="off-l">Снято с публикации</p>}</>
   const seal = d.direct ? <div className="seal ok"><IconCircleCheck size={22} stroke={1.6} /><span><b>Проверено модератором</b>Обновлено {ago(d.posted_at)}</span></div>
-    : <div className="seal"><IconExternalLink size={22} stroke={1.6} /><span><b>Собрано с другого сайта</b>Обновлено {ago(d.posted_at)}</span></div>
+    : <div className="seal"><IconExternalLink size={22} stroke={1.6} /><span><b>{d.source === 'tg' ? 'Объявление из Telegram' : site ? `Объявление с ${site}` : 'Объявление с другого сайта'}</b>Обновлено {ago(d.posted_at)}</span></div>
   const beware = <Memo to="/articles/safe-rent" t="Не платите до просмотра" x="Как снять квартиру и не потерять деньги" />
   const about = desc && <section className="about"><Text t={desc} cut={!full} />
     {desc.length > 420 && <button className="linkb" onClick={() => setFull(!full)}>{full ? 'Свернуть' : 'Читать полностью'}</button>}
@@ -117,7 +118,7 @@ export default function Flat() {
       : d.can_translate && (busy === 'tr' ? <p className="soft trl"><i className="spin" />Переводим описание...</p> : <button className="linkb" onClick={() => translate(d)}><IconLanguage size={20} />Перевести на русский</button>)}</section>
   const perks = am.length > 0 && <section><h2>Удобства</h2><div className="am">{am.map(([, t, I]) => <div key={t}><I size={24} stroke={1.5} />{t}</div>)}</div></section>
   const single = d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng, exact: d.geo_exact, district: d.placed ? null : d.district, price: d.price } : null
-  const places = single && <section className="where"><h2>Где находится</h2><p className="mut">{foot.length ? `Пешком: ${foot.map((x) => `${x.name} ${x.min} мин`).join(', ')}` : d.geo_exact ? where : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</p>
+  const places = single && <section className="where"><h2>Где находится</h2><p className="mut">{foot.length ? `Пешком: ${foot.map((x) => `${x.name} ${x.min} мин`).join(', ')}` : d.geo_exact ? where : d.placed ? 'Точный дом не указан' : 'Указан только район'}</p>
     <div className="minimap"><Suspense fallback={null}><MapView f={{ ...emptyFilters(), city: d.city }} still={!wide} single={single} /></Suspense><button className="btn wh sm" onClick={() => setMap(true)}><IconArrowsMaximize size={19} />Открыть карту</button></div></section>
   const more = `/search?deal=${d.deal === 'sale' ? 'sale' : 'rent'}${d.city !== 'beograd' ? `&city=${d.city}` : ''}${d.district ? `&d=${encodeURIComponent(d.district)}` : ''}`
   const sim = d.similar.length > 0 && <section className="sim"><div className="sech w"><h2>{wide ? 'Похожие квартиры' : 'Похожие'}</h2><Link className="more" to={more}>{wide ? 'Смотреть все' : 'Все'}<IconArrowRight size={19} /></Link></div><div className="sim-r hs">{d.similar.slice(0, wide ? 4 : 8).map((c) => <FlatCard key={c.id} c={c} />)}</div></section>
@@ -210,7 +211,7 @@ function FullMap({ d, single, onClose }: { d: Detail; single: { lat: number; lng
     <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.34, ease: EASE }}>
       <Suspense fallback={null}><MapView f={{ ...emptyFilters(), city: d.city }} single={single} wheel /></Suspense>
       <button className="mapb fullmap-x" onClick={onClose} aria-label="Закрыть карту"><IconX size={24} /></button>
-      <div className="fullmap-b"><span><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Дом не указан, показана улица' : 'Адрес не указан, показан район'}</small></span>
+      <div className="fullmap-b"><span><b>{(d.placed && d.address) || district(d.district) || cityName(d.city)}</b><small>{d.geo_exact ? [d.address && district(d.district), cityName(d.city)].filter(Boolean).join(', ') : d.placed ? 'Точный дом не указан' : 'Указан только район'}</small></span>
         {d.placed && <a className="btn pri" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`} target="_blank" rel="noreferrer"><IconRoute size={22} />Маршрут</a>}</div>
     </motion.div>, document.body)
 }

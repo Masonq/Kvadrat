@@ -37,7 +37,7 @@ export function Favorites() {
         {!wide && many && !pick && <Seg value={tab} set={setTab} items={[['list', `Квартиры, ${items.length}`], ['cmp', 'Сравнить']]} />}
         {(wide || tab === 'list' || pick || !many) && grid}
         {!user && items && !pick && <p className="soft"><Link to="/login">Войдите</Link>, чтобы избранное сохранилось на всех устройствах</p>}
-        {many && !pick && (wide || tab === 'cmp') && <section id="compare">{wide && <><h2>Сравнение</h2><p className="mut">Зелёным отмечено лучшее в строке</p></>}<Table ids={ids} />{other && <button className="btn sec" onClick={() => { setPick([]); scrollTo(0, 0) }}><IconColumns3 size={20} />Сравнить другие</button>}</section>}</>}
+        {many && !pick && (wide || tab === 'cmp') && <section id="compare">{wide && <><h2>Сравнение</h2></>}<Table ids={ids} />{other && <button className="btn sec" onClick={() => { setPick([]); scrollTo(0, 0) }}><IconColumns3 size={20} />Сравнить другие</button>}</section>}</>}
       {pick && <div className="pickbar"><Btn disabled={pick.length < 2} onClick={done}>{pick.length < 2 ? 'Отметьте квартиры' : `Сравнить: ${pick.length}`}</Btn></div>}
     </main>
   )
@@ -171,7 +171,7 @@ export function Searches() {
   return (
     <Cab><main className="page narrow"><Top title="Сохранённые поиски" back="/profile" />
       {err ? <Failed retry={reload} /> : d && !d.items.length ? <Empty icon={IconBellRinging} title="Пока пусто" text="Настройте фильтры в поиске и нажмите «Сохранить поиск». Мы сообщим о новых квартирах."><Link to="/search" className="btn pri">К поиску</Link></Empty> : d?.items.map((s) => (
-        <article className="saved" key={s.id}><Link to={`/search?saved=${s.id}`}><b>{s.name}</b><small>{s.new_24h ? `Новых за сутки: ${s.new_24h}` : 'За сутки новых нет'}</small></Link><Switch on={s.active} set={() => act(s, 'PATCH')} label="" /><button className="ib" aria-label="Удалить" onClick={() => act(s, 'DELETE')}><IconTrash size={20} stroke={1.6} /></button></article>
+        <article className="saved" key={s.id}><Link to={`/search?saved=${s.id}`}><b>{s.name}</b>{s.new_24h > 0 && <small>{`Новых за сутки: ${s.new_24h}`}</small>}</Link><Switch on={s.active} set={() => act(s, 'PATCH')} label="" /><button className="ib" aria-label="Удалить" onClick={() => act(s, 'DELETE')}><IconTrash size={20} stroke={1.6} /></button></article>
       ))}
     </main></Cab>
   )
@@ -237,7 +237,7 @@ export function Settings() {
           <Btn className="sec" busy={busy === 'w'}>Сменить пароль</Btn></form>}
       </>}
       <section className="cardb curset" id="lang"><h2>Язык</h2><Seg value={lang} set={(l) => l !== lang && api('/api/me', { body: { lang: l } }).catch(() => {}).finally(() => setLang(l as any))} items={LANGS.map(([l, n]) => [l, n])} /></section>
-      <section className="cardb curset"><h2>Валюта</h2><Seg value={cur} set={(c) => setCur(c as any)} items={[['eur', 'Евро, €'], ['rsd', 'Динары, дин']]} /><p className="soft">Цены в динарах считаем по среднему курсу Народного банка Сербии.</p></section>
+      <section className="cardb curset"><h2>Валюта</h2><Seg value={cur} set={(c) => setCur(c as any)} items={[['eur', 'Евро, €'], ['rsd', 'Динары, дин']]} /><p className="soft">По курсу Народного банка Сербии</p></section>
       {inst.can && <div className="ls"><Row icon={IconDeviceMobile} name="Добавить Kvart на экран" onClick={() => (inst.ios ? setHow(true) : inst.run())} /></div>}
       <InstallHow open={how} onClose={() => setHow(false)} />
       <div className="ls"><Row to="/legal/terms" icon={IconFileText} name="Пользовательское соглашение" /><Row to="/legal/privacy" icon={IconFileText} name="Политика конфиденциальности" /><Row to="/legal/rules" icon={IconFileText} name="Правила размещения" />

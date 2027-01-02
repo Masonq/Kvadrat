@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource, Map as MLMap, MapMouseEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -8,7 +8,7 @@ import { api, zonesOf, type Card, type Filters } from './api'
 import { between, free, recognise, type P, type Shape } from './shape'
 import { Marks } from './marks'
 import { EASE } from './Sheet'
-import { district as ruName, money, num, toCur, comma } from './lib'
+import { district as ruName, money, num, toCur, comma, readLS, writeLS } from './lib'
 
 maplibregl.setWorkerUrl(workerUrl)
 
@@ -98,6 +98,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
   const [drawing, setDrawing] = useState(false)
   const now = useRef(false), quiet = useRef(false)      // quiet: two fingers lead the map, the counting waits until they stop
   now.current = drawing
+  const told = useMemo(() => readLS('kvart_two', false), [drawing])      // the hint about two fingers is for the first time only
   const canvas = useRef<HTMLCanvasElement>(null)
   const marks = useRef<Marks | null>(null)
   const fitted = useRef('')
@@ -190,7 +191,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
           if (d) { cb.current.onPick?.(null); M.easeTo({ center: (d.geometry as any).coordinates, zoom: 13.4, duration: 900, easing: glide }) }
           else if (!h) cb.current.onPick?.(null)
           else if (h.kind === 'flat') cb.current.onPick?.({ ids: [h.id] })
-          else if (h.kind === 'area') cb.current.onPick?.({ ids: h.area.ids, title: h.area.name, note: 'Адрес в этих объявлениях не указан, только район' })
+          else if (h.kind === 'area') cb.current.onPick?.({ ids: h.area.ids, title: h.area.name, note: 'Указан только район' })
           else if (h.opens === null || M.getZoom() > 16.2) {
             cb.current.onPick?.({ ids: h.ids.slice(0, 60), title: 'В этом доме и рядом' })
             M.easeTo({ center: [h.lng, h.lat], duration: 500, easing: glide })
@@ -240,7 +241,7 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
       }
       const groups = [...areas].map(([k, a]) => ({ xy: mid.get(k) || ([a.x / a.all, a.y / a.all] as [number, number]), ids: a.ids, all: a.all, name: ruName(k) }))
       pts.current = [...exact.map((p) => ({ xy: [p[1], p[2]] as [number, number], n: 1 })), ...groups.map((g) => ({ xy: g.xy, n: g.ids.length }))]
-      marks.current?.set(exact.map((p) => ({ id: p[0], lng: p[1], lat: p[2], label: short(p[3]) })), groups.filter((g) => g.ids.length).map((g) => ({ name: g.name, lng: g.xy[0], lat: g.xy[1], label: `${g.name}: ещё ${g.ids.length}`, ids: g.ids.slice(0, 200) })))
+      marks.current?.set(exact.map((p) => ({ id: p[0], lng: p[1], lat: p[2], label: short(p[3]) })), groups.filter((g) => g.ids.length).map((g) => ({ name: g.name, lng: g.xy[0], lat: g.xy[1], label: `${g.name}: ${g.ids.length} без адреса`, ids: g.ids.slice(0, 200) })))
       ;(m.getSource('areas') as GeoJSONSource).setData({ type: 'FeatureCollection', features: groups.map((g) => at(g.xy, { name: g.name, all: g.all, rank: -g.all })) })
       count()
       if (fitted.current !== fk && points.length && !zones.length && !now.current) {
@@ -413,10 +414,10 @@ export function MapView({ f, onZones, onPick, onCount, picked, hover, zoomTo, si
         <div className="zm"><button onClick={() => zoom(1)} aria-label="Ближе"><IconPlus size={20} /></button><button onClick={() => zoom(-1)} aria-label="Дальше"><IconMinus size={20} /></button></div>
       </div>}
       {drawing && <canvas ref={canvas} className="draw-canvas" style={{ width: '100%', height: '100%' }} />}
-      <AnimatePresence>{drawing && <motion.div className="draw-bar" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.34, ease: EASE }}>
-        <span>{zones.length >= MAX ? 'Больше мест не добавить' : zones.length ? 'Можно обвести ещё' : 'Обведите нужное место'}{!zones.length && <small>Удержите палец: станет ровно</small>}<small className="tch">Двумя пальцами двигайте карту</small></span>
+      <AnimatePresence>{drawing && <motion.div className={`draw-bar ${zones.length ? 'few' : ''}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.34, ease: EASE }}>
+        {!zones.length && <span>Обведите нужное место<small>Удержите палец: станет ровно</small>{!told && <small className="tch">Двумя пальцами двигайте карту</small>}</span>}
         {zones.length > 0 && <button onClick={() => onZones?.(zones.slice(0, -1))} aria-label="Убрать последнее"><IconArrowBackUp size={22} /></button>}
-        <button className="btn wh sm" onClick={() => setDrawing(false)}>{zones.length ? 'Готово' : 'Отменить'}</button></motion.div>}</AnimatePresence>
+        <button className="btn wh sm" onClick={() => { writeLS('kvart_two', true); setDrawing(false) }}>{zones.length ? 'Готово' : 'Отменить'}</button></motion.div>}</AnimatePresence>
     </div>
   )
 }

@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useNavigationType } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { IconArrowRight, IconChevronRight } from '@tabler/icons-react'
 import { api, toQuery, type Card } from '../api'
-import { toFilters, type Ask } from '../Ask'
+import { toFilters, useAsk, type Ask } from '../Ask'
 import { calm, useWide } from '../device'
 import { meta } from '../Filters'
 import { lang } from '../i18n'
@@ -14,13 +14,12 @@ import { CATS, district, flats, price } from '../lib'
 import { useStore } from '../store'
 import { Failed, FlatCard, FlatSkeleton, useLoad, useTitle } from '../ui'
 import { ARTICLE_ICONS } from './Info'
-import { Feed, useAsk } from './HomeParts'
 
 const CityMap = lazy(() => import('../CityMap'))
 interface Found { total: number; items: Card[]; at: number }
 const found = new Map<string, Found>()
 const shelves = new Map<string, { rows: Row[]; at: number }>()
-const WIPE = { q: '', max: '', rooms: '', area: '', chip: false }
+const WIPE = { q: '', max: '', rooms: '', area: '' }
 const FRESH = 600000
 
 /** Rows of flats; null while they are on their way, empty when there are none or they have failed: then the list stands in their place. */
@@ -39,8 +38,8 @@ function useRows(deal: string, need: boolean) {
 /** The home page. Desktop: a white header with the search, rows of flats, the list with the map. Phone: the same with the search in a window; an answer stands in the place of the rows. Nothing on it follows the scroll. */
 export default function Home() {
   useTitle('')
-  const { favs } = useStore()
-  const wide = useWide(), type = useNavigationType(), nav = useNavigate()
+  useStore()      // redraw the prices when the currency changes
+  const wide = useWide(), nav = useNavigate()
   const [a, set] = useAsk()
   const f = useMemo(() => toFilters(a), [a]), q = toQuery(f), key = (wide ? 'w' : '') + q
   const [d, setD] = useState(() => found.get(key) || null)
@@ -59,7 +58,7 @@ export default function Home() {
   }, [key, n]) // eslint-disable-line react-hooks/exhaustive-deps
   const { d: m } = useLoad(() => meta(), [])
   const areas = useMemo(() => Object.entries((m?.counts?.beograd?.[a.deal] || {}) as Record<string, number>).filter(([k]) => k).map(([id, n]) => ({ id, n })).sort((x, y) => y.n - x.n), [m, a.deal])
-  const plain = !a.q.trim() && !a.max && !a.rooms && (!a.area || (wide && !!a.chip))      // nothing is asked in the search
+  const plain = !a.q.trim() && !a.max && !a.rooms && !a.area      // nothing is asked in the search
   const rows = useRows(a.deal, plain), shown = plain && rows?.length !== 0
   const up = useMemo(() => new Set((shown && rows ? rows.flatMap((r) => r.items) : []).map((c) => c.id)), [shown, rows])
   const go = () => document.getElementById('list')?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' })
@@ -69,10 +68,8 @@ export default function Home() {
     <main className={`home ${wide && !shown ? 'bare' : ''}`}>
       <h1 className="vh">Квартиры и&nbsp;мастера в&nbsp;Белграде</h1>
       {shown && <Rows rows={rows} deal={a.deal} />}
-      {wide ? <List d={shown && !rows ? null : d} up={up} areas={areas} err={err} old={old} a={a} set={set} query={q} again={again} wipe={plain ? undefined : () => set(WIPE)} />
+      {wide ? <List d={shown && !rows ? null : d} up={up} err={err} old={old} a={a} query={q} again={again} wipe={plain ? undefined : () => set(WIPE)} />
         : <>{!shown && <PhoneFound d={d} err={err} old={old} wipe={plain ? undefined : () => set(WIPE)} again={again} />}{total !== 0 && <PhoneMore total={total} query={q} />}<InstallCard /></>}
-      <Feed liked={favs} type={type} />
-
       <section className="sect w"><div className="sech"><h2 className="hb">{wide ? 'Мастера для дома' : 'Мастера'}</h2><Link className="more" to="/services/request">Оставить заявку{wide && <IconArrowRight size={19} />}</Link></div>
         <div className="svc">{CATS.map((c) => { const I = CAT_ICONS[c.id]; return <Link key={c.id} to={`/services/${c.id}`}><I size={wide ? 32 : 25} stroke={1.5} /><span>{c.name}</span>{wide && <IconArrowRight size={22} />}</Link> })}</div></section>
       <Areas deal={a.deal} />
@@ -82,7 +79,7 @@ export default function Home() {
   </>
 }
 
-function List({ d, up, areas, err, old, a, set, query, again, wipe }: { d: Found | null; up: Set<number>; areas: { id: string }[]; wipe?: () => void; err: boolean; old: boolean; a: Ask; set: (p: Partial<Ask>) => void; query: string; again: () => void }) {
+function List({ d, up, err, old, a, query, again, wipe }: { d: Found | null; up: Set<number>; wipe?: () => void; err: boolean; old: boolean; a: Ask; query: string; again: () => void }) {
   const [on, setOn] = useState<number | null>(null)
   const cut = !!d && d.total > 6
   // first the flats that are not above the list
@@ -91,8 +88,7 @@ function List({ d, up, areas, err, old, a, set, query, again, wipe }: { d: Found
   useEffect(() => setOn(null), [query])
   return (
     <div id="list" className="split"><section aria-label="Объявления">
-      <div className="kchips hs" role="group" aria-label="Районы"><button type="button" aria-pressed={!a.area} onClick={() => set({ area: '', chip: true })}>Весь Белград</button>{areas.slice(0, 8).map(({ id: x }) => <button type="button" key={x} aria-pressed={a.area === x} onClick={() => set({ area: x, chip: true })}>{district(x)}</button>)}</div>
-      <div className="sbw cap"><h2>{d ? flats(d.total) : 'Ищем...'}{a.area && `, ${district(a.area)}`}</h2><Link className="more" to={`/search?${query}`}>С фильтрами<IconArrowRight size={19} /></Link></div>
+      <div className="sbw cap"><h2>{d ? flats(d.total) : 'Ищем...'}{a.area && `, ${district(a.area)}`}</h2></div>
       {err && (old || !d) ? <Failed retry={again} /> : items?.length === 0 ? <div className="none"><h3>Ничего не нашлось</h3><p className="mut">Поднимите цену или уберите часть условий.</p>{wipe && <button type="button" className="btn drk" onClick={wipe}>Сбросить условия</button>}</div>
         : <div className={`lst ${old ? 'old' : ''} ${cut || !items ? 'cut' : ''}`}>{items ? items.map((c) => <FlatCard key={c.id} c={c} when on={on === c.id} onOver={(x) => x && setOn(x.id)} />) : [0, 1, 2, 3, 4, 5].map((i) => <FlatSkeleton key={i} />)}</div>}
       {cut && !err && <Link to={`/search?${query}`} className="btn drk all">{`Все ${flats(d.total)}`}</Link>}

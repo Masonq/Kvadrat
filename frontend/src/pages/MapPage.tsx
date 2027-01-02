@@ -45,7 +45,7 @@ export default function MapPage() {
       <MapView f={f} picked={on} zoomTo={near} onPick={choose} onCount={(_, all, vague) => setN({ all, vague })} onZones={([polygon = [], ...zones]) => go({ ...f, polygon, zones })} />
       <div className="map-top"><Find f={f} go={go} onFilters={() => setSheet(true)} /></div>
       <div className="map-b">
-        <div className="map-r"><button className="btn drk" onClick={() => swap(`/search?${key}`)}><IconList size={21} />{n ? `Списком, ${num(n.all + n.vague.length)}` : 'Списком'}</button>{!pick && n && n.vague.length > 0 && <button className="map-vague" onClick={() => choose({ ids: n.vague, title: 'Район не указан', note: 'В этих объявлениях нет ни адреса, ни района' })}>Без района: {num(n.vague.length)}</button>}</div>
+        <div className="map-r"><button className="btn drk" onClick={() => swap(`/search?${key}`)}><IconList size={21} />{n ? `Списком, ${num(n.all + n.vague.length)}` : 'Списком'}</button>{!pick && n && n.vague.length > 0 && <button className="map-vague" onClick={() => choose({ ids: n.vague, title: 'Район не указан', note: 'В этих объявлениях нет ни адреса, ни района' })}>{`Ещё ${num(n.vague.length)} без адреса`}</button>}</div>
         {pick ? <Picked p={pick} on={on} onClose={() => choose(null)} onShow={show} /> : items.length > 0 && <Strip items={items} on={on} onShow={show} />}
       </div>
       <FilterSheet open={sheet} onClose={() => setSheet(false)} value={f} apply={go} />

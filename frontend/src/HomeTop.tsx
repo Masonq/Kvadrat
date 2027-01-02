@@ -44,7 +44,7 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
   }, [pop])
   const open = (p: Pop) => { setAct(-1); setPop(p) }
   // the answer stands at the top of the page
-  const ask = (p: Partial<Ask>) => { if (scrollY > 0) { from.current = 0; scrollTo({ top: 0, behavior: 'instant' }) } set({ ...p, chip: false }) }
+  const ask = (p: Partial<Ask>) => { if (scrollY > 0) { from.current = 0; scrollTo({ top: 0, behavior: 'instant' }) } set(p) }
   const pick = (p: Partial<Ask>) => { ask(p); setPop('') }
   const next = (q: string) => form.current?.querySelector<HTMLElement>(q)?.focus({ preventScroll: true })      // the pressed button goes away with its window
   const typed = a.q.trim().toLowerCase()
