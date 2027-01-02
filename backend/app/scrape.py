@@ -351,7 +351,8 @@ def job(name: str, arg: str | None = None):
         return
     lock = open("/tmp/kvart-scrape.lock", "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # the photo check after an update waits for the crawl: it used to give up here, and the photos stayed unchecked
+        fcntl.flock(lock, fcntl.LOCK_EX if name == "photoqa" else fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         print("already running")
         return

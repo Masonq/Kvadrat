@@ -5,6 +5,7 @@ import { IconCertificate, IconChevronRight, IconCircleCheck, IconFileText, IconM
 import { api } from '../api'
 import { LANGS, lang, setLang } from '../i18n'
 import { readLS, writeLS } from '../lib'
+import { useLock } from '../lock'
 import { Logo } from '../Logo'
 import { Empty, Failed, Top, useLoad, useTitle } from '../ui'
 
@@ -102,6 +103,7 @@ export function Onboarding() {
   const [i, setI] = useState(() => (readLS('kvart_seen', false) || location.pathname !== '/' ? -1 : 0))
   const end = () => { writeLS('kvart_seen', true); setI(-1) }
   const s = SL[i]
+  useLock(!!s)
   return (
     <AnimatePresence>{s && (
       <motion.div className="onb" role="dialog" aria-modal aria-label="Знакомство" exit={{ opacity: 0 }}>

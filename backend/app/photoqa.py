@@ -174,7 +174,7 @@ def _check_one(item: tuple[int, list[str]]) -> tuple[int, list[dict]]:
 
 
 def _index(s):
-    rows = s.execute(select(Listing.id, Listing.group_id, Listing.city, Listing.deal, Listing.price, Listing.photo_qa)
+    rows = s.execute(select(Listing.id, Listing.group_id, Listing.city, Listing.deal, Listing.price, Listing.m2, Listing.rooms, Listing.district, Listing.photo_qa)
                      .where(Listing.photo_qa.is_not(None), Listing.active.is_(True))).all()
     hashes = {r.id: {p["h"] for p in (r.photo_qa or []) if p.get("h")} for r in rows}
     by_hash: dict[str, set[int]] = {}
@@ -198,6 +198,30 @@ def stock_hashes(meta, hashes, by_hash) -> set[str]:
         if pairs and lone / len(pairs) >= 0.6:
             out.add(h)
     return out
+
+
+def merge_same(s, meta, hashes, stock) -> int:
+    """One flat given twice with the same price, size, rooms and district: then one picture in common is enough, also when it was saved anew."""
+    from .pipeline import regroup
+    by: dict[tuple, list[int]] = {}
+    for x in meta.values():
+        if x.price and x.m2 and x.rooms and x.district:
+            by.setdefault((x.city, x.deal, x.price, x.m2, x.rooms, x.district), []).append(x.id)
+    merged, group = 0, {i: r.group_id for i, r in meta.items()}
+    for ids in by.values():
+        bits = {i: [int(h, 16) for h in hashes[i] - stock] for i in ids[:60]}
+        for k, a in enumerate(bits):
+            for b in list(bits)[k + 1:]:
+                if group[a] == group[b] or not any((p ^ q).bit_count() <= 4 for p in bits[a] for q in bits[b]):
+                    continue
+                keep, drop = sorted((group[a], group[b]))
+                for x in s.scalars(select(Listing).where(Listing.group_id == drop)):
+                    x.group_id = keep
+                s.flush()
+                regroup(s, keep)
+                merged += 1
+                group = {i: keep if g == drop else g for i, g in group.items()}
+    return merged
 
 
 def merge_by_photos(s, meta, hashes, by_hash, stock) -> int:
@@ -284,15 +308,26 @@ def _mark_rooms(limit: int, workers: int) -> int:
     return n
 
 
-def run(limit: int = 200, workers: int = 10) -> dict:
-    from .pipeline import quality
+def run(limit: int = 200, workers: int = 10, part: int = 300) -> dict:
+    """In parts: what has been checked is on the site at once and is kept when the run is cut short."""
     with session_scope() as s:
         todo = s.execute(select(Listing.id, Listing.photos).where(
             Listing.active.is_(True), Listing.photo_ok.is_(None), Listing.photos.is_not(None),
             or_(Listing.detail_done.is_(True), Listing.detail_tries >= 4))   # one small preview says nothing about the listing
             .order_by(Listing.posted_at.desc()).limit(limit)).all()
-    if not todo:
-        return {"checked": 0}
+    out: dict = {"checked": 0, "kinds": {}, "stock": 0, "merged": 0, "hidden_bad_photo": 0}
+    for i in range(0, max(1, len(todo)), part):
+        r = _run(todo[i:i + part], workers)
+        out = {"checked": out["checked"] + r["checked"], "kinds": dict(Counter(out["kinds"]) + Counter(r["kinds"])), "stock": r["stock"],
+               "merged": out["merged"] + r["merged"], "hidden_bad_photo": out["hidden_bad_photo"] + r["hidden_bad_photo"]}
+    with session_scope() as s:      # also flats checked long ago
+        meta, hashes, by_hash = _index(s)
+        out["merged"] += merge_same(s, meta, hashes, stock_hashes(meta, hashes, by_hash))
+    return out
+
+
+def _run(todo: list, workers: int) -> dict:
+    from .pipeline import quality
     with ThreadPoolExecutor(workers) as ex:
         results = dict(ex.map(_check_one, [(i, list(p or [])) for i, p in todo]))
     kinds: Counter = Counter()

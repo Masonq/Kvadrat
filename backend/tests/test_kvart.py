@@ -414,3 +414,37 @@ def test_photos_of_an_old_draft(c):
     r = flat(c, h, photos=ph)
     assert r.status_code == 409 and r.json()["detail"] == "photos gone"
     assert flat(c, h, photos=[p for p in ph if p != ph[1]]).status_code == 200
+
+
+def test_one_flat_posted_twice(c):
+    from app import cache, photoqa
+    from app.db import session_scope
+    from app.models import Listing
+    from sqlalchemy import update
+
+    def add(i, h=None, **kw):
+        u = [f"/d{i}a", f"/d{i}b"]
+        qa = [{"u": x, "s": 90, "k": "photo", "h": y} for x, y in zip(u, h)] if h else None
+        x = Listing(**{**dict(source="4zida", source_id=f"twin{i}", url="x", deal="rent", city="beograd", district="Zvezdara", price=250, m2=25, rooms=0.5, photos=u,
+                              photo_ok=True if h else None, photo_qa=qa), **kw})
+        s.add(x)
+        s.flush()
+        x.group_id = x.id
+
+    def rows():
+        cache.put("home-rows:rent", None, 1)
+        return c.get("/api/home/rows?deal=rent").json()["rows"]
+
+    ids = lambda: [x["photos"][0] for x in c.post("/api/home", json={"filters": {"deal": "rent"}}).json()["items"]]  # noqa: E731
+    with session_scope() as s:
+        s.execute(update(Listing).values(active=False))
+        add(1), add(2), add(3, price=300)
+    assert len(ids()) == 2 and len(rows()[0]["items"]) == 2      # nobody has looked at the photos: still rows, and the flat stands once
+    with session_scope() as s:
+        s.execute(update(Listing).values(active=False))
+        add(4, ("00000000000000ff", "1234567812345678")), add(5, ("00000000000000fe", "8765432187654321")), add(6, ("ffffffffffffffff", "0f0f0f0f0f0f0f0f")), add(7, ("00000000000000ff", "abcdefabcdefabcd"), price=300)
+    assert len(ids()) == 3
+    assert photoqa.run(10)["merged"] == 1 and photoqa.run(10)["merged"] == 0
+    with session_scope() as s:
+        live = [x.source_id for x in s.query(Listing).filter(Listing.active.is_(True), Listing.is_canonical.is_(True))]
+    assert len(live) == 3 and {"twin6", "twin7"} < set(live)

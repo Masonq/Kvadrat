@@ -30,7 +30,7 @@ function useRows(deal: string, need: boolean) {
   useEffect(() => {
     if (!need || kept) return
     const ac = new AbortController()
-    api<{ rows: Row[] }>(`/api/home/rows?deal=${deal}`, { signal: ac.signal }).then(({ rows }) => { shelves.set(deal, { rows, at: Date.now() }); setS({ deal, rows }) }).catch((e) => e.name !== 'AbortError' && setS({ deal, rows: [] }))
+    api<{ rows: Row[] }>(`/api/home/rows?deal=${deal}`, { signal: ac.signal }).then(({ rows }) => { if (rows.length) shelves.set(deal, { rows, at: Date.now() }); setS({ deal, rows }) }).catch((e) => e.name !== 'AbortError' && setS({ deal, rows: [] }))
     return () => ac.abort()
   }, [deal, need]) // eslint-disable-line react-hooks/exhaustive-deps
   return kept || (s?.deal === deal ? s.rows : null)

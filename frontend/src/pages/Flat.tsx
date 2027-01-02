@@ -1,3 +1,4 @@
+import { useLock } from '../lock'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
@@ -181,10 +182,11 @@ function Swipe({ d, onShare }: { d: Detail; onShare: () => void }) {
 
 function FullMap({ d, single, onClose }: { d: Detail; single: { lat: number; lng: number; exact: boolean; district: string | null; price: number | null }; onClose: () => void }) {
   useOver(true, onClose)
+  useLock(true)
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', k); document.body.classList.add('lock')
-    return () => { removeEventListener('keydown', k); document.body.classList.remove('lock') }
+    addEventListener('keydown', k)
+    return () => removeEventListener('keydown', k)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return createPortal(
     <motion.div className="fullmap" role="dialog" aria-modal aria-label="Карта" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} transition={{ duration: 0.22 }}>

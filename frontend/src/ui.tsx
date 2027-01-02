@@ -1,3 +1,4 @@
+import { useLock } from './lock'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -89,14 +90,14 @@ export function Sheet({ open, onClose, title, children, foot }: { open: boolean;
   const shut = useRef(onClose)      // Esc calls the latest one, not the one from the moment of opening
   shut.current = onClose
   useOver(open, onClose)
+  useLock(open)
   useEffect(() => {
     if (!open) return
     const was = document.activeElement as HTMLElement | null
     const k = (e: KeyboardEvent) => e.key === 'Escape' && shut.current()
     document.addEventListener('keydown', k)
-    document.body.classList.add('lock')
-    box.current?.focus()
-    return () => { document.removeEventListener('keydown', k); document.body.classList.remove('lock'); was?.focus?.() }
+    box.current?.focus({ preventScroll: true })
+    return () => { document.removeEventListener('keydown', k); was?.focus?.({ preventScroll: true }) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   return createPortal(

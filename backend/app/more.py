@@ -341,11 +341,24 @@ class HomeIn(BaseModel):
 def home(body: HomeIn, db: Session = Depends(get_db)):
     """One answer for the whole screen: how many flats and the best of them for the list and the map."""
     conds = sql_conditions(body.filters)
-    pick = select(Listing).where(*conds).order_by(TOP, BEST, desc(Listing.id)).limit(body.limit)
+    pick = select(Listing).where(*conds).order_by(TOP, BEST, desc(Listing.id)).limit(body.limit * 2)
     total = db.scalar(select(func.count()).select_from(Listing).where(*conds)) or 0
-    items = db.scalars(pick).all()
+    items, seen = [], {}
+    for x in db.scalars(pick):
+        h = next((p.get("h") for p in x.photo_qa or [] if p["u"] == (x.photos or [None])[0]), None)
+        same = seen.setdefault(_shape(x) or x.id, [])
+        if any(not h or not o or (int(h, 16) ^ int(o, 16)).bit_count() <= 4 for o in same):
+            continue
+        same.append(h)
+        items.append(x)
+    items = items[:body.limit]
     # big, top: pages opened before 2.01.2027 still look for them
     return {"total": total, "big": None, "top": [], "items": [card(x) for x in items]}
+
+
+def _shape(x: Listing) -> tuple | None:
+    """With all of this the same and no photos to tell them apart, two flats are one flat posted twice: on the home page it stands once."""
+    return (x.price, x.m2, x.rooms, x.district) if x.price and x.m2 and x.district else None
 
 
 def _cover(x: Listing) -> tuple[int, list[str], str | None]:
@@ -370,28 +383,34 @@ def home_rows(deal: str = "rent", db: Session = Depends(get_db)):
     if hit := cache.get(f"home-rows:{deal}"):
         return hit
     L = Listing
-    base = [*sql_conditions(Filters(deal=deal)), L.photo_ok.is_(True), L.price.is_not(None), func.jsonb_array_length(L.photos) > 0,
+    base = [*sql_conditions(Filters(deal=deal)), L.price.is_not(None), func.jsonb_array_length(L.photos) > 0,
             or_(L.market_delta.is_(None), L.market_delta > -45)]      # half the usual price is a mistake or a trap
     used: set[int] = set()
     urls: set[str] = set()
+    shapes: set[tuple] = set()
     prints: list[int] = []
 
-    def take(*more) -> list[dict]:
-        pool = [(x, *_cover(x)) for x in db.scalars(select(L).where(*base, *more).order_by(L.qscore.desc().nulls_last(), BEST, desc(L.id)).limit(200)) if x.id not in used]
+    def take(*more, checked: bool = True) -> list[dict]:
+        pool = [(x, *_cover(x)) for x in db.scalars(select(L).where(*base, L.photo_ok.is_(True) if checked else L.photo_ok.is_(None), *more).order_by(L.qscore.desc().nulls_last(), BEST, desc(L.id)).limit(200)) if x.id not in used]
         out = []
         good = [c for c in pool if c[1] < 2]
         new: list[tuple[int, str, int | None]] = []
+        mine: set[tuple] = set()
         for x, _, photos, h in sorted(good or pool, key=lambda c: c[1]):      # the sort keeps the order inside each kind
             bits = int(h, 16) if h else None
-            if photos[0] in urls or any(u == photos[0] for _, u, _ in new):
+            if photos[0] in urls or any(u == photos[0] for _, u, _ in new) or (k := bits is None and _shape(x)) and k in shapes:
                 continue
             if bits is not None and any((bits ^ b).bit_count() <= 4 for b in [*prints, *(n for *_, n in new if n is not None)]):
                 continue
             new.append((x.id, photos[0], bits))
+            if k:
+                mine.add(k)
+                shapes.add(k)
             out.append({**card(x), "photos": photos[:8]})
             if len(out) == 10:
                 break
         if used and len(out) < 4:      # a short row is not shown, its flats stay free for the next one
+            shapes.difference_update(mine)
             return []
         for i, u, b in new:
             used.add(i)
@@ -400,11 +419,14 @@ def home_rows(deal: str = "rent", db: Session = Depends(get_db)):
                 prints.append(b)
         return out
 
-    rows = [("best", take())]
+    # right after a big crawl nobody may have looked at the photos yet: better such flats than no rows
+    ok = db.scalar(select(L.id).where(*base, L.photo_ok.is_(True)).limit(1)) is not None
+    rows = [("best", take(checked=ok))]
     if deal == "rent":
-        rows += [("center", take(L.district.in_(CENTER))), ("cheap", take(L.price <= 700))]
+        rows += [("center", take(L.district.in_(CENTER), checked=ok)), ("cheap", take(L.price <= 700, checked=ok))]
     res = {"rows": [{"id": k, "items": l} for k, l in rows if l]}
-    cache.put(f"home-rows:{deal}", res, 120)
+    if res["rows"]:
+        cache.put(f"home-rows:{deal}", res, 120)
     return res
 
 
