@@ -58,13 +58,14 @@ export default function Home() {
   }, [key, n]) // eslint-disable-line react-hooks/exhaustive-deps
   const { d: m } = useLoad(() => meta(), [])
   const areas = useMemo(() => Object.entries((m?.counts?.beograd?.[a.deal] || {}) as Record<string, number>).filter(([k]) => k).map(([id, n]) => ({ id, n })).sort((x, y) => y.n - x.n), [m, a.deal])
+  const all = useMemo(() => Object.values((m?.counts?.beograd?.[a.deal] || {}) as Record<string, number>).reduce((s, x) => s + x, 0), [m, a.deal])      // with the flats whose district is not known
   const plain = !a.q.trim() && !a.max && !a.rooms && !a.area      // nothing is asked in the search
   const rows = useRows(a.deal, plain), shown = plain && rows?.length !== 0
   const up = useMemo(() => new Set((shown && rows ? rows.flatMap((r) => r.items) : []).map((c) => c.id)), [shown, rows])
   const go = () => document.getElementById('list')?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' })
   const again = () => retry(n + 1), total = d && !old ? d.total : null
   return <>
-    {wide ? <HomeHead a={a} set={set} n={total} areas={areas} go={() => (shown ? go() : total !== 0 && nav(`/search?${q}`))} /> : <PhoneHead a={a} set={set} n={total} areas={areas} />}
+    {wide ? <HomeHead a={a} set={set} n={total} areas={areas} all={all} go={() => (shown ? go() : total !== 0 && nav(`/search?${q}`))} /> : <PhoneHead a={a} set={set} n={total} areas={areas} />}
     <main className={`home ${wide && !shown ? 'bare' : ''}`}>
       <h1 className="vh">Квартиры и&nbsp;мастера в&nbsp;Белграде</h1>
       {shown && <Rows rows={rows} deal={a.deal} />}

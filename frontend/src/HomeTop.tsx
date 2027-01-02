@@ -18,12 +18,12 @@ export const roomsText = (a: Ask) => (!a.rooms ? '' : a.rooms === '4' ? '4+ ко
 
 /** The desktop header of the home page: sections, under them the search. Below the top of the page it folds into one line;
     an observer tells about that, nobody listens to the scroll, and only transform and opacity change. */
-export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<Ask>) => void; n: number | null; areas: { id: string; n: number }[]; go: () => void }) {
+export function HomeHead({ a, set, n, areas, all, go }: { all: number; a: Ask; set: (p: Partial<Ask>) => void; n: number | null; areas: { id: string; n: number }[]; go: () => void }) {
   const { badges, user } = useStore()
   const [down, setDown] = useState(false)
   const [pop, setPop] = useState<Pop>('')
   const [act, setAct] = useState(-1)      // the line of the list chosen with the arrows
-  const mark = useRef<HTMLSpanElement>(null), form = useRef<HTMLFormElement>(null), where = useRef<HTMLInputElement>(null), mini = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null)
+  const mark = useRef<HTMLSpanElement>(null), form = useRef<HTMLFormElement>(null), where = useRef<HTMLInputElement>(null), mini = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null), tabs = useRef<HTMLElement>(null)
   const from = useRef(0), id = useId()
   const folded = down && !pop
   useEffect(() => {
@@ -36,7 +36,7 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
     if (!pop) return
     from.current = scrollY
     const shut = () => setPop('')
-    const press = (e: PointerEvent) => { if (!form.current?.contains(e.target as Node)) shut() }
+    const press = (e: PointerEvent) => { if (!form.current?.contains(e.target as Node) && !tabs.current?.contains(e.target as Node)) shut() }      // the sections stay where they are: folded, they would slip away from under the press
     const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { shut(); if (scrollY > 40) requestAnimationFrame(() => mini.current?.focus()) } }
     const scroll = () => { if (Math.abs(scrollY - from.current) > 8) { shut(); if (form.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur() } }
     document.addEventListener('pointerdown', press); document.addEventListener('keydown', esc); addEventListener('scroll', scroll, { passive: true })
@@ -44,11 +44,11 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
   }, [pop])
   const open = (p: Pop) => { setAct(-1); setPop(p) }
   // the answer stands at the top of the page
-  const ask = (p: Partial<Ask>) => { if (scrollY > 0) { from.current = 0; scrollTo({ top: 0, behavior: 'instant' }) } set(p) }
+  const ask = (p: Partial<Ask>) => { if (scrollY > 0) { from.current = 0; setDown(false); scrollTo({ top: 0, behavior: 'instant' }) } set(p) }
   const pick = (p: Partial<Ask>) => { ask(p); setPop('') }
   const next = (q: string) => form.current?.querySelector<HTMLElement>(q)?.focus({ preventScroll: true })      // the pressed button goes away with its window
   const typed = a.q.trim().toLowerCase()
-  const spots = [...(typed ? [] : [{ id: '', n: areas.reduce((s, x) => s + x.n, 0) }]), ...areas.filter((x) => !typed || (district(x.id) + ' ' + x.id).toLowerCase().includes(typed))]
+  const spots = [...(typed ? [] : [{ id: '', n: all }]), ...areas.filter((x) => !typed || (district(x.id) + ' ' + x.id).toLowerCase().includes(typed))]
   const dim = !!pop && (pop !== 'where' || spots.length > 0)      // a street has no hints: no window, nothing to darken
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -60,7 +60,7 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
   }
   const where1 = place(a), rooms = roomsText(a)
   const Tab = ({ deal, icon: I, children }: { deal: 'rent' | 'sale'; icon: typeof IconKey; children: ReactNode }) => (
-    <button type="button" aria-pressed={a.deal === deal} onClick={() => a.deal !== deal && pick({ deal, area: '', max: '' })}><I size={26} stroke={1.5} />{children}</button>)
+    <button type="button" aria-pressed={a.deal === deal} onClick={() => (a.deal === deal ? setPop('') : pick({ deal, area: '', max: '' }))}><I size={26} stroke={1.5} />{children}</button>)
   const Ic = ({ to, name, dot, children }: { to: string; name: string; dot?: boolean; children: ReactNode }) => <Link to={to} className="hh-i tt" aria-label={dot ? `${name}, есть новые` : name} data-tip={name}>{children}{dot && <em />}</Link>
   return <>
     <span ref={mark} className="hh-mark" />
@@ -68,7 +68,7 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
       <div className="hh-bg" />
       <div className="hh-l">
         <Link to="/" className="logo"><Logo h={48} /></Link>
-        <nav className="hh-t" aria-label="Разделы">{Tab({ deal: 'rent', icon: IconKey, children: <span>Снять||жильё</span> })}{Tab({ deal: 'sale', icon: IconBuilding, children: <span>Купить</span> })}<Link to="/services"><IconTool size={26} stroke={1.5} /><span>Мастера</span></Link></nav>
+        <nav ref={tabs} className="hh-t" aria-label="Разделы">{Tab({ deal: 'rent', icon: IconKey, children: <span>Снять||жильё</span> })}{Tab({ deal: 'sale', icon: IconBuilding, children: <span>Купить</span> })}<Link to="/services"><IconTool size={26} stroke={1.5} /><span>Мастера</span></Link></nav>
         <button ref={mini} type="button" className="hh-m" aria-label="Изменить поиск" onClick={() => { open('where'); requestAnimationFrame(() => where.current?.focus({ preventScroll: true })) }}>
           <span>{where1 || 'Весь Белград'}</span><i /><span>{a.max ? `до ${sum(+a.max)}` : 'Любая цена'}</span><i /><span>{rooms || 'Комнаты'}</span><b><IconSearch size={17} stroke={2.4} /></b></button>
         <div className="hh-r"><Link to="/post" className="hh-a">Разместить</Link><Ic to="/favorites" name="Избранное"><IconHeart size={20} stroke={1.6} /></Ic><Ic to="/chats" name="Сообщения" dot={badges.chats > 0}><IconMessage size={20} stroke={1.6} /></Ic><Ic to="/profile" name={user ? 'Профиль' : 'Войти'} dot={badges.notices > 0}><IconUser size={20} stroke={1.6} /></Ic></div>
@@ -76,8 +76,8 @@ export function HomeHead({ a, set, n, areas, go }: { a: Ask; set: (p: Partial<As
       <form ref={form} className={`hh-f ${pop ? 'on' : ''}`} role="search" onSubmit={(e) => { e.preventDefault(); setPop(''); (document.activeElement as HTMLElement)?.blur(); go() }}>
         <label className={`sg ${pop === 'where' ? 'op' : ''}`}><span>Где</span><input ref={where} value={where1} placeholder="Район или улица" autoComplete="off" role="combobox" aria-expanded={pop === 'where'} aria-controls={`${id}l`} aria-autocomplete="list" aria-activedescendant={pop === 'where' && act >= 0 ? `${id}${act}` : undefined}
           onFocus={(e) => { open('where'); e.target.select() }} onClick={() => pop !== 'where' && open('where')} onKeyDown={keys} onChange={(e) => { ask({ q: e.target.value, area: '' }); open('where') }} /></label>
-        {pop === 'where' && spots.length > 0 && <div className="hh-p pw" id={`${id}l`} ref={list} role="listbox" aria-label="Районы">{spots.map((x, i) => (
-          <button type="button" key={x.id} id={`${id}${i}`} role="option" aria-selected={a.area === x.id && !a.q} tabIndex={-1} className={i === act ? 'act' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick({ area: x.id, q: '' })}><i><IconMapPin size={20} stroke={1.5} /></i><span>{x.id ? district(x.id) : 'Весь Белград'}</span><em>{num(x.n)}</em></button>))}</div>}
+        {pop === 'where' && spots.length > 0 && <div className="hh-p pw"><div id={`${id}l`} ref={list} role="listbox" aria-label="Районы">{spots.map((x, i) => (
+          <button type="button" key={x.id} id={`${id}${i}`} role="option" aria-selected={a.area === x.id && !a.q} tabIndex={-1} className={i === act ? 'act' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick({ area: x.id, q: '' })}><i><IconMapPin size={20} stroke={1.5} /></i><span>{x.id ? district(x.id) : 'Весь Белград'}</span><em>{num(x.n)}</em></button>))}</div></div>}
         <label className={`sg ${pop === 'price' ? 'op' : ''}`}><span>{sign() === '€' ? 'Цена до' : `Цена до, ${sign()}`}</span><input inputMode="numeric" value={a.max ? num(toCur(+a.max)) : ''} placeholder="Любая" autoComplete="off"
           onFocus={() => open('price')} onClick={() => pop !== 'price' && open('price')} onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, '').slice(0, 9)); ask({ max: v ? String(toEur(v)) : '' }) }} /></label>
         {pop === 'price' && <div className="hh-p pp" role="group" aria-label="Цена до">{PRICES[a.deal].map((v) => <button type="button" key={v} aria-pressed={+a.max === v} onClick={() => { pick({ max: +a.max === v ? '' : String(v) }); next('.rmb') }}>{`до ${sum(v)}`}</button>)}</div>}
