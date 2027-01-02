@@ -10,7 +10,8 @@ import { Gallery } from '../Gallery'
 import { locale } from '../i18n'
 import { dayName, errText, line, per, price, readLS, spot, time, writeLS } from '../lib'
 import { useStore } from '../store'
-import { Avatar, Empty, Failed, Photo, Sheet, Top, useLoad, useTitle } from '../ui'
+import { Sheet } from '../Sheet'
+import { Avatar, Empty, Failed, Photo, Top, useLoad, useTitle } from '../ui'
 
 const today = (iso: string) => { const d = Math.round((+new Date(new Date().toDateString()) - +new Date(new Date(iso).toDateString())) / 864e5); return d === 0 ? time(iso) : d === 1 ? 'Вчера' : new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) }
 

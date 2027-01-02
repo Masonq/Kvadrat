@@ -10,7 +10,8 @@ import { InstallHow } from '../Install'
 import { ago, errText, line, num, per, plural, price, spot } from '../lib'
 import { useStore } from '../store'
 import { Table } from './Compare'
-import { Avatar, Btn, Empty, Failed, Field, FlatCard, FlatSkeleton, Photo, Sheet, Switch, Top, useLoad, useTitle } from '../ui'
+import { Sheet } from '../Sheet'
+import { Avatar, Btn, Empty, Failed, Field, FlatCard, FlatSkeleton, Photo, Switch, Top, useLoad, useTitle } from '../ui'
 
 export function Favorites() {
   useTitle('Избранное')

@@ -4,7 +4,8 @@ import { IconLinkOff, IconPhone } from '@tabler/icons-react'
 import { api } from '../api'
 import { catName, errText } from '../lib'
 import { useStore } from '../store'
-import { Avatar, Btn, Empty, Failed, Field, Sheet, Top, useLoad, useTitle } from '../ui'
+import { Sheet } from '../Sheet'
+import { Avatar, Btn, Empty, Failed, Field, Top, useLoad, useTitle } from '../ui'
 
 /** From the letter: /reset#code */
 export function Reset() {

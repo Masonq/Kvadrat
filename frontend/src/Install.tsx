@@ -4,7 +4,7 @@ import { IconShare2, IconSquareRoundedPlus, IconX } from '@tabler/icons-react'
 import { useInstall } from './device'
 import { readLS, writeLS } from './lib'
 import { Mark } from './Logo'
-import { Sheet } from './ui'
+import { Sheet } from './Sheet'
 
 export function InstallHow({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (

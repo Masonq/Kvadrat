@@ -8,7 +8,8 @@ import { CAT_ICONS } from '../icons'
 import { CATS, ago, catName, comma, errText, plural } from '../lib'
 import { useStore } from '../store'
 import { Cab } from './Me'
-import { Avatar, Btn, Empty, Failed, Field, Sheet, Top, useLoad, useTitle } from '../ui'
+import { Sheet } from '../Sheet'
+import { Avatar, Btn, Empty, Failed, Field, Top, useLoad, useTitle } from '../ui'
 
 interface Job { text: string; area: string; when: string; cat?: string }
 const jobUrl = (j: Job) => `/services/request?${new URLSearchParams(Object.entries(j).filter(([, v]) => v) as [string, string][])}`

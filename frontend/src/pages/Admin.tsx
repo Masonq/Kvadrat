@@ -7,7 +7,8 @@ import { Gallery } from '../Gallery'
 import { CATS, ago, catName, dealName, district, errText, num, per, plural, price, roomsName, sum, size } from '../lib'
 import { useStore } from '../store'
 import { Logo } from '../Logo'
-import { Avatar, Btn, Failed, Field, Photo, Sheet, Top, useLoad, useTitle } from '../ui'
+import { Sheet } from '../Sheet'
+import { Avatar, Btn, Failed, Field, Photo, Top, useLoad, useTitle } from '../ui'
 
 type Icon = typeof IconHome
 const TABS: [string, string, Icon, boolean][] = [

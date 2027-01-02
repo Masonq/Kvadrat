@@ -4,7 +4,8 @@ import { leave } from './back'
 import { api, emptyFilters, filterCount, toQuery, type Deal, type Filters } from './api'
 import { AMEN, cityName, comma, district, flats, num, sign, sum, toCur, toEur } from './lib'
 import { useStore } from './store'
-import { Btn, Sheet } from './ui'
+import { Sheet } from './Sheet'
+import { Btn } from './ui'
 
 let META: Promise<any> | null = null
 export const meta = () => (META ??= api('/api/meta').catch((e) => { META = null; throw e }))

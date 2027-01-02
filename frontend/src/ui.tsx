@@ -1,12 +1,9 @@
-import { useLock } from './lock'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { IconChevronLeft, IconCircleCheck, IconHeart, IconHome, IconPhoto, IconWifiOff, IconX } from '@tabler/icons-react'
+import { IconChevronLeft, IconCircleCheck, IconHeart, IconHome, IconPhoto, IconWifiOff } from '@tabler/icons-react'
 import type { Card } from './api'
 import { NET, PICS, ago, line, per, price, spot } from './lib'
-import { useBack, useOver } from './back'
+import { useBack } from './back'
 import { useStore } from './store'
 
 export const Ok = () => <span className="ok"><IconCircleCheck size={18} stroke={1.7} />Проверено</span>
@@ -82,37 +79,6 @@ export const Failed = ({ retry }: { retry: () => void }) => <Empty icon={IconWif
 
 export function Btn({ busy, children, className = 'pri', ...p }: { busy?: boolean; className?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} disabled={p.disabled || busy} aria-busy={busy} className={`btn ${className}`}>{busy ? <i className="spin" /> : children}</button>
-}
-
-/** Bottom sheet on phones, dialog on wide screens. */
-export function Sheet({ open, onClose, title, children, foot }: { open: boolean; onClose: () => void; title: string; children: ReactNode; foot?: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
-  const shut = useRef(onClose)      // Esc calls the latest one, not the one from the moment of opening
-  shut.current = onClose
-  useOver(open, onClose)
-  useLock(open)
-  useEffect(() => {
-    if (!open) return
-    const was = document.activeElement as HTMLElement | null
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && shut.current()
-    document.addEventListener('keydown', k)
-    box.current?.focus({ preventScroll: true })
-    return () => { document.removeEventListener('keydown', k); was?.focus?.({ preventScroll: true }) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div className="veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-          <motion.div ref={box} tabIndex={-1} role="dialog" aria-modal aria-label={title} className="sheet" onClick={(e) => e.stopPropagation()}
-            initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 60, opacity: 0 }} transition={{ type: 'spring', stiffness: 380, damping: 34 }}>
-            <div className="sheet-h"><h2>{title}</h2><button className="ib" onClick={onClose} aria-label="Закрыть"><IconX size={22} /></button></div>
-            <div className="sheet-b">{children}</div>
-            {foot && <div className="sheet-f">{foot}</div>}
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>, document.body)
 }
 
 export function Field({ label, err, hint, children }: { label: string; err?: string | false | null; hint?: string; children: ReactNode }) {

@@ -7,7 +7,8 @@ import { ROOMS, RowCard, place, roomsText } from './HomeTop'
 import { district, flats, nice, num, sum, toCur } from './lib'
 import { Logo } from './Logo'
 import { usePrices } from './prices'
-import { Failed, Sheet } from './ui'
+import { Sheet } from './Sheet'
+import { Failed } from './ui'
 
 const WIPE = { q: '', max: '', rooms: '', area: '', chip: false }
 

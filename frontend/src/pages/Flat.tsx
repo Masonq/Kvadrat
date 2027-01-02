@@ -14,7 +14,8 @@ import { AMEN_ICONS } from '../icons'
 import { lang } from '../i18n'
 import { ago, cityName, comma, district, errText, near, num, per, perM2, plural, price, roomsName, size, sum, walk } from '../lib'
 import { useStore } from '../store'
-import { Btn, Empty, Failed, FlatCard, Heart, Photo, Sheet, useLoad, useTitle } from '../ui'
+import { Sheet } from '../Sheet'
+import { Btn, Empty, Failed, FlatCard, Heart, Photo, useLoad, useTitle } from '../ui'
 
 const MapView = lazy(() => import('../MapView').then((m) => ({ default: m.MapView })))
 const REASONS = [['scam', 'Похоже на обман'], ['gone', 'Уже сдано или продано'], ['price', 'Другая цена'], ['photos', 'Чужие или неверные фото'], ['agent', 'Агент выдаёт себя за хозяина'], ['other', 'Другое']]
@@ -23,7 +24,7 @@ const HEAT: Record<string, string> = { centralno: 'Центральное', gas:
 
 const FAIR: Record<string, [string, string] | undefined> = {
   low: ['Спросите, почему дешевле', 'Иногда дело в состоянии или шуме, а иногда это просто удача.'], high: ['Можно поторговаться', 'Возможно, дело в ремонте или виде.'],
-  odd: ['Не переводите деньги до просмотра', 'Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман.'],
+  odd: ['Слишком дёшево', 'Причина может быть в состоянии дома или ошибке в цене, но так же выглядит и обман. Не переводите деньги до просмотра.'],
 }
 /** Where the price stands among the similar flats of the district. */
 function Fair({ b, p }: { b: Bench; p: number }) {
