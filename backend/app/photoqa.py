@@ -70,6 +70,14 @@ def dhash(g: Image.Image) -> str:
     return f"{bits:016x}"
 
 
+def top_color(im: Image.Image) -> str:
+    """The colour of the upper edge of a photo as the phone shows it: cut to a square, the strip along the top."""
+    im = ImageOps.exif_transpose(im).convert("RGB")
+    im = ImageOps.fit(im, (64, 64), Image.BOX)
+    r, g, b = im.crop((0, 0, 64, 3)).resize((1, 1), Image.BOX).getpixel((0, 0))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 def analyze(im: Image.Image, size_known: bool = True) -> dict:
     """Score one photo 0..100 and say what it is: photo | graphic | tiny | dark | blurry."""
     im = ImageOps.exif_transpose(im).convert("RGB")

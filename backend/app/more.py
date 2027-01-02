@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -427,6 +428,28 @@ def home_rows(deal: str = "rent", db: Session = Depends(get_db)):
     res = {"rows": [{"id": k, "items": l} for k, l in rows if l]}
     if res["rows"]:
         cache.put(f"home-rows:{deal}", res, 120)
+    return res
+
+
+@router.get("/api/listings/{lid}/edge")
+def photo_edge(lid: int, n: int = 0, db: Session = Depends(get_db)):
+    """The colour above a photo on the page of a flat. The browser cannot read it from the pictures of other sites."""
+    from . import photoqa
+    x = db.get(Listing, lid)
+    photos = list(x.photos or []) if x else []
+    if not 0 <= n < len(photos):
+        raise HTTPException(404)
+    u = photos[n]
+    db.close()      # the picture may take seconds, the connection is not held for it
+    key = "edge:" + hashlib.md5(u.encode()).hexdigest()
+    if hit := cache.get(key):
+        return hit
+    im, _ = photoqa._load(u)
+    try:
+        res = {"color": photoqa.top_color(im) if im else None}
+    except Exception:
+        res = {"color": None}
+    cache.put(key, res, 30 * 86400 if res["color"] else 300)
     return res
 
 

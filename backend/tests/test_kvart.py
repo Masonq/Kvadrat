@@ -448,3 +448,21 @@ def test_one_flat_posted_twice(c):
     with session_scope() as s:
         live = [x.source_id for x in s.query(Listing).filter(Listing.active.is_(True), Listing.is_canonical.is_(True))]
     assert len(live) == 3 and {"twin6", "twin7"} < set(live)
+
+
+def test_colour_above_a_photo(c, monkeypatch):
+    from PIL import Image
+    from app import photoqa
+    from app.db import session_scope
+    from app.models import Listing
+    im = Image.new("RGB", (400, 200), (10, 20, 200))
+    im.paste((200, 100, 50), (0, 0, 400, 30))
+    monkeypatch.setattr(photoqa, "_load", lambda u: (im if u == "/edge-a" else None, True))
+    with session_scope() as s:
+        x = Listing(source="4zida", source_id="edge", url="x", deal="rent", city="beograd", photos=["/edge-a", "/edge-b"])
+        s.add(x)
+        s.flush()
+        i = x.id
+    assert c.get(f"/api/listings/{i}/edge").json() == {"color": "#c86432"}
+    assert c.get(f"/api/listings/{i}/edge?n=1").json() == {"color": None}
+    assert c.get(f"/api/listings/{i}/edge?n=2").status_code == 404

@@ -1,3 +1,4 @@
+import { useEdge } from '../edge'
 import { useLock } from '../lock'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -169,6 +170,7 @@ function Swipe({ d, onShare }: { d: Detail; onShare: () => void }) {
   const track = useRef<HTMLDivElement>(null)
   useEffect(() => { setI(0); track.current?.scrollTo(0, 0) }, [d.id])
   const l = d.photos
+  useEdge(d.id, l, i, gal)
   return (
     <section className="hero" aria-label="Фото">
       <div className="hs" ref={track} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth); if (n !== i) setI(n) }}>
