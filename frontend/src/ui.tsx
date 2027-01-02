@@ -86,11 +86,13 @@ export function Btn({ busy, children, className = 'pri', ...p }: { busy?: boolea
 /** Bottom sheet on phones, dialog on wide screens. */
 export function Sheet({ open, onClose, title, children, foot }: { open: boolean; onClose: () => void; title: string; children: ReactNode; foot?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
+  const shut = useRef(onClose)      // Esc calls the latest one, not the one from the moment of opening
+  shut.current = onClose
   useOver(open, onClose)
   useEffect(() => {
     if (!open) return
     const was = document.activeElement as HTMLElement | null
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && shut.current()
     document.addEventListener('keydown', k)
     document.body.classList.add('lock')
     box.current?.focus()

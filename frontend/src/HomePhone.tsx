@@ -54,7 +54,7 @@ export function PhoneFound({ d, err, old, wipe, again }: { d: { total: number; i
   if (err && (old || !d)) return <section className="fnd"><Failed retry={again} /></section>
   return (
     <section className="fnd" aria-label="Объявления" aria-busy={old}><h2 aria-live="polite">{!d ? 'Ищем...' : d.total ? flats(d.total) : 'Ничего не нашлось'}</h2>
-      {d && !d.total ? <><p className="mut">Поднимите цену или уберите часть условий.</p>{wipe && <button type="button" className="btn sec" onClick={wipe}>Сбросить условия</button>}</>
+      {d && !d.total ? wipe && <><p className="mut">Поднимите цену или уберите часть условий.</p><button type="button" className="btn sec" onClick={wipe}>Сбросить условия</button></>
         : <div className={`fnd-g ${old ? 'old' : ''}`}>{d ? d.items.slice(0, 8).map((c, i) => <RowCard key={c.id} c={c} eager={i < 4} />) : [0, 1, 2, 3].map((i) => <div key={i}><div className="rp sk" /><div className="rt"><i className="sk ln w40" /><i className="sk ln w60" /><i className="sk ln w60" /></div></div>)}</div>}
     </section>
   )
