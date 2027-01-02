@@ -4,6 +4,12 @@ set -euo pipefail
 APP=/opt/kvart
 FIRST=kvart.89-208-113-147.sslip.io
 cd "$APP"
+# one update at a time: the automatic one (tools/update.sh) holds the same lock
+if [ -z "${KVART_LOCKED:-}" ]; then
+  exec 9>/run/lock/kvart-deploy.lock
+  flock -n 9 || { echo "another update is running, waiting for it"; flock 9; }
+  export KVART_LOCKED=1
+fi
 # the owner's domain comes from the admin («Подключения»); it is used only when it already leads to this server
 OWN=$(python3 -c "import json;print(json.load(open('.keys.json')).get('DOMAIN',''))" 2>/dev/null || true)
 if [ -z "${DOMAIN:-}" ] && [ -n "$OWN" ]; then
@@ -77,10 +83,11 @@ mkdir -p reports && [ -f backend/data/districts.json ] && python3 -c "import jso
 sed -i "s#content=\"/og.jpg\"#content=\"https://$DOMAIN/og.jpg\"#" frontend/dist/index.html
 
 # services
+bash -n tools/update.sh
 sed "s/__PORT__/$PORT/g" deploy/kvart-api.service > /etc/systemd/system/kvart-api.service
-cp deploy/kvart-bot.service deploy/kvart-tick.service deploy/kvart-tick.timer deploy/kvart-full.service deploy/kvart-full.timer deploy/kvart-backup.service deploy/kvart-backup.timer /etc/systemd/system/
+cp deploy/kvart-bot.service deploy/kvart-tick.service deploy/kvart-tick.timer deploy/kvart-full.service deploy/kvart-full.timer deploy/kvart-backup.service deploy/kvart-backup.timer deploy/kvart-update.service deploy/kvart-update.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now kvart-tick.timer kvart-full.timer kvart-backup.timer >/dev/null
+systemctl enable --now kvart-tick.timer kvart-full.timer kvart-backup.timer kvart-update.timer >/dev/null
 systemctl enable kvart-api >/dev/null
 systemctl restart kvart-api
 # waits quietly until the owner adds a token in the admin
@@ -116,9 +123,13 @@ systemd-run --unit=kvart-photoqa-$(date +%s) --collect --working-directory=/opt/
 
 systemd-run --unit=kvart-texts-$(date +%s) --collect --working-directory=/opt/kvart/backend /opt/kvart/.venv/bin/python -m app.scrape texts >/dev/null 2>&1 && echo "texts, prices and map points are being refreshed" || true
 
-sleep 2
+OK=
+for _ in $(seq 30); do sleep 1; if curl -fs -o /dev/null "http://127.0.0.1:$PORT/api/meta"; then OK=1; break; fi; done
 echo "api: $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/api/meta)  site: $(curl -s -o /dev/null -w '%{http_code}' https://$DOMAIN/)"
 systemctl --no-pager --lines=0 status kvart-api | grep -E 'Active|●' || true
+[ -n "$OK" ] || { echo "THE SITE DOES NOT ANSWER after the update"; exit 1; }
+git rev-parse HEAD > reports/deployed.txt
+echo "$(git rev-parse --short HEAD) $(date '+%Y-%m-%d %H:%M')" > frontend/dist/version.txt     # what is live: /version.txt
 echo "== done: https://$DOMAIN  (admin code: ADMIN_CODE in /opt/kvart/.env)"
 # push reports to the "reports" branch if the remote accepts pushes (HEAD and working tree are untouched)
 (
