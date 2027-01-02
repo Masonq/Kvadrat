@@ -380,6 +380,24 @@ def test_home_rows(c):
     assert get("sale") == []
 
 
+def test_old_photos_get_their_mark(c, monkeypatch):
+    from app import photoqa
+    from app.db import session_scope
+    from app.models import Listing
+    from sqlalchemy import select, update
+    with session_scope() as s:
+        s.execute(update(Listing).values(active=False))
+        for i, l in ((1, ["/a", "/b", "/c"]), (2, ["/gone"])):
+            s.add(Listing(source="4zida", source_id=f"old{i}", url="x", deal="rent", city="beograd", price=900, photos=l, photo_ok=True, photo_qa=[{"u": u, "s": 90, "k": "photo", "h": None} for u in l]))
+    monkeypatch.setattr(photoqa.rooms, "ready", lambda: True)
+    monkeypatch.setattr(photoqa, "_load", lambda u: (None if u == "/gone" else u, True))
+    monkeypatch.setattr(photoqa.rooms, "look", lambda u: "room" if u == "/b" else "other")
+    assert photoqa.mark_rooms(50) == 2 and photoqa.mark_rooms(50) == 0
+    with session_scope() as s:
+        m = {x.source_id: [p.get("r") for p in x.photo_qa] for x in s.scalars(select(Listing).where(Listing.active.is_(True)))}
+    assert m == {"old1": ["other", "room", None], "old2": ["?"]}
+
+
 def test_rooms():
     from app import rooms
     assert rooms.decide({"studio couch": 0.4, "window shade": 0.1}) == "room"

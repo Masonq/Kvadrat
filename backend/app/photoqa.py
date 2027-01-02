@@ -18,7 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 from PIL import Image, ImageFilter, ImageOps, ImageStat
-from sqlalchemy import func, or_, select
+from sqlalchemy import cast, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONPATH
 
 from . import rooms
 from .db import session_scope
@@ -246,17 +247,24 @@ def _find_room(item: tuple[int, list[dict]]) -> tuple[int, dict[str, str]]:
     return lid, out
 
 
-def mark_rooms(limit: int = 150, workers: int = 10) -> int:
-    """Photos checked before rooms.py appeared: the best flats first, a few photos of each."""
-    if not rooms.ready():
-        return 0
+def mark_rooms(limit: int = 150, workers: int = 10) -> int | str:
+    """Photos checked before rooms.py appeared: the best flats first, a few photos of each. It must never stop the crawl."""
+    try:
+        return _mark_rooms(limit, workers) if rooms.ready() else 0
+    except Exception as e:
+        log.exception("rooms")
+        return str(e)[:200]
+
+
+def _mark_rooms(limit: int, workers: int) -> int:
     n = 0
     while n < limit:
         with session_scope() as s:
             todo = []
             # every listing looked at gets a mark, also when nothing could be loaded: it must not stand in the queue for ever
             for x in s.scalars(select(Listing).where(Listing.active.is_(True), Listing.is_canonical.is_(True), Listing.hidden_reason.is_(None), Listing.photo_ok.is_(True),
-                                                     ~func.jsonb_path_exists(Listing.photo_qa, "$[*].r"))
+                                                     func.jsonb_path_exists(Listing.photo_qa, cast("$[0]", JSONPATH)),
+                                                     ~func.jsonb_path_exists(Listing.photo_qa, cast("$[*].r", JSONPATH)))
                                .order_by(Listing.qscore.desc().nulls_last(), Listing.posted_at.desc()).limit(min(200, limit - n))):
                 qa = {p["u"]: p for p in x.photo_qa or []}
                 todo.append((x.id, [qa[u] for u in x.photos or [] if u in qa and qa[u]["k"] == "photo" and qa[u]["s"] >= 50][:6]))
